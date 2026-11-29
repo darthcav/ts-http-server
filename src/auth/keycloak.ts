@@ -2,6 +2,21 @@ import { createRemoteJWKSet, jwtVerify } from "jose"
 import type { KeycloakAuthConfig, TokenVerifier } from "../types.ts"
 
 /**
+ * Returns the URL of a Keycloak realm, `<url>/realms/<realm>`: the issuer of
+ * its tokens and the base of its OpenID Connect endpoints. A trailing slash of
+ * `config.url` is dropped, and its path (e.g. the `/auth` context path of
+ * Keycloak deployments behind a path prefix) is kept.
+ *
+ * @param config - The Keycloak server URL and realm name.
+ * @returns The realm URL, without a trailing slash.
+ */
+export function keycloakRealmUrl(
+    config: Pick<KeycloakAuthConfig, "url" | "realm">,
+): string {
+    return `${config.url.replace(/\/$/, "")}/realms/${config.realm}`
+}
+
+/**
  * Creates a JWT token verifier backed by a Keycloak realm's JWKS endpoint.
  *
  * The JWKS keys are fetched lazily on the first verification request and
@@ -20,13 +35,10 @@ import type { KeycloakAuthConfig, TokenVerifier } from "../types.ts"
 export function createKeycloakVerifier(
     config: KeycloakAuthConfig,
 ): TokenVerifier {
-    const baseUrl = config.url.replace(/\/$/, "")
-    const jwksUri = new URL(
-        `/realms/${config.realm}/protocol/openid-connect/certs`,
-        baseUrl,
+    const issuer = keycloakRealmUrl(config)
+    const JWKS = createRemoteJWKSet(
+        new URL(`${issuer}/protocol/openid-connect/certs`),
     )
-    const JWKS = createRemoteJWKSet(jwksUri)
-    const issuer = `${baseUrl}/realms/${config.realm}`
 
     return async function verifyToken(
         authorizationHeader: string | undefined,

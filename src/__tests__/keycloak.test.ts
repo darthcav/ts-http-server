@@ -3,7 +3,7 @@ import type { Server } from "node:http"
 import { createServer } from "node:http"
 import { after, before, suite, test } from "node:test"
 import { exportJWK, generateKeyPair, SignJWT } from "jose"
-import { createKeycloakVerifier } from "../auth/keycloak.ts"
+import { createKeycloakVerifier, keycloakRealmUrl } from "../auth/keycloak.ts"
 
 // ---------------------------------------------------------------------------
 // Mock JWKS server + key pair used across all tests in this suite
@@ -14,6 +14,7 @@ suite("createKeycloakVerifier", () => {
     const mockBaseUrl = `http://localhost:${mockPort}`
     const testRealm = "test-realm"
     const issuer = `${mockBaseUrl}/realms/${testRealm}`
+    const prefixedRealm = "prefixed-realm"
     const config = {
         url: mockBaseUrl,
         realm: testRealm,
@@ -32,10 +33,15 @@ suite("createKeycloakVerifier", () => {
         publicJwk.alg = "RS256"
 
         const jwksBody = JSON.stringify({ keys: [publicJwk] })
-        const certsPath = `/realms/${testRealm}/protocol/openid-connect/certs`
+        // The prefixed realm is served only under the /auth context path, so
+        // a JWKS URL that drops the path of the server URL gets a 404.
+        const certsPaths = new Set([
+            `/realms/${testRealm}/protocol/openid-connect/certs`,
+            `/auth/realms/${prefixedRealm}/protocol/openid-connect/certs`,
+        ])
 
         jwksServer = createServer((_req, res) => {
-            if (_req.url === certsPath) {
+            if (certsPaths.has(_req.url ?? "")) {
                 res.writeHead(200, { "Content-Type": "application/json" })
                 res.end(jwksBody)
             } else {
@@ -132,11 +138,43 @@ suite("createKeycloakVerifier", () => {
         equal(await verify("Bearer not-a-real-jwt"), false)
     })
 
+    test("keeps the path of the server URL (e.g. /auth) for the JWKS and issuer", async () => {
+        const verify = createKeycloakVerifier({
+            ...config,
+            url: `${mockBaseUrl}/auth/`,
+            realm: prefixedRealm,
+        })
+        const token = await new SignJWT({})
+            .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
+            .setIssuer(`${mockBaseUrl}/auth/realms/${prefixedRealm}`)
+            .setAudience(config.clientId)
+            .setIssuedAt()
+            .setExpirationTime("1h")
+            .sign(privateKey)
+        equal(await verify(`Bearer ${token}`), true)
+    })
+
     test("strips trailing slash from base URL", async () => {
         const verify = createKeycloakVerifier({
             ...config,
             url: `${mockBaseUrl}/`,
         })
         equal(await verify(`Bearer ${await validToken()}`), true)
+    })
+})
+
+suite("keycloakRealmUrl", () => {
+    test("appends /realms/<realm> to the server URL", () => {
+        equal(
+            keycloakRealmUrl({ url: "https://auth.example.com", realm: "r" }),
+            "https://auth.example.com/realms/r",
+        )
+    })
+
+    test("drops a trailing slash and keeps a path prefix", () => {
+        equal(
+            keycloakRealmUrl({ url: "https://example.com/auth/", realm: "r" }),
+            "https://example.com/auth/realms/r",
+        )
     })
 })

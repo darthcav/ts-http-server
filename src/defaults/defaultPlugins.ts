@@ -13,6 +13,7 @@ import FastifyView from "@fastify/view"
 import Ejs from "ejs"
 import type { OpenAPIV3_1 } from "openapi-types"
 import { parse } from "yaml"
+import { keycloakRealmUrl } from "../auth/keycloak.ts"
 import type {
     DefaultPluginsOptions,
     FSTPlugin,
@@ -41,8 +42,7 @@ function configureApiDocumentAuth(
     }
 
     if (keycloakAuth) {
-        const baseUrl = keycloakAuth.url.replace(/\/$/, "")
-        const openIdConnectUrl = `${baseUrl}/realms/${keycloakAuth.realm}/.well-known/openid-configuration`
+        const openIdConnectUrl = `${keycloakRealmUrl(keycloakAuth)}/.well-known/openid-configuration`
 
         apiDoc.components ??= {}
         apiDoc.components.securitySchemes = {

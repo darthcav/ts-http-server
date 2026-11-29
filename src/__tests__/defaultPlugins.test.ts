@@ -159,4 +159,24 @@ suite("defaultPlugins", () => {
             ),
         )
     })
+
+    test("keeps the path of the Keycloak URL in the OpenID Connect discovery URL", () => {
+        const plugins = defaultPlugins({
+            locals,
+            docs: true,
+            keycloakAuth: {
+                url: "https://example.com/auth/",
+                realm: "test-realm",
+                clientId: "test-client",
+            },
+        })
+        const scheme = getSwaggerDocument(plugins)?.components
+            ?.securitySchemes?.["openIdConnect"] as
+            | { openIdConnectUrl: string }
+            | undefined
+        equal(
+            scheme?.openIdConnectUrl,
+            "https://example.com/auth/realms/test-realm/.well-known/openid-configuration",
+        )
+    })
 })

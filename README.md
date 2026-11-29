@@ -14,14 +14,20 @@ A TypeScript wrapper HTTP server for Node.js >= 26 based upon [Fastify](https://
 - Native TypeScript execution (Node.js type stripping, no transpiler needed at runtime)
 - Strict TypeScript configuration with isolated declarations
 - Content negotiation for error responses (HTML / JSON / plain-text)
+- Error responses never expose internal error messages: Boom errors keep their client-facing
+  payload, and any other error answers with its status reason phrase only (e.g. `400 Bad Request`
+  for an invalid JSON body)
 - Access logging via `onResponse` hook — `info` for 2xx/3xx, `error` for 4xx/5xx
 - Default plugin set: accepts, CORS, compression, ETag, Helmet CSP, EJS views, static files,
   Swagger, and Swagger UI
+- Static files served from `src/public/`, except dotfiles and hidden directories (e.g. `.env`,
+  `.well-known/`)
 - Optional Keycloak-backed JWT authentication for the default `/api/` routes
 - Default `GET /health` endpoint reporting service status and runtime/environment information as
   `application/health+json` (IETF Health Check Response Format), with pluggable dependency checks
   that downgrade the status and return `503` on failure
-- Returns a `FastifyInstance` for graceful shutdown via `SIGINT`/`SIGTERM`
+- Returns the `FastifyInstance`, so the application can close it on shutdown (e.g. from the
+  `shutdown` option of `main()` in `@darthcav/ts-utils`)
 - Biome for linting and formatting
 - Built-in Node.js test runner
 - TypeDoc for API documentation
@@ -36,46 +42,49 @@ npm install @darthcav/ts-http-server
 ## Usage
 
 ```ts
-import { launcher, defaultPlugins, defaultRoutes } from "@darthcav/ts-http-server"
+import { defaultPlugins, defaultRoutes, launcher } from "@darthcav/ts-http-server"
 import { getConsoleLogger, main } from "@darthcav/ts-utils"
-import process from "node:process"
+import type { FastifyInstance } from "fastify"
 import pkg from "./package.json" with { type: "json" }
 
 const logger = await getConsoleLogger(pkg.name, "info")
 
+let fastify: FastifyInstance | undefined
+
 main(pkg.name, logger, {
-    // The launcher closes the server on SIGINT/SIGTERM itself
-    defaultInterruptionHandler: false,
-    launcher: async () => {
+    launcher: () => {
         const locals = { pkg }
         const plugins = defaultPlugins({ locals })
         const routes = defaultRoutes()
 
-        const fastify = launcher({ logger, locals, plugins, routes })
-
-        for (const signal of ["SIGINT", "SIGTERM"] as const) {
-            process.on(signal, async (signal) =>
-                fastify
-                    .close()
-                    .then(() => {
-                        logger.info`Server closed on ${signal}`
-                        process.exit(0)
-                    })
-                    .catch((error) => {
-                        logger.error`Shutdown error: ${error}`
-                        process.exit(1)
-                    }),
-            )
-        }
+        fastify = launcher({ logger, locals, plugins, routes })
+    },
+    // Runs once on SIGINT/SIGTERM or a fatal error, before main() flushes the
+    // logs and exits.
+    shutdown: async () => {
+        await fastify?.close()
     },
 })
 ```
 
-The `defaultPlugins` function accepts an optional `baseDir` to resolve the `src/` folder (defaults
-to the parent of `import.meta.dirname`):
+The `defaultPlugins` function serves the EJS views, static files, and OpenAPI document shipped in
+the package's `src/` folder. To use your own, pass a `baseDir` whose `src/` folder holds `views/`,
+`public/`, and `openapi/`:
 
 ```ts
 const plugins = defaultPlugins({ locals, baseDir: import.meta.dirname })
+```
+
+`@fastify/static` does not serve dotfiles or files in hidden directories: a request for
+`/.well-known/security.txt` gets a `404`. To serve them, set the plugin's `dotfiles` option to
+`"allow"`:
+
+```ts
+const plugins = defaultPlugins({ locals })
+const statics = plugins.get("@fastify/static")
+if (statics) {
+    statics.opts = { ...statics.opts, dotfiles: "allow" }
+}
 ```
 
 ### CORS
@@ -203,7 +212,7 @@ const fastify = launcher({ logger, locals, plugins, routes, verifyToken })
 # Install dependencies
 npm install
 
-# Run once
+# Run the server (loads .env.local when it exists; see .env.example)
 npm start
 
 # Type-check
@@ -212,8 +221,12 @@ npm run typecheck
 # Build (compile to JavaScript)
 npm run build
 
-# Run tests
+# Run tests, and with coverage (fails below 100%)
 npm test
+npm run test:coverage
+
+# Check the built package exports
+npm run check:exports
 
 # Lint and format
 npm run lint
@@ -229,12 +242,16 @@ npm run doc
 src/
   index.ts          # Library entry point
   start.ts          # Application entry point
+  config.ts         # Environment variable parser used by start.ts
   launcher.ts       # Application launcher (returns FastifyInstance)
   types.ts          # Shared type definitions
   auth/             # Authentication utilities
   defaults/         # Default Fastify options, plugins, routes, and error handler
   handlers/         # Reusable route handlers (e.g. createMethodNotAllowedHandler)
-  hooks/            # Fastify hooks (preHandler, onResponse)
+  hooks/            # Fastify hooks (preHandler, onResponse, auth)
+  openapi/          # OpenAPI document served by Swagger UI
+  public/           # Static files
+  views/            # EJS views
   __tests__/        # Test files
 dist/               # Compiled output (generated)
 public/             # Documentation output (generated)
@@ -247,6 +264,9 @@ public/             # Documentation output (generated)
 ```shell
 docker build -t ts-http-server .
 ```
+
+The image installs only the production dependencies and runs `src/start.ts` directly. On
+`docker stop` (`SIGTERM`), the server closes and the container exits right away.
 
 Available build arguments:
 

@@ -1,57 +1,106 @@
-import { doesNotMatch, match } from "node:assert/strict"
+import { deepEqual, doesNotMatch, match, ok } from "node:assert/strict"
+import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { suite, test } from "node:test"
-import Ejs from "ejs"
+import Fastify from "fastify"
+import defaultPlugins from "../defaults/defaultPlugins.ts"
 
-const viewsDir = join(import.meta.dirname, "..", "views")
+const publicDir = join(import.meta.dirname, "..", "public")
 const pkg = { name: "app", version: "1.2.3", description: "Test" }
+// The view data of the INDEX route and of defaultErrorHandler.
+const index = { menu_name: "index", header: "Welcome page" }
+const error = {
+    menu_name: "",
+    header: "HTTP error 404 (Not Found)",
+    uri: "/missing",
+    status: 404,
+    message: "Not Found",
+}
 
-function render(view: string, data: Record<string, unknown>): Promise<string> {
-    return Ejs.renderFile(join(viewsDir, view), { pkg, ...data })
+/**
+ * Renders a view through `@fastify/view` with the options of
+ * {@link defaultPlugins}, so the layout applies as it does in a server.
+ */
+async function render(
+    view: string,
+    data: Record<string, unknown>,
+    docs = false,
+): Promise<string> {
+    const entry = defaultPlugins({ locals: { pkg }, docs }).get("@fastify/view")
+    ok(entry)
+    const app = Fastify()
+    try {
+        await app.register(entry.plugin, entry.opts ?? {}).ready()
+        return await app.view(view, data)
+    } finally {
+        await app.close()
+    }
 }
 
 suite("views", () => {
-    test("index.ejs links to the docs only when they are enabled", async () => {
-        const page = { menu_name: "index", header: "Welcome page" }
+    test("the views render inside layout.ejs", async () => {
+        for (const page of [
+            await render("index.ejs", index),
+            await render("_error.ejs", error),
+        ]) {
+            match(page, /^<!doctype html>/)
+            match(page, /<main [^>]*>\s*<section[\s\S]*<h1[\s\S]*<\/main>/)
+        }
         match(
-            await render("index.ejs", { ...page, docs: true }),
-            /href="\/docs\/"/,
+            await render("index.ejs", index),
+            /<title>Welcome page · app<\/title>/,
         )
-        doesNotMatch(
-            await render("index.ejs", { ...page, docs: false }),
-            /href="\/docs\/"/,
-        )
+    })
+
+    test("index.ejs links to the docs only when they are enabled", async () => {
+        match(await render("index.ejs", index, true), /href="\/docs\/"/)
+        doesNotMatch(await render("index.ejs", index, false), /href="\/docs\/"/)
     })
 
     test("the menu links Home to / and marks the current page", async () => {
-        const index = await render("index.ejs", {
-            menu_name: "index",
-            header: "Welcome page",
-            docs: false,
-        })
-        match(index, /class="nav-link active" aria-current="page" href="\/"/)
-
-        const error = await render("_error.ejs", {
-            menu_name: "",
-            header: "HTTP error 404 (Not Found)",
-            uri: "/missing",
-            status: 404,
-            message: "Not Found",
-        })
-        match(error, /class="nav-link" href="\/">Home</)
-        doesNotMatch(error, /\.html"/)
+        match(
+            await render("index.ejs", index),
+            /class="nav-link active" aria-current="page" href="\/">Home</,
+        )
+        const page = await render("_error.ejs", error)
+        match(page, /class="nav-link" href="\/">Home</)
+        doesNotMatch(page, /aria-current/)
     })
 
-    test("the navbar toggler uses Bootstrap 5 data attributes", async () => {
-        const index = await render("index.ejs", {
-            menu_name: "index",
-            header: "Welcome page",
-            docs: false,
-        })
+    test("the navbar has a color mode button, hidden until the script runs", async () => {
+        const page = await render("index.ejs", index)
         match(
-            index,
-            /data-bs-toggle="collapse" data-bs-target="#navbarCollapse"/,
+            page,
+            /<button type="button" class="nav-link" id="color-mode" hidden>/,
         )
-        doesNotMatch(index, / data-(toggle|target)=/)
+        match(page, /<span id="color-mode-label">Auto<\/span>/)
+    })
+
+    test("_error.ejs shows the status, the message, and the escaped path", async () => {
+        const page = await render("_error.ejs", {
+            ...error,
+            uri: "/<script>alert(1)</script>",
+        })
+        match(page, />404</)
+        match(page, />Not Found</)
+        match(page, /\/&lt;script&gt;alert\(1\)&lt;\/script&gt;/)
+        doesNotMatch(page, /<script>alert/)
+    })
+
+    test("the pages load their assets from src/public/ only", async () => {
+        const page = await render("index.ejs", index, true)
+        const assets = Array.from(
+            page.matchAll(/<(?:link|script) [^>]*(?:href|src)="([^"]*)"/g),
+            (found) => found[1] ?? "",
+        )
+        deepEqual(assets, [
+            "/js/color-mode.js",
+            "/images/favicon.ico",
+            "/vendor/bootstrap/bootstrap.min.css",
+        ])
+        for (const asset of assets) {
+            ok(existsSync(join(publicDir, asset)), `${asset} is missing`)
+        }
+        doesNotMatch(page, /https?:\/\//)
     })
 })

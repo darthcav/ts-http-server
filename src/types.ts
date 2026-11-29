@@ -183,6 +183,8 @@ export type DefaultPluginsOptions = {
     /**
      * Optional base directory whose `src/` folder holds the `views/`,
      * `public/` and `openapi/` folders; defaults to the package's own `src/`.
+     * When `views/` holds a `layout.ejs`, every view renders inside it (the
+     * view's HTML is the layout's `body`).
      */
     baseDir?: string | null
     /**

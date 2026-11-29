@@ -48,11 +48,7 @@ function configureApiDocumentAuth(
     apiDoc: OpenAPIV3_1.Document,
     keycloakAuth?: KeycloakAuthConfig,
 ): void {
-    if (!apiDoc.paths) {
-        return
-    }
-
-    const apiPath = apiDoc.paths["/api/"]
+    const apiPath = apiDoc.paths?.["/api/"]
     if (!apiPath) {
         return
     }

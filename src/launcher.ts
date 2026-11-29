@@ -32,8 +32,8 @@ export default function launcher({
     opts,
     done,
 }: LauncherOptions): FastifyInstance {
-    const host = locals?.host ?? "localhost"
-    const port = locals?.port ?? 8888
+    const host = locals.host ?? "localhost"
+    const port = locals.port ?? 8888
 
     const fastify = Fastify({
         ...defaultFastifyOptions(logger),

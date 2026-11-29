@@ -110,10 +110,10 @@ function configureApiDocumentAuth(
  * when `opts.docs` is enabled, `@fastify/swagger` and `@fastify/swagger-ui`
  * (`/docs`, with its own CSP).
  *
- * With `opts.docs` enabled, it synchronously reads `src/openapi/api.yaml`
- * and inlines the files that the top-level `$ref`s of its
- * `components.schemas` point to, so `@fastify/swagger` receives a
- * self-contained document.
+ * With `opts.docs` enabled, it synchronously reads `src/openapi/api.yaml`,
+ * sets its `info.version` to `locals.pkg.version` (when it is a string), and
+ * inlines the files that the top-level `$ref`s of its `components.schemas`
+ * point to, so `@fastify/swagger` receives a self-contained document.
  *
  * @param opts - The plugin options; see {@link DefaultPluginsOptions}.
  * @returns A `Map` of plugin names to plugin entries, suitable for passing as
@@ -172,7 +172,7 @@ export default function defaultPlugins(
         opts: {
             engine: { ejs: Ejs },
             root: join(srcDir, "views"),
-            defaultContext: { pkg: locals.pkg },
+            defaultContext: { pkg: locals.pkg, docs },
         } satisfies FastifyViewOptions,
     })
     plugins.set("@fastify/static", {
@@ -186,6 +186,11 @@ export default function defaultPlugins(
         const apiDoc = parse(
             readFileSync(join(srcDir, "openapi", "api.yaml"), "utf8"),
         ) as OpenAPIV3_1.Document
+        // The document describes the running server, like /health does.
+        const version = locals.pkg?.["version"]
+        if (typeof version === "string") {
+            apiDoc.info.version = version
+        }
         const schemas = apiDoc.components?.schemas
         if (schemas) {
             for (const key of Object.keys(schemas)) {

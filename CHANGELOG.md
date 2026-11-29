@@ -67,6 +67,13 @@ removed plugin options), and bug fixes found while reviewing the code.
 - `src/openapi/`: the `Error` schema and its examples described `{ code, message }`, but error
   responses carry Boom's `{ statusCode, error, message }`. The `/health` path now also lists its
   `OPTIONS` 405 response
+- `src/openapi/api.yaml`: `info.version` was stuck at `0.6.0`. `defaultPlugins()` now sets it to
+  `locals.pkg.version`, as `/health` reports it
+- Views: on error pages, the Home link pointed to `/index.html`, a 404; it now points to `/`. The
+  navbar used Bootstrap 4 attributes and classes (`data-toggle`, `data-target`, `font-weight-bold`),
+  so its toggle button did nothing with Bootstrap 5. The home page linked to `/docs/` even with the
+  docs off; the views now get the `docs` flag
+- `src/public/README.md` was served at `/README.md`; removed
 
 ### Refactored
 

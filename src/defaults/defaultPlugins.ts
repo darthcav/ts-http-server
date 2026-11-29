@@ -115,8 +115,9 @@ function configureApiDocumentAuth(
  *
  * @param opts.locals - Application locals; `locals.pkg` is exposed as the
  *   default context for every EJS view.
- * @param opts.baseDir - Optional base directory for resolving the `src/`
- *   folder; defaults to the parent of `import.meta.dirname`.
+ * @param opts.baseDir - Optional base directory whose `src/` folder holds the
+ *   `views/`, `public/` and `openapi/` folders; defaults to the package's
+ *   own `src/` folder.
  * @param opts.keycloakAuth - Optional Keycloak configuration used to mark the
  *   generated `/api/` OpenAPI operations as OpenID Connect–protected.
  * @param opts.docs - Whether to register Swagger UI (`/docs`) and the OpenAPI
@@ -131,9 +132,10 @@ export default function defaultPlugins(
     const { locals, baseDir = null } = opts
     const docs = opts.docs ?? env["NODE_ENV"] !== "production"
     const plugins = new Map<string, FSTPlugin>()
-    const srcDir = baseDir
-        ? join(baseDir, "src")
-        : join(import.meta.dirname, "..")
+    // The package ships its views, static assets and OpenAPI document in src/
+    // (see "files" in package.json). This module runs from src/defaults/ or,
+    // once built, from dist/defaults/: two levels up is the package root.
+    const srcDir = join(baseDir || join(import.meta.dirname, "..", ".."), "src")
 
     plugins.set("@fastify/accepts", {
         plugin: FastifyAccepts,

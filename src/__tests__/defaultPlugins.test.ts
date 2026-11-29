@@ -40,6 +40,19 @@ suite("defaultPlugins", () => {
         ok(plugins.has("@fastify/swagger-ui"))
     })
 
+    test("resolves views and static assets from the package's src/ by default", () => {
+        const plugins = defaultPlugins({ locals, docs: false })
+        const srcDir = join(import.meta.dirname, "..")
+        equal(
+            plugins.get("@fastify/view")?.opts?.["root"],
+            join(srcDir, "views"),
+        )
+        equal(
+            plugins.get("@fastify/static")?.opts?.["root"],
+            join(srcDir, "public"),
+        )
+    })
+
     test("returns all plugins using explicit baseDir", () => {
         const plugins = defaultPlugins({ locals, baseDir: cwd(), docs: true })
         equal(plugins.size, 9)

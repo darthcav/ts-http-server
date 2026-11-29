@@ -34,7 +34,6 @@ suite("Content-Security-Policy [HTTP]", () => {
             locals: { ...locals, port },
             plugins,
             routes: defaultRoutes(),
-            opts: { disableRequestLogging: true },
         })
     })
 

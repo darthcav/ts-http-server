@@ -116,7 +116,6 @@ suite("launcher [HTTP]", () => {
             locals: { port },
             plugins,
             routes,
-            opts: { disableRequestLogging: true },
         })
     })
 

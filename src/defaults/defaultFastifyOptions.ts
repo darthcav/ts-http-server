@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { getLogTapeFastifyLogger } from "@logtape/fastify"
 import type { Logger } from "@logtape/logtape"
-import type { FastifyServerOptions } from "fastify"
+import { type FastifyServerOptions, LogController } from "fastify"
 
 /**
  * Returns base `FastifyServerOptions` used as defaults in {@link launcher}.
@@ -9,8 +9,9 @@ import type { FastifyServerOptions } from "fastify"
  * Uses LogTape's `getLogTapeFastifyLogger` (at its default `info` level) as
  * `loggerInstance`, so that all Fastify internal logs are routed through
  * LogTape under `logger.category`.
- * Built-in per-request logging is disabled in favor of the {@link preHandler}
- * and {@link onResponse} hooks, which emit structured access log lines.
+ * Built-in per-request logging is disabled, through a Fastify
+ * `LogController`, in favor of the {@link preHandler} and {@link onResponse}
+ * hooks, which emit structured access log lines.
  *
  * Generates request IDs via `crypto.randomUUID()`. Proxy trust is **disabled**
  * by default (`trustProxy: false`) so `X-Forwarded-For` cannot be spoofed when
@@ -28,7 +29,7 @@ export default function defaultFastifyOptions(
     return {
         genReqId: () => randomUUID(),
         trustProxy: false,
-        disableRequestLogging: true,
+        logController: new LogController({ disableRequestLogging: true }),
         loggerInstance: getLogTapeFastifyLogger({ category: logger.category }),
     }
 }

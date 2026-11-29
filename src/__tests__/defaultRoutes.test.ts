@@ -52,7 +52,6 @@ suite("defaultRoutes [HTTP]", () => {
             locals: { ...locals, port },
             plugins,
             routes,
-            opts: { disableRequestLogging: true },
         })
     })
 
@@ -314,7 +313,6 @@ suite("defaultRoutes [HTTP] with authPaths=['/api/**'] and mock verifyToken", ()
             plugins,
             routes: defaultRoutes(),
             verifyToken,
-            opts: { disableRequestLogging: true },
         })
     })
 
@@ -406,7 +404,6 @@ suite("defaultRoutes [HTTP] with authPaths and custom authRealm", () => {
             },
             plugins,
             routes: defaultRoutes(),
-            opts: { disableRequestLogging: true },
         })
     })
 
@@ -445,7 +442,6 @@ suite("defaultRoutes [HTTP] with no authPaths (auth disabled)", () => {
             plugins,
             routes: defaultRoutes(),
             verifyToken,
-            opts: { disableRequestLogging: true },
         })
     })
 
@@ -522,7 +518,6 @@ suite("defaultRoutes [HTTP] /health with dependency checks", () => {
             locals: { ...locals, port },
             plugins,
             routes,
-            opts: { disableRequestLogging: true },
         })
     })
 
@@ -596,7 +591,6 @@ suite("defaultRoutes [HTTP] /health with only passing/warning checks", () => {
             locals: { ...locals, port },
             plugins,
             routes,
-            opts: { disableRequestLogging: true },
         })
     })
 

@@ -49,7 +49,6 @@ suite("launcher [HTTP] with decorators and done callback", () => {
                     plugins,
                     routes,
                     decorators: new Map([["myDecorator", true]]),
-                    opts: { disableRequestLogging: true },
                     done: () => {
                         doneWasCalled = true
                         resolve()

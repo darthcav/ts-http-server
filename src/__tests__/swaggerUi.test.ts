@@ -35,7 +35,6 @@ suite("Swagger UI [HTTP]", () => {
             locals: { ...locals, port },
             plugins,
             routes: defaultRoutes(),
-            opts: { disableRequestLogging: true },
         })
     })
 

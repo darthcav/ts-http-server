@@ -103,12 +103,36 @@ suite("defaultPlugins", () => {
         equal(getSwaggerDocument(plugins)?.info.version, "0.0.0")
     })
 
-    test("passes pkg and the docs flag to the views", () => {
-        for (const docs of [true, false]) {
-            const context = defaultPlugins({ locals, docs }).get(
-                "@fastify/view",
-            )?.opts?.["defaultContext"]
-            deepEqual(context, { pkg: locals.pkg, docs })
+    test("renders the views inside layout.ejs when the views folder has one", (t) => {
+        const layout = (opts: Parameters<typeof defaultPlugins>[0]) =>
+            defaultPlugins(opts).get("@fastify/view")?.opts?.["layout"]
+        equal(layout({ locals, docs: false }), "layout.ejs")
+
+        const baseDir = mkdtempSync(join(tmpdir(), "ts-http-server-views-"))
+        t.after(() => rmSync(baseDir, { recursive: true, force: true }))
+        mkdirSync(join(baseDir, "src", "views"), { recursive: true })
+        writeFileSync(
+            join(baseDir, "src", "views", "index.ejs"),
+            "<!doctype html>",
+        )
+        equal(layout({ locals, baseDir, docs: false }), undefined)
+    })
+
+    test("passes pkg, the docs flag, and the production flag to the views", async () => {
+        for (const nodeEnv of ["production", "development", undefined]) {
+            for (const docs of [true, false]) {
+                const context = await withNodeEnv(
+                    nodeEnv,
+                    () =>
+                        defaultPlugins({ locals, docs }).get("@fastify/view")
+                            ?.opts?.["defaultContext"],
+                )
+                deepEqual(context, {
+                    pkg: locals.pkg,
+                    docs,
+                    production: nodeEnv === "production",
+                })
+            }
         }
     })
 

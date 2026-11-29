@@ -11,6 +11,10 @@ updates:
         update-types:
           - minor
           - patch
+        # Bootstrap is vendored: its update gets a PR of its own, which needs
+        # `npm run vendor` before it passes the tests (see AGENTS.md).
+        exclude-patterns:
+          - bootstrap
 
   - package-ecosystem: github-actions
     directory: /

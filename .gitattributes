@@ -1,2 +1,6 @@
 # Keep LF line endings on every platform (Biome and Prettier expect LF).
 * text=auto eol=lf
+
+# Minified third-party files copied by `npm run vendor`: no text diffs, and
+# left out of GitHub's language statistics.
+src/public/vendor/** -diff linguist-vendored

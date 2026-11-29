@@ -9,7 +9,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Alignment with `@darthcav/ts-utils` (package scripts, CI workflows, agent instructions), fixes for
 the updated dependencies (`@darthcav/ts-utils` 1.x, `@fastify/static` 11, Fastify's `logController`,
-removed plugin options), and bug fixes found while reviewing the code.
+removed plugin options), bug fixes found while reviewing the code, and redesigned views that load
+Bootstrap from the package instead of a CDN.
 
 ### Security
 
@@ -19,8 +20,31 @@ removed plugin options), and bug fixes found while reviewing the code.
 - `@fastify/static` 11 no longer serves dotfiles (its `dotfiles` option now defaults to `"ignore"`
   instead of `"allow"`), so files such as `.env` or `.git/config` left in `src/public/` answer
   `404`. `README.md` shows how to set `dotfiles: "allow"` to serve them again
+- The global CSP no longer allows `https://cdn.jsdelivr.net/` (`script-src`, `connect-src`) or
+  Google Fonts (`font-src`): the views load everything from the server, so pages make no third-party
+  requests. `style-src` is `'self'` instead of Helmet's default `'self' https: 'unsafe-inline'`,
+  which blocks inline styles and stylesheets from other origins. Views of a `baseDir` that load
+  scripts, styles, or fonts from a CDN, or use inline styles, need the matching sources in the
+  `@fastify/helmet` options
+- The home page no longer shows the Node.js binary path and the working directory when `NODE_ENV` is
+  `production`. The views get a `production` flag in their default context for it
 
 ### Changed
+
+- Views: redesigned with Bootstrap 5.3.9 (was 5.3.8). The home page has a header with the package
+  name, version, and description, links to the docs and `/health`, and a runtime card; the error
+  page shows the status, message, and path, with a link back home. A navbar button switches between
+  auto (the system's light or dark mode, the default), light, and dark, and remembers the choice
+  (`src/public/js/color-mode.js`). The pages use the system font instead of Roboto from Google
+  Fonts, and no longer load Bootstrap's JavaScript
+- Views: `layout.ejs` holds the page skeleton, and `defaultPlugins()` makes it the `@fastify/view`
+  layout when the views folder has one, so `index.ejs` and `_error.ejs` hold only their content.
+  `include/header.ejs`, `include/footer.ejs`, and `src/public/css/main.css` are removed; the view
+  data is unchanged
+- Bootstrap's CSS is vendored in `src/public/vendor/bootstrap/` (232 KB, 31 KB gzipped) and served
+  at `/vendor/bootstrap/`, instead of coming from jsDelivr with its version and SRI hashes written
+  in the views. Its source is the `bootstrap` dev dependency, which Dependabot updates in a PR of
+  its own
 
 - `src/start.ts`: shuts down through the `shutdown` option of `main()` from `@darthcav/ts-utils`,
   which closes the server once, then flushes the logs, instead of custom `SIGINT`/`SIGTERM` handlers
@@ -40,6 +64,8 @@ removed plugin options), and bug fixes found while reviewing the code.
 - `npm run check:exports`: builds the package, then fails when an export target is missing from
   `dist/` or the package cannot be imported by name
 - `.gitattributes`: keeps LF line endings on every platform
+- `npm run vendor`: copies Bootstrap's CSS and license from the `bootstrap` dev dependency to
+  `src/public/vendor/bootstrap/`; a test fails while the copy differs from the installed package
 
 ### Fixed
 
@@ -74,6 +100,8 @@ removed plugin options), and bug fixes found while reviewing the code.
   so its toggle button did nothing with Bootstrap 5. The home page linked to `/docs/` even with the
   docs off; the views now get the `docs` flag
 - `src/public/README.md` was served at `/README.md`; removed
+- Views: on small screens, the home page table ran off the screen; the light cyan page heading had a
+  contrast of 2:1, below the WCAG minimum of 3:1 for large text
 
 ### Refactored
 
@@ -146,6 +174,7 @@ removed plugin options), and bug fixes found while reviewing the code.
 - `@biomejs/biome` 2.6.7 → 2.6.9
 - `@types/node` 26.6.6 → 26.6.11
 - `typescript` 6.0.3 added as a dev dependency (previously only a peer dependency of `typedoc`)
+- `bootstrap` 5.3.9 added as a dev dependency (vendored; previously loaded from jsDelivr)
 - `asserttt` and `shx` removed
 
 ## [0.9.4] - 2026-11-12

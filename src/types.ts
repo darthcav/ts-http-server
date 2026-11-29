@@ -175,14 +175,17 @@ export type DefaultRoutesOptions = {
  */
 export type DefaultPluginsOptions = {
     /**
-     * Application locals. The EJS views get `locals.pkg` (and the `docs`
-     * flag) as their default context, and `locals.pkg.version` becomes the
-     * `info.version` of the OpenAPI document.
+     * Application locals. The EJS views get `locals.pkg` (with the `docs`
+     * flag, and `production`, which is `true` when `NODE_ENV` is
+     * `production`) as their default context, and `locals.pkg.version`
+     * becomes the `info.version` of the OpenAPI document.
      */
     locals: LauncherLocals
     /**
      * Optional base directory whose `src/` folder holds the `views/`,
      * `public/` and `openapi/` folders; defaults to the package's own `src/`.
+     * When `views/` holds a `layout.ejs`, every view renders inside it (the
+     * view's HTML is the layout's `body`).
      */
     baseDir?: string | null
     /**

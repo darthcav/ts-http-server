@@ -1,36 +1,31 @@
-<%- include ("./include/header.ejs") -%>
-
-<p><%= pkg.description %></p>
-
-<table class="table table-striped">
-    <tr>
-        <th>Software version</th>
-        <td><%= pkg.version %></td>
-    </tr>
-    <tr>
-        <th>Node binary</th>
-        <td><code><%= process.execPath %></code></td>
-    </tr>
-    <tr>
-        <th>Node version</th>
-        <td><code><%= process.version %></code></td>
-    </tr>
-    <tr>
-        <th>Working directory</th>
-        <td><code><%= process.cwd() %></code></td>
-    </tr>
-    <tr>
-        <th>Service process ID</th>
-        <td>
-            <code><%= process.pid %></code>
-        </td>
-    </tr>
-    <% if (docs) { %>
-    <tr>
-        <th>Documentation</th>
-        <td><a href="/docs/">OpenAPI documentation</a></td>
-    </tr>
-    <% } %>
-</table>
-
-<%- include ("./include/footer.ejs") -%>
+<%_
+    // The paths tell about the server's file system: not in production.
+    const runtime = { "Node.js": process.version }
+    if (!production) {
+        runtime["Node binary"] = process.execPath
+        runtime["Working directory"] = process.cwd()
+    }
+    runtime["Process ID"] = process.pid
+-%>
+<section class="mb-5">
+    <span class="badge rounded-pill text-bg-primary">v<%= pkg.version %></span>
+    <h1 class="display-5 fw-bold text-break mt-2"><%= pkg.name %></h1>
+    <p class="lead text-body-secondary"><%= pkg.description %></p>
+    <div class="d-flex flex-wrap gap-2">
+        <%_ if (docs) { -%>
+        <a class="btn btn-primary" href="/docs/">OpenAPI documentation</a>
+        <%_ } -%>
+        <a class="btn btn-secondary" href="/health">Health check</a>
+    </div>
+</section>
+<section class="card shadow-sm">
+    <h2 class="card-header h6 py-3">Runtime</h2>
+    <div class="card-body">
+        <dl class="row mb-0">
+            <%_ for (const [label, value] of Object.entries(runtime)) { -%>
+            <dt class="col-sm-4 col-lg-3 fw-normal text-body-secondary"><%= label %></dt>
+            <dd class="col-sm-8 col-lg-9 font-monospace text-break"><%= value %></dd>
+            <%_ } -%>
+        </dl>
+    </div>
+</section>

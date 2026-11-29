@@ -22,6 +22,10 @@ rules in this file take precedence for anything specific to this repository.
   `node --env-file-if-exists=.env.local --test --test-reporter=spec --test-name-pattern="GET / → 200 text/html" src/__tests__/defaultRoutes.test.ts`
   (drop `--test-name-pattern` to run the whole file).
 - Check the built package with `npm run check:exports` (see Checks below).
+- Bootstrap's CSS is vendored in `src/public/vendor/bootstrap/`, copied from the `bootstrap` dev
+  dependency, so the package and the Docker image ship it without the dependency. After updating
+  `bootstrap` (Dependabot opens a PR of its own for it), run `npm run vendor` and commit the copy:
+  `src/__tests__/vendor.test.ts` fails until the copy matches the installed package.
 - `.env.example` sets `NODE_OPTIONS="--no-warnings …"`, so a `.env.local` copied from it hides the
   deprecation warnings of Node.js and Fastify. After updating dependencies, run the tests once
   without it (`node --test "src/**/*.test.ts"`) and fix any `DEP…` or `FSTDEP…` warning.
@@ -46,10 +50,11 @@ rules in this file take precedence for anything specific to this repository.
   `@darthcav/ts-utils`. `src/config.ts` is pure: it neither reads `process.env` nor logs, and
   returns `warnings` for the caller to log. Neither module, nor `keycloakRealmUrl` in
   `src/auth/keycloak.ts`, is re-exported from `src/index.ts`.
-- Runtime assets live in `src/`: EJS views in `src/views/`, static files in `src/public/`, and the
-  OpenAPI document in `src/openapi/`. The package publishes `dist/` and `src/` (excluding
-  `src/__tests__`), so `defaultPlugins()` finds them from `dist/` too. The root `public/` folder is
-  unrelated: it is the TypeDoc output.
+- Runtime assets live in `src/`: EJS views in `src/views/` (`layout.ejs` wraps `index.ejs` and
+  `_error.ejs`), static files in `src/public/` (with the vendored Bootstrap CSS), and the OpenAPI
+  document in `src/openapi/`. The package publishes `dist/` and `src/` (excluding `src/__tests__`),
+  so `defaultPlugins()` finds them from `dist/` too. The root `public/` folder is unrelated: it is
+  the TypeDoc output.
 - The Docker image installs with `npm ci --omit=dev --ignore-scripts` and runs `src/start.ts`
   directly, so code under `src/` (except `src/__tests__`) may use dev dependencies only through
   `import type`.
@@ -196,11 +201,16 @@ The rules below must not change by accident:
 - `defaultPlugins()`:
     - Swagger UI (`/docs`) and the OpenAPI document are off by default when `NODE_ENV` is
       `production`; the `docs` option overrides that.
-    - The global Helmet CSP stays strict (no `'unsafe-inline'`); Swagger UI gets its own CSP through
-      the swagger-ui `staticCSP` option, scoped to `/docs`.
-    - The views get `pkg` and the `docs` flag as their default context (`index.ejs` links to
-      `/docs/` only when `docs` is on), and the OpenAPI document's `info.version` is
-      `locals.pkg.version`.
+    - The global Helmet CSP stays strict: scripts, styles, and fonts from the server only (no CDN,
+      no `'unsafe-inline'`), since the views load nothing from other origins and have no inline
+      styles or scripts. Swagger UI gets its own CSP through the swagger-ui `staticCSP` option,
+      scoped to `/docs`.
+    - The views get `pkg`, the `docs` flag, and `production` as their default context (`index.ejs`
+      links to `/docs/` only when `docs` is on, and shows the Node.js binary path and the working
+      directory only when `production` is off), and render inside `layout.ejs` when the views folder
+      has one. The view data of the routes and the error handler (`header`, `menu_name`, and
+      `status`, `message`, `uri` for errors) is what views of a `baseDir` rely on. The OpenAPI
+      document's `info.version` is `locals.pkg.version`.
     - `@fastify/static` keeps its default `dotfiles: "ignore"`: a request for a dotfile in
       `src/public/` gets a 404 response.
     - `src/openapi/api.yaml` is the public baseline. `defaultPlugins()` inlines the top-level

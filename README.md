@@ -22,6 +22,8 @@ A TypeScript wrapper HTTP server for Node.js >= 26 based upon [Fastify](https://
   Swagger, and Swagger UI
 - Static files served from `src/public/`, except dotfiles and hidden directories (e.g. `.env`,
   `.well-known/`)
+- Home and error pages built on Bootstrap 5 that load nothing from other origins (Bootstrap's CSS
+  ships with the package), with a navbar button for auto (system), light, or dark mode
 - Optional bearer-token authentication (Keycloak JWT or a custom verifier) for the routes matching
   glob patterns
 - Default `GET /health` endpoint reporting service status and runtime/environment information as
@@ -78,8 +80,18 @@ the package's `src/` folder. To use your own, pass a `baseDir` whose `src/` fold
 const plugins = defaultPlugins({ locals, baseDir: import.meta.dirname })
 ```
 
-The views get `pkg` (from `locals.pkg`) and the `docs` flag as their default context, and the
-OpenAPI document takes its `info.version` from `locals.pkg.version`.
+The views get `pkg` (from `locals.pkg`), the `docs` flag, and `production` (`true` when `NODE_ENV`
+is `production`) as their default context; in production, the home page leaves out the Node.js
+binary path and the working directory. The OpenAPI document takes its `info.version` from
+`locals.pkg.version`. When the `views/` folder holds a `layout.ejs`, every view renders inside it:
+the layout gets the view's HTML as `body` (see [`src/views/`](src/views/README.md)). Without one,
+each view renders a whole page.
+
+The default views use Bootstrap's CSS from `/vendor/bootstrap/bootstrap.min.css`, a copy in
+`src/public/vendor/bootstrap/`, so the global Content Security Policy allows scripts, styles, and
+fonts from the server only, without `'unsafe-inline'`. Views of your own `baseDir` that load them
+from a CDN, or use `<style>` elements or `style` attributes, need the matching sources in the
+`@fastify/helmet` options.
 
 `@fastify/static` does not serve dotfiles or files in hidden directories: a request for
 `/.well-known/security.txt` gets a `404`. To serve them, set the plugin's `dotfiles` option to
@@ -240,6 +252,9 @@ npm run test:coverage
 # Check the built package exports
 npm run check:exports
 
+# Copy Bootstrap's CSS from the bootstrap dev dependency to src/public/vendor/
+npm run vendor
+
 # Lint and format
 npm run lint
 npm run lint:fix
@@ -291,8 +306,8 @@ src/
   handlers/         # Reusable route handlers (e.g. createMethodNotAllowedHandler)
   hooks/            # Fastify hooks (preHandler, onResponse, auth)
   openapi/          # OpenAPI document served by Swagger UI
-  public/           # Static files (css/, images/)
-  views/            # EJS views
+  public/           # Static files (images/, js/, vendor/ with Bootstrap's CSS)
+  views/            # EJS views (layout.ejs, index.ejs, _error.ejs)
   __tests__/        # Test files
 dist/               # Compiled output (generated)
 public/             # Documentation output (generated)

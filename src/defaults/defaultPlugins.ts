@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { env } from "node:process"
 import FastifyAccepts from "@fastify/accepts"
@@ -105,8 +105,10 @@ function configureApiDocumentAuth(
  * Builds the default plugin map for use with {@link launcher}, in this order:
  * `@fastify/accepts`, `@fastify/compress`, `@fastify/cors` (same-origin
  * only unless `opts.cors` says otherwise), `@fastify/etag`,
- * `@fastify/helmet` (a strict global CSP), `@fastify/view` (EJS views from
- * `src/views/`), `@fastify/static` (`src/public/`, without dotfiles), and,
+ * `@fastify/helmet` (a strict global CSP: scripts, styles, and fonts from
+ * the server only), `@fastify/view` (EJS views from `src/views/`, rendered inside
+ * `layout.ejs` when the folder has one), `@fastify/static` (`src/public/`,
+ * without dotfiles), and,
  * when `opts.docs` is enabled, `@fastify/swagger` and `@fastify/swagger-ui`
  * (`/docs`, with its own CSP).
  *
@@ -123,12 +125,14 @@ export default function defaultPlugins(
     opts: DefaultPluginsOptions,
 ): Map<string, FSTPlugin> {
     const { locals, baseDir = null } = opts
-    const docs = opts.docs ?? env["NODE_ENV"] !== "production"
+    const production = env["NODE_ENV"] === "production"
+    const docs = opts.docs ?? !production
     const plugins = new Map<string, FSTPlugin>()
     // The package ships its views, static assets and OpenAPI document in src/
     // (see "files" in package.json). This module runs from src/defaults/ or,
     // once built, from dist/defaults/: two levels up is the package root.
     const srcDir = join(baseDir || join(import.meta.dirname, "..", ".."), "src")
+    const viewsDir = join(srcDir, "views")
 
     plugins.set("@fastify/accepts", {
         plugin: FastifyAccepts,
@@ -149,16 +153,14 @@ export default function defaultPlugins(
         opts: {
             global: true,
             contentSecurityPolicy: {
+                // The views load everything from the server (Bootstrap is
+                // vendored in `src/public/vendor/`), and scripts and styles
+                // only by URL, so no CDN and no `'unsafe-inline'`. Swagger UI
+                // gets its own CSP (`staticCSP` below).
                 directives: {
-                    connectSrc: ["'self'", "https://cdn.jsdelivr.net/"],
-                    fontSrc: [
-                        "'self'",
-                        "https://fonts.googleapis.com/",
-                        "https://fonts.gstatic.com/",
-                    ],
-                    // No `'unsafe-inline'`: the views only load scripts by
-                    // URL. Swagger UI gets its own CSP (`staticCSP` below).
-                    scriptSrc: ["'self'", "https://cdn.jsdelivr.net/"],
+                    fontSrc: ["'self'"],
+                    scriptSrc: ["'self'"],
+                    styleSrc: ["'self'"],
                 },
             },
             hsts: {
@@ -171,8 +173,13 @@ export default function defaultPlugins(
         plugin: FastifyView,
         opts: {
             engine: { ejs: Ejs },
-            root: join(srcDir, "views"),
-            defaultContext: { pkg: locals.pkg, docs },
+            root: viewsDir,
+            // Each view renders inside the layout, which holds the page
+            // skeleton. A `baseDir` without one keeps whole-page views.
+            ...(existsSync(join(viewsDir, "layout.ejs"))
+                ? { layout: "layout.ejs" }
+                : {}),
+            defaultContext: { pkg: locals.pkg, docs, production },
         } satisfies FastifyViewOptions,
     })
     plugins.set("@fastify/static", {

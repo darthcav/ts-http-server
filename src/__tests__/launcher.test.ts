@@ -1,11 +1,10 @@
 import { equal, ok } from "node:assert/strict"
 import { after, before, suite, test } from "node:test"
-import { setTimeout } from "node:timers/promises"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import FastifyAccepts from "@fastify/accepts"
 import type { RouteOptions } from "fastify"
-import launcher from "../launcher.ts"
 import type { FSTPlugin } from "../types.ts"
+import { listen } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // Minimal test logger (no real I/O)
@@ -91,18 +90,16 @@ suite("launcher [HTTP]", () => {
     let server: import("fastify").FastifyInstance
 
     before(async () => {
-        server = launcher({
+        server = await listen({
             logger: testLogger,
             locals: { port },
             plugins,
             routes,
             opts: { disableRequestLogging: true },
         })
-        await setTimeout(500)
     })
 
     after(async () => {
-        await setTimeout(200)
         await server.close()
     })
 

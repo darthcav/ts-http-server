@@ -1,11 +1,10 @@
 import { doesNotMatch, equal, match, ok } from "node:assert/strict"
 import { after, before, suite, test } from "node:test"
-import { setTimeout } from "node:timers/promises"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import type { FastifyInstance } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
-import launcher from "../launcher.ts"
+import { listen } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // Content-Security-Policy scoping suite
@@ -30,18 +29,16 @@ suite("Content-Security-Policy [HTTP]", () => {
         // docs: true so the /docs routes are registered whatever NODE_ENV is
         // (production would otherwise disable them).
         const plugins = defaultPlugins({ locals, docs: true })
-        server = launcher({
+        server = await listen({
             logger: testLogger,
             locals: { ...locals, port },
             plugins,
             routes: defaultRoutes(),
             opts: { disableRequestLogging: true },
         })
-        await setTimeout(1000)
     })
 
     after(async () => {
-        await setTimeout(500)
         await server.close()
     })
 

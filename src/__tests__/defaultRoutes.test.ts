@@ -2,12 +2,11 @@ import { equal, match, ok } from "node:assert/strict"
 import { request as httpRequest } from "node:http"
 import process from "node:process"
 import { after, before, suite, test } from "node:test"
-import { setTimeout } from "node:timers/promises"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
-import launcher from "../launcher.ts"
+import { listen } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // HTTP server suite
@@ -48,18 +47,16 @@ suite("defaultRoutes [HTTP]", () => {
 
     before(async () => {
         const plugins = defaultPlugins({ locals })
-        server = launcher({
+        server = await listen({
             logger: testLogger,
             locals: { ...locals, port },
             plugins,
             routes,
             opts: { disableRequestLogging: true },
         })
-        await setTimeout(1000)
     })
 
     after(async () => {
-        await setTimeout(500)
         await server.close()
     })
 
@@ -311,7 +308,7 @@ suite("defaultRoutes [HTTP] with authPaths=['/api/**'] and mock verifyToken", ()
             authorizationHeader: string | undefined,
         ): Promise<boolean> => authorizationHeader === "Bearer test-token"
 
-        server = launcher({
+        server = await listen({
             logger: testLogger,
             locals: { ...locals, port, authPaths: ["/api/**"] },
             plugins,
@@ -319,11 +316,9 @@ suite("defaultRoutes [HTTP] with authPaths=['/api/**'] and mock verifyToken", ()
             verifyToken,
             opts: { disableRequestLogging: true },
         })
-        await setTimeout(1000)
     })
 
     after(async () => {
-        await setTimeout(500)
         await server.close()
     })
 
@@ -401,7 +396,7 @@ suite("defaultRoutes [HTTP] with authPaths and custom authRealm", () => {
 
     before(async () => {
         const plugins = defaultPlugins({ locals })
-        server = launcher({
+        server = await listen({
             logger: testLogger,
             locals: {
                 ...locals,
@@ -413,11 +408,9 @@ suite("defaultRoutes [HTTP] with authPaths and custom authRealm", () => {
             routes: defaultRoutes(),
             opts: { disableRequestLogging: true },
         })
-        await setTimeout(1000)
     })
 
     after(async () => {
-        await setTimeout(500)
         await server.close()
     })
 
@@ -446,7 +439,7 @@ suite("defaultRoutes [HTTP] with no authPaths (auth disabled)", () => {
         // verifyToken always returns false — but authPaths is unset so it is never called
         const verifyToken = async (): Promise<boolean> => false
 
-        server = launcher({
+        server = await listen({
             logger: testLogger,
             locals: { ...locals, port },
             plugins,
@@ -454,11 +447,9 @@ suite("defaultRoutes [HTTP] with no authPaths (auth disabled)", () => {
             verifyToken,
             opts: { disableRequestLogging: true },
         })
-        await setTimeout(1000)
     })
 
     after(async () => {
-        await setTimeout(500)
         await server.close()
     })
 
@@ -526,18 +517,16 @@ suite("defaultRoutes [HTTP] /health with dependency checks", () => {
                 },
             ],
         })
-        server = launcher({
+        server = await listen({
             logger: testLogger,
             locals: { ...locals, port },
             plugins,
             routes,
             opts: { disableRequestLogging: true },
         })
-        await setTimeout(1000)
     })
 
     after(async () => {
-        await setTimeout(500)
         await server.close()
     })
 
@@ -602,18 +591,16 @@ suite("defaultRoutes [HTTP] /health with only passing/warning checks", () => {
                 { name: "disk:utilization", run: () => ({ status: "warn" }) },
             ],
         })
-        server = launcher({
+        server = await listen({
             logger: testLogger,
             locals: { ...locals, port },
             plugins,
             routes,
             opts: { disableRequestLogging: true },
         })
-        await setTimeout(1000)
     })
 
     after(async () => {
-        await setTimeout(500)
         await server.close()
     })
 

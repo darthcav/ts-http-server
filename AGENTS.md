@@ -1,0 +1,233 @@
+# Agent Instructions for `@darthcav/ts-http-server`
+
+Also follow the user's personal preferences in `~/.claude/CLAUDE.md` when that file exists; the
+rules in this file take precedence for anything specific to this repository.
+
+## Commands
+
+- Use Node.js `>=26` and install dependencies with `npm install`.
+- Build with `npm run build` (uses `tsconfig.build.json`, which leaves the tests out of `dist/`);
+  clean generated output with `npm run clean`.
+- Type-check with `npm run typecheck`.
+- Lint with `npm run lint` (Biome, plus Prettier for the `*.md` files); auto-fix with
+  `npm run lint:fix`.
+- Generate the API docs with `npm run doc`.
+- Run the server with `npm start`, which runs `src/start.ts` directly, not `dist/`. `.env.example`
+  lists the environment variables it reads, and `README.md` documents them.
+- Run the tests with `npm test`, coverage with `npm run test:coverage` (LCOV output:
+  `npm run test:coverage:lcov`). `npm start` and the test runner load `.env.local` when it exists
+  (`--env-file-if-exists`); it is optional.
+- Run a single test file, optionally filtered by test name, with the same flags used by the repo:
+  `node --env-file-if-exists=.env.local --test --test-reporter=spec --test-name-pattern="GET / → 200 text/html" src/__tests__/defaultRoutes.test.ts`
+  (drop `--test-name-pattern` to run the whole file).
+- Check the built package with `npm run check:exports` (see Checks below).
+- `.env.example` sets `NODE_OPTIONS="--no-warnings …"`, so a `.env.local` copied from it hides the
+  deprecation warnings of Node.js and Fastify. After updating dependencies, run the tests once
+  without it (`node --test "src/**/*.test.ts"`) and fix any `DEP…` or `FSTDEP…` warning.
+
+## Architecture
+
+- An ESM TypeScript HTTP server library built on Fastify, also run as an application (`npm start`)
+  and published as a Docker image. Source in `src/`, compiled to `dist/`. `src/index.ts` is the only
+  entry point (the `"."` export of `package.json` and the TypeDoc entry point); `README.md` (Usage,
+  Project Structure) documents what it exports.
+- `src/launcher.ts` is the composition root: it creates the Fastify instance from
+  `defaultFastifyOptions(logger)` merged with the caller's `opts`, decorates `locals`, `verifyToken`
+  and any extra decorators, registers the plugin and route `Map`s, installs the Boom 404 handler,
+  `defaultErrorHandler`, the auth `preHandler` (only when `locals.authPaths` is non-empty) and the
+  logging hooks, then listens.
+- `src/defaults/` holds the defaults callers use or replace (`defaultFastifyOptions`,
+  `defaultPlugins`, `defaultRoutes`, `defaultErrorHandler`); `src/hooks/` the access-log hooks
+  (`preHandler`, `onResponse`) and `createAuthPreHandler`; `src/handlers/` the 405 handler factory;
+  `src/auth/keycloak.ts` `createKeycloakVerifier`; `src/types.ts` the shared types.
+- `src/start.ts` is the application entry point (`npm start` and the Docker image): it reads the
+  environment with `readConfig(env)` from `src/config.ts` and runs the launcher inside `main()` from
+  `@darthcav/ts-utils`. `src/config.ts` is pure: it neither reads `process.env` nor logs, and
+  returns `warnings` for the caller to log. Neither module, nor `keycloakRealmUrl` in
+  `src/auth/keycloak.ts`, is re-exported from `src/index.ts`.
+- Runtime assets live in `src/`: EJS views in `src/views/`, static files in `src/public/`, and the
+  OpenAPI document in `src/openapi/`. The package publishes `dist/` and `src/` (excluding
+  `src/__tests__`), so `defaultPlugins()` finds them from `dist/` too. The root `public/` folder is
+  unrelated: it is the TypeDoc output.
+- The Docker image installs with `npm ci --omit=dev --ignore-scripts` and runs `src/start.ts`
+  directly, so code under `src/` (except `src/__tests__`) may use dev dependencies only through
+  `import type`.
+- Adding public API: export it by name from `src/index.ts`, with complete JSDoc, and document it in
+  `README.md`.
+
+## Git Workflow
+
+### Branches
+
+- **`main`** - production branch, kept in sync with published npm releases and Docker images. Do not
+  commit directly; it only moves via a release merge from `dev` (see Releases below).
+- **`dev`** - default working branch. Day-to-day commits, PRs, and Dependabot updates
+  (`.github/dependabot.yml` targets `dev`, `interval: monthly`) land here first.
+- **Always create a branch** before changing existing functionality: `feature/<feature-name>` for
+  new features, `fix/<issue-description>` for bug fixes. These branches PR into `dev`.
+
+### Releases
+
+- Cut manually: bump the version in `package.json`/`package-lock.json`, update `CHANGELOG.md` and
+  the README version badge on `dev`, then merge `dev` into `main` with a `Release vX.Y.Z` commit
+  message, tag `vX.Y.Z`, and push both.
+- Pushing the tag publishes the package to npm and the Docker image to GHCR (`publish.yml`, see
+  GitHub Workflows below) — real, public, irreversible actions, so don't tag/push a release without
+  the user's explicit go-ahead.
+- **Push `v*` tags in ascending version order.** `docker/metadata-action` derives the image tags
+  `{{version}}`, `{{major}}.{{minor}}` and `{{major}}` from the git tag, and `latest` moves with
+  every run, so pushing an older tag after a newer one repoints `latest`, `0.9` and `0` at the older
+  image (npm refuses the older version outright, so only GHCR is affected). Recover by re-running
+  the newer tag's workflow run, which re-pushes the moving tags.
+- After the release, `sync-dev.yml` merges `main` back into `dev`.
+
+### Commits
+
+- **Commit incrementally** - small, focused commits that do one thing.
+- **Use conventional commits**: `feat:` (new features), `fix:` (bug fixes), `docs:` (documentation),
+  `refactor:` (code refactoring), `test:` (adding or updating tests), `chore:` (maintenance).
+- **Write descriptive commit messages** with a summary line and bullet points for details.
+
+## GitHub Workflows
+
+- `tests.yml` runs on pushes to `dev` and on every PR: lint, typecheck, `npm run doc`, and
+  `npm run check:exports` on Linux; the tests on Linux, Windows, and macOS; and coverage, uploaded
+  to Codecov.
+- `publish.yml` runs on `v*` tags. Its `verify` job runs without any publish token: it fails unless
+  the tag equals `v` + the `package.json` version and points to a commit on `main`, then runs lint,
+  typecheck, tests, and `npm run check:exports`. Two jobs then need it:
+    - `publish` installs with `--ignore-scripts`, without the npm cache, in the `npm` environment
+      (add required reviewers to that environment so each publish needs approval), and runs
+      `npm publish --provenance --access public --ignore-scripts`.
+    - `docker` builds the `Dockerfile` and pushes the image to `ghcr.io/<owner>/<repo>` with the
+      tags described under Releases.
+- `gh-pages.yml` builds the TypeDoc documentation and deploys it to GitHub Pages on every push to
+  `main`.
+- `sync-dev.yml` runs on every push to `main`: it merges `main` into `dev` server-side through the
+  GitHub merges API so `dev` doesn't drift behind the release commit. It deliberately opens no PR,
+  so `tests.yml` doesn't run for the sync (a PR that was merged right away made its `pull_request`
+  CI run race the merge and fail); `main` was already tested on `dev`. On conflicts the workflow
+  fails, and `main` has to be merged into `dev` locally.
+- In workflows, reference the official `actions/*` actions by version tag (e.g.
+  `actions/checkout@v7`) and third-party actions (`codecov/*`, `docker/*`) by full commit SHA with a
+  version comment (e.g. `codecov/codecov-action@<sha> # v7.1.1`). Install with
+  `npm ci --ignore-scripts`, and set `persist-credentials: false` on checkouts.
+
+## Checks
+
+### Before committing changes to `src/`, `package.json`, or the tsconfigs
+
+Run `npm run check:exports`. It builds the package, then fails when an export target is missing from
+`dist/` or the entry point cannot be imported by package name. Tests and typecheck can't catch this,
+since they use `src/` directly; CI runs the check too (`tests.yml` and `publish.yml`).
+
+### Before merging or pushing
+
+- **Run the checks**: `npm run lint`, `npm run typecheck`, `npm run doc`, and
+  `npm run test:coverage`. The coverage run executes the whole test suite and fails below 100% line,
+  branch, and function coverage of `src/` (excluding `src/__tests__`), so every new path needs a
+  test.
+- **Update tests** — if the change adds, removes, or modifies user-visible features, add or update
+  tests in `src/__tests__/` to cover the new behavior.
+- **Update documentation** — for the same kind of change, update `README.md` (feature descriptions,
+  routes, environment variables, usage examples, project structure), `src/openapi/` when a route
+  changes, the JSDoc, the Module Conventions below when one of their rules changes, and add an entry
+  under `[Unreleased]` in `CHANGELOG.md`.
+
+## Cross-Platform
+
+The tests run on Linux, Windows, and macOS in CI (`tests.yml`). In `package.json` scripts, quote
+globs with escaped double quotes (`\"src/**/*.test.ts\"`, not single quotes, which `cmd.exe` passes
+through literally). Instead of POSIX-only commands (`rm -rf`, `mkdir -p`), use Node built-ins via
+`node -e` with single-quoted JS strings (e.g.
+`node -e \"fs.rmSync('dist', { recursive: true, force: true })\"`) rather than adding a package. In
+code and tests, build paths with `node:path` and temporary folders with `os.tmpdir()`.
+
+## Code Style
+
+- Node.js runs the TypeScript sources directly (type stripping), without a transpiler. Keep code
+  erasable (`erasableSyntaxOnly` enforces it): ESM only, no enums, no runtime namespaces, no
+  parameter properties.
+- Use `.ts` extensions in relative imports (`allowImportingTsExtensions`) and `import type` for
+  type-only imports (`verbatimModuleSyntax` enforces it).
+- `isolatedDeclarations` is on: exported functions and constants need explicit return and value
+  types. The compiler is also strict about `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`,
+  and `noPropertyAccessFromIndexSignature` (use bracket access for index signatures).
+- Use `type` instead of `interface` whenever possible and not conflicting with TypeScript best
+  practices.
+- Give every exported function and type complete JSDoc; TypeDoc output is part of the package
+  workflow.
+- Formatting (indentation, line endings, semicolons, import order, block statements) is enforced by
+  Biome, `.editorconfig`, and Prettier; run `npm run lint:fix` instead of formatting by hand.
+- Name modules after their main function in camelCase (e.g. `src/defaults/defaultPlugins.ts`). The
+  main function of a module is its default export, except for the `create…` factories and
+  `readConfig`, which are named exports; `src/index.ts` re-exports the public API by name.
+- Prefer existing APIs (Node.js built-ins, Fastify, the plugins, `@hapi/boom`, `jose`,
+  `@darthcav/ts-utils`) over hand-written equivalents, and narrow, typed code over casts: check
+  plugin options with `satisfies` against the plugin's own options type.
+
+## Module Conventions
+
+Each module's JSDoc is the source of truth for its behavior, and `README.md` documents it for users.
+The rules below must not change by accident:
+
+- `launcher()`:
+    - Plugins, routes, and decorators are `Map`s registered in insertion order, which stays
+      meaningful when adding defaults.
+    - It returns the instance before the server listens: wait for the `done` callback (as the
+      `listen()` test helper does) before sending requests. A failing `listen` logs the error and
+      exits with status `1`.
+- `defaultFastifyOptions()`: proxy trust is off by default (`trustProxy: false`). Fastify's own
+  request logging is disabled through a `LogController` (not the deprecated top-level
+  `disableRequestLogging`), so the `preHandler` and `onResponse` hooks are the access log. They log
+  through `request.log`/`reply.log` to keep the request correlation, fall back to `-` for a missing
+  `referer` or `user-agent`, and replace control characters in logged header values (CWE-117).
+- `defaultErrorHandler()`:
+    - Boom errors answer with Boom's own payload; never copy `error.message` into it, since Boom
+      replaces the message of 500 errors with a generic one.
+    - Other errors never expose their message or stack. The status is the error's own 4xx/5xx
+      `statusCode` (set on Fastify's errors), else a 4xx/5xx status already set on the reply, else
+      500; the body carries only the status reason phrase.
+    - The format follows content negotiation (HTML through `_error.ejs`, JSON, plain text), so it
+      needs `@fastify/accepts` and, for HTML, `@fastify/view`.
+- `defaultPlugins()`:
+    - Swagger UI (`/docs`) and the OpenAPI document are off by default when `NODE_ENV` is
+      `production`; the `docs` option overrides that.
+    - The global Helmet CSP stays strict (no `'unsafe-inline'`); Swagger UI gets its own CSP through
+      the swagger-ui `staticCSP` option, scoped to `/docs`.
+    - `@fastify/static` keeps its default `dotfiles: "ignore"`: a request for a dotfile in
+      `src/public/` gets a 404 response.
+    - `src/openapi/api.yaml` is the public baseline. `defaultPlugins()` inlines the top-level
+      `$ref`s of `components.schemas` from `src/openapi/schemas/`, and adds the OpenID Connect
+      security scheme to the `/api/` operations only when `keycloakAuth` is given. Keep the
+      document, the routes, and the runtime auth behavior aligned.
+- `createAuthPreHandler()`: matches the route pattern (`request.routeOptions.url`), not the request
+  path, against the picomatch globs, so requests without a route (404s) are not checked. A rejected
+  token answers 401 with `WWW-Authenticate: Bearer realm="<realm>"`.
+- `createKeycloakVerifier()`: the realm URL keeps any path prefix of the Keycloak URL (e.g. `/auth`)
+  for the JWKS endpoint and the expected issuer; `defaultPlugins()` derives the OpenID Connect
+  discovery URL from the same `keycloakRealmUrl()`.
+- `src/start.ts`: shutdown goes through the `shutdown` option of `main()`, which closes the server
+  once, flushes the logs, then exits; don't add `process.on("SIGINT" | "SIGTERM")` handlers next to
+  it.
+
+## Testing
+
+- Use the built-in `node:test` runner and `node:assert/strict`, with `suite` and `test` instead of
+  `describe` and `it`.
+- Test files go in `src/__tests__/` with the `*.test.ts` suffix and are named after the module or
+  feature they cover (e.g. `launcher.test.ts`, `defaultErrorHandler.test.ts`,
+  `staticFiles.test.ts`).
+- HTTP suites start real servers on fixed ports, one per suite, from `19001` upwards (`19010` is the
+  mock JWKS server of `keycloak.test.ts`); give a new suite the next free port. The listen-failure
+  test in `launcher.test.ts` holds the default port `8888`.
+- Shared test helpers live in `src/__tests__/helpers.ts`; reuse them instead of redefining them per
+  file: `listen()` starts a server and resolves once it listens (never sleep instead), and
+  `withNodeEnv()` runs a function with `NODE_ENV` set or unset, then restores it.
+- Tests import source files from `src/` directly; they do not test compiled output from `dist/` (the
+  `check:exports` script covers the built entry point).
+- To test `defaultPlugins()` against other files, pass a temporary `baseDir` (`mkdtempSync`) with
+  its own `src/public/` or `src/openapi/`, as `staticFiles.test.ts` does.
+- Type-level assertions use `Assert` and `Equal` from `@darthcav/ts-utils/type-testing`, declared as
+  unused type aliases. They are checked by `npm run typecheck`, not by `npm test`, since Node.js
+  strips types without checking them.

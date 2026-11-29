@@ -1,7 +1,12 @@
 {
     "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
     "files": {
-        "includes": ["src/**", "*.json", "!package-lock.json"]
+        "includes": [
+            "src/**",
+            "!src/public/vendor",
+            "*.json",
+            "!package-lock.json"
+        ]
     },
     "formatter": {
         "bracketSpacing": true,

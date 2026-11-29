@@ -201,9 +201,10 @@ The rules below must not change by accident:
 - `defaultPlugins()`:
     - Swagger UI (`/docs`) and the OpenAPI document are off by default when `NODE_ENV` is
       `production`; the `docs` option overrides that.
-    - The global Helmet CSP stays strict: scripts and fonts from the server only (no CDN, no
-      `'unsafe-inline'`), since the views load nothing from other origins. Swagger UI gets its own
-      CSP through the swagger-ui `staticCSP` option, scoped to `/docs`.
+    - The global Helmet CSP stays strict: scripts, styles, and fonts from the server only (no CDN,
+      no `'unsafe-inline'`), since the views load nothing from other origins and have no inline
+      styles or scripts. Swagger UI gets its own CSP through the swagger-ui `staticCSP` option,
+      scoped to `/docs`.
     - The views get `pkg`, the `docs` flag, and `production` as their default context (`index.ejs`
       links to `/docs/` only when `docs` is on, and shows the Node.js binary path and the working
       directory only when `production` is off), and render inside `layout.ejs` when the views folder

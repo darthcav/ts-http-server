@@ -105,8 +105,8 @@ function configureApiDocumentAuth(
  * Builds the default plugin map for use with {@link launcher}, in this order:
  * `@fastify/accepts`, `@fastify/compress`, `@fastify/cors` (same-origin
  * only unless `opts.cors` says otherwise), `@fastify/etag`,
- * `@fastify/helmet` (a strict global CSP: scripts and fonts from the server
- * only), `@fastify/view` (EJS views from `src/views/`, rendered inside
+ * `@fastify/helmet` (a strict global CSP: scripts, styles, and fonts from
+ * the server only), `@fastify/view` (EJS views from `src/views/`, rendered inside
  * `layout.ejs` when the folder has one), `@fastify/static` (`src/public/`,
  * without dotfiles), and,
  * when `opts.docs` is enabled, `@fastify/swagger` and `@fastify/swagger-ui`
@@ -154,12 +154,13 @@ export default function defaultPlugins(
             global: true,
             contentSecurityPolicy: {
                 // The views load everything from the server (Bootstrap is
-                // vendored in `src/public/vendor/`), and scripts only by
-                // URL, so no CDN and no `'unsafe-inline'`. Swagger UI gets
-                // its own CSP (`staticCSP` below).
+                // vendored in `src/public/vendor/`), and scripts and styles
+                // only by URL, so no CDN and no `'unsafe-inline'`. Swagger UI
+                // gets its own CSP (`staticCSP` below).
                 directives: {
                     fontSrc: ["'self'"],
                     scriptSrc: ["'self'"],
+                    styleSrc: ["'self'"],
                 },
             },
             hsts: {

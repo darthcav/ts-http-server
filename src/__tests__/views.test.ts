@@ -128,4 +128,14 @@ suite("views", () => {
         }
         doesNotMatch(page, /https?:\/\//)
     })
+
+    test("the pages have no inline styles or scripts, which the CSP blocks", async () => {
+        for (const page of [
+            await render("index.ejs", index, true),
+            await render("_error.ejs", error),
+        ]) {
+            doesNotMatch(page, /<style|\sstyle=|\son[a-z]+=/)
+            doesNotMatch(page, /<script(?![^>]*\ssrc=)/)
+        }
+    })
 })

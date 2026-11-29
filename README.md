@@ -88,9 +88,10 @@ the layout gets the view's HTML as `body` (see [`src/views/`](src/views/README.m
 each view renders a whole page.
 
 The default views use Bootstrap's CSS from `/vendor/bootstrap/bootstrap.min.css`, a copy in
-`src/public/vendor/bootstrap/`, so the global Content Security Policy allows scripts and fonts from
-the server only. Views of your own `baseDir` that load scripts or fonts from a CDN need its origin
-in the `@fastify/helmet` options.
+`src/public/vendor/bootstrap/`, so the global Content Security Policy allows scripts, styles, and
+fonts from the server only, without `'unsafe-inline'`. Views of your own `baseDir` that load them
+from a CDN, or use `<style>` elements or `style` attributes, need the matching sources in the
+`@fastify/helmet` options.
 
 `@fastify/static` does not serve dotfiles or files in hidden directories: a request for
 `/.well-known/security.txt` gets a `404`. To serve them, set the plugin's `dotfiles` option to

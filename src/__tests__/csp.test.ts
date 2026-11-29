@@ -51,14 +51,15 @@ suite("Content-Security-Policy [HTTP]", () => {
         doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/)
     })
 
-    test("app routes load scripts and fonts from the server only", async () => {
+    test("app routes load scripts, styles, and fonts from the server only", async () => {
         const res = await fetch(`${base}/`)
         await res.text()
         const csp = res.headers.get("content-security-policy") ?? ""
         match(csp, /(^|;)script-src 'self'(;|$)/)
         match(csp, /(^|;)font-src 'self'(;|$)/)
-        // No CDN or font service anywhere, connect-src included.
-        doesNotMatch(csp, /jsdelivr|googleapis|gstatic/)
+        match(csp, /(^|;)style-src 'self'(;|$)/)
+        // No CDN, font service, or inline code anywhere.
+        doesNotMatch(csp, /jsdelivr|googleapis|gstatic|'unsafe-inline'/)
     })
 
     test("/docs carries its own CSP and still renders", async () => {

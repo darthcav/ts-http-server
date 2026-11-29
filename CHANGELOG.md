@@ -22,7 +22,9 @@ Bootstrap from the package instead of a CDN.
   `404`. `README.md` shows how to set `dotfiles: "allow"` to serve them again
 - The global CSP no longer allows `https://cdn.jsdelivr.net/` (`script-src`, `connect-src`) or
   Google Fonts (`font-src`): the views load everything from the server, so pages make no third-party
-  requests. Views of a `baseDir` that load scripts or fonts from a CDN need its origin in the
+  requests. `style-src` is `'self'` instead of Helmet's default `'self' https: 'unsafe-inline'`,
+  which blocks inline styles and stylesheets from other origins. Views of a `baseDir` that load
+  scripts, styles, or fonts from a CDN, or use inline styles, need the matching sources in the
   `@fastify/helmet` options
 - The home page no longer shows the Node.js binary path and the working directory when `NODE_ENV` is
   `production`. The views get a `production` flag in their default context for it

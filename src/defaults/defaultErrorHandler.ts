@@ -1,5 +1,5 @@
 import { STATUS_CODES } from "node:http"
-import type { Boom } from "@hapi/boom"
+import { isBoom } from "@hapi/boom"
 import type { FastifyError, FastifyReply, FastifyRequest } from "fastify"
 
 async function sendError(
@@ -51,11 +51,10 @@ export default async function defaultErrorHandler(
     reply: FastifyReply,
 ): Promise<void> {
     const accept = request.accepts()
-    const boom = error as unknown as Boom
 
-    if (boom.isBoom) {
-        const payload = boom.output.payload
-        payload.message = boom.message
+    if (isBoom(error)) {
+        const payload = error.output.payload
+        payload.message = error.message
         reply.status(payload.statusCode)
         return sendError(
             reply,

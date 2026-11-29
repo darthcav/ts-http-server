@@ -3,16 +3,16 @@ import type { FastifyReply, FastifyRequest } from "fastify"
 import picomatch from "picomatch"
 
 /**
- * Factory that creates a Fastify `preHandler` hook enforcing bearer-token
- * authentication on any route whose URL matches one of the given glob patterns.
+ * Creates a Fastify `preHandler` hook enforcing bearer-token authentication
+ * on the routes whose URL pattern matches one of the given glob patterns
+ * ({@link launcher} registers it globally when `locals.authPaths` is set).
  *
- * The returned hook is intended to be registered globally via
- * `fastify.addHook("preHandler", createAuthPreHandler(authPaths))`.
- * For every request, `request.routeOptions.url` is tested against the compiled
- * picomatch matcher; non-matching routes pass through unconditionally.
- *
- * When a route is protected, token verification is delegated to the
- * `verifyToken` decorator registered on the Fastify instance.
+ * It tests the route pattern (`request.routeOptions.url`, e.g.
+ * `/api/users/:id`), not the request path, so requests that match no route
+ * get their 404 without a token check. On a protected route, it passes the
+ * `Authorization` header to the `verifyToken` decorator; when that returns
+ * `false`, it throws a Boom 401 and sets
+ * `WWW-Authenticate: Bearer realm="<realm>"`.
  *
  * @param authPaths - Array of picomatch glob patterns (e.g. `["/api/**"]`).
  * @param realm - Protection-space label used in the `WWW-Authenticate` challenge

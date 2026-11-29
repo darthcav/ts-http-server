@@ -13,7 +13,8 @@ rules in this file take precedence for anything specific to this repository.
   `npm run lint:fix`.
 - Generate the API docs with `npm run doc`.
 - Run the server with `npm start`, which runs `src/start.ts` directly, not `dist/`. `.env.example`
-  lists the environment variables it reads, and `README.md` documents them.
+  lists the environment variables it reads, and the Configuration section of `README.md` documents
+  them.
 - Run the tests with `npm test`, coverage with `npm run test:coverage` (LCOV output:
   `npm run test:coverage:lcov`). `npm start` and the test runner load `.env.local` when it exists
   (`--env-file-if-exists`); it is optional.
@@ -159,9 +160,11 @@ code and tests, build paths with `node:path` and temporary folders with `os.tmpd
   workflow.
 - Formatting (indentation, line endings, semicolons, import order, block statements) is enforced by
   Biome, `.editorconfig`, and Prettier; run `npm run lint:fix` instead of formatting by hand.
-- Name modules after their main function in camelCase (e.g. `src/defaults/defaultPlugins.ts`). The
-  main function of a module is its default export, except for the `create…` factories and
-  `readConfig`, which are named exports; `src/index.ts` re-exports the public API by name.
+- Name modules in camelCase after their main function (`src/defaults/defaultPlugins.ts`), after what
+  a `create…` factory creates (`src/hooks/authPreHandler.ts` for `createAuthPreHandler`), or after
+  their topic (`src/config.ts`, `src/auth/keycloak.ts`). The main function of a module is its
+  default export, except for the `create…` factories and `readConfig`, which are named exports;
+  `src/index.ts` re-exports the public API by name.
 - Prefer existing APIs (Node.js built-ins, Fastify, the plugins, `@hapi/boom`, `jose`,
   `@darthcav/ts-utils`) over hand-written equivalents, and narrow, typed code over casts: check
   plugin options with `satisfies` against the plugin's own options type.
@@ -199,8 +202,9 @@ The rules below must not change by accident:
       `src/public/` gets a 404 response.
     - `src/openapi/api.yaml` is the public baseline. `defaultPlugins()` inlines the top-level
       `$ref`s of `components.schemas` from `src/openapi/schemas/`, and adds the OpenID Connect
-      security scheme to the `/api/` operations only when `keycloakAuth` is given. Keep the
-      document, the routes, and the runtime auth behavior aligned.
+      security scheme to the `/api/` operations only when `keycloakAuth` is given. Keep the document
+      aligned with the routes (methods, status codes), the runtime auth behavior, and the error
+      body: the `Error` schema is Boom's payload (`statusCode`, `error`, `message`).
 - `createAuthPreHandler()`: matches the route pattern (`request.routeOptions.url`), not the request
   path, against the picomatch globs, so requests without a route (404s) are not checked. A rejected
   token answers 401 with `WWW-Authenticate: Bearer realm="<realm>"`.

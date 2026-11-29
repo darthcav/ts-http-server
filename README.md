@@ -22,7 +22,8 @@ A TypeScript wrapper HTTP server for Node.js >= 26 based upon [Fastify](https://
   Swagger, and Swagger UI
 - Static files served from `src/public/`, except dotfiles and hidden directories (e.g. `.env`,
   `.well-known/`)
-- Optional Keycloak-backed JWT authentication for the default `/api/` routes
+- Optional bearer-token authentication (Keycloak JWT or a custom verifier) for the routes matching
+  glob patterns
 - Default `GET /health` endpoint reporting service status and runtime/environment information as
   `application/health+json` (IETF Health Check Response Format), with pluggable dependency checks
   that downgrade the status and return `503` on failure
@@ -67,6 +68,8 @@ main(pkg.name, logger, {
 })
 ```
 
+### Views, static files, and OpenAPI document
+
 The `defaultPlugins` function serves the EJS views, static files, and OpenAPI document shipped in
 the package's `src/` folder. To use your own, pass a `baseDir` whose `src/` folder holds `views/`,
 `public/`, and `openapi/`:
@@ -102,6 +105,8 @@ const plugins = defaultPlugins({
 
 Avoid `origin: true` in production: it reflects any `Origin` header back, allowing every site to
 make cross-origin requests.
+
+### 405 Method Not Allowed
 
 Use `createMethodNotAllowedHandler` to answer the catch-all method route of a path with a
 `405 Method Not Allowed` response whose `Allow` header lists the permitted methods:
@@ -157,16 +162,19 @@ const routes = defaultRoutes({ healthChecks })
 The results are grouped under the `checks` object keyed by `name`. The overall `status` is the worst
 of all check statuses (`fail` > `warn` > `pass`). The endpoint responds with HTTP `200` for `pass`
 and `warn`, and `503 Service Unavailable` for `fail`, so load balancers and orchestrators can probe
-it directly. `/health` is never matched by `authPaths`' default `/api/**` glob, so it stays public.
+it directly. `/health` stays public unless one of the `authPaths` globs matches it (`/api/**` does
+not).
 
 [health-check-rfc]: https://datatracker.ietf.org/doc/html/draft-inadarei-api-health-check-06
 
 ### Keycloak authentication
 
-To protect routes with Keycloak JWT authentication, set `API_AUTH_PATHS` to a comma-separated list
-of [picomatch](https://github.com/micromatch/picomatch) glob patterns and provide the Keycloak
-connection variables. The server verifies bearer tokens against the realm's JWKS endpoint; public
-keys are cached and rotated automatically.
+To protect routes with Keycloak JWT authentication, create a verifier with `createKeycloakVerifier`
+and list the protected routes in `locals.authPaths` as
+[picomatch](https://github.com/micromatch/picomatch) glob patterns. The verifier checks bearer
+tokens against the realm's JWKS endpoint, caches the public keys, and refetches them when the realm
+rotates its keys. The bundled server (`npm start` or the Docker image) does this from the
+`API_AUTH_PATHS` and `KEYCLOAK_*` variables (see [Configuration](#configuration)).
 
 ```ts
 import { createKeycloakVerifier, type KeycloakAuthConfig } from "@darthcav/ts-http-server"
@@ -189,11 +197,12 @@ const routes = defaultRoutes()
 const fastify = launcher({ logger, locals, plugins, routes, verifyToken })
 ```
 
-When `locals.authPaths` is set, every request whose URL matches one of the glob patterns must carry
-`Authorization: Bearer <token>`. Missing or invalid tokens receive `401 Unauthorized` with a
-`WWW-Authenticate: Bearer realm="<authRealm>"` challenge (defaults to `"api"` when `authRealm` is
-not set). When `authPaths` is `undefined` (the default), all routes are public regardless of any
-token in the request.
+When `locals.authPaths` is set, every request to a route whose URL pattern (e.g. `/api/users/:id`,
+not the request path) matches one of the globs must carry `Authorization: Bearer <token>`. Requests
+that match no route get a `404` without a token check. Missing or invalid tokens receive
+`401 Unauthorized` with a `WWW-Authenticate: Bearer realm="<authRealm>"` challenge (defaults to
+`"api"` when `authRealm` is not set). When `authPaths` is `undefined` (the default), all routes are
+public regardless of any token in the request.
 
 You can supply any custom `verifyToken` function instead of `createKeycloakVerifier` — it receives
 the raw `Authorization` header value and should return `true` to allow the request or `false` to
@@ -212,7 +221,7 @@ const fastify = launcher({ logger, locals, plugins, routes, verifyToken })
 # Install dependencies
 npm install
 
-# Run the server (loads .env.local when it exists; see .env.example)
+# Run the server (see Configuration below)
 npm start
 
 # Type-check
@@ -235,6 +244,35 @@ npm run lint:fix
 # Generate documentation
 npm run doc
 ```
+
+## Configuration
+
+`npm start` and the Docker image read these environment variables, listed in `.env.example`
+(`npm start` also loads `.env.local` when it exists):
+
+| Variable                | Default     | Description                                                           |
+| ----------------------- | ----------- | --------------------------------------------------------------------- |
+| `HOST`                  | `localhost` | Bind address (use `0.0.0.0` in containers)                            |
+| `CONTAINER_EXPOSE_PORT` | `8888`      | Port the server listens on                                            |
+| `TRUST_PROXY`           | `false`     | `true`/`false`, or a comma-separated IP/CIDR allowlist                |
+| `ENABLE_DOCS`           | unset       | `true`/`false` to force Swagger UI (`/docs`) on/off; see note below   |
+| `API_AUTH_PATHS`        | unset       | Comma-separated picomatch globs for protected routes (e.g. `/api/**`) |
+| `KEYCLOAK_URL`          | unset       | Keycloak server base URL                                              |
+| `KEYCLOAK_REALM`        | unset       | Keycloak realm name; also used as the `WWW-Authenticate` realm label  |
+| `KEYCLOAK_CLIENT_ID`    | unset       | Client ID registered in the realm; verified as the token `aud` claim  |
+| `NODE_ENV`              | unset       | `production` turns the docs off by default; reported by `/health`     |
+
+Proxy trust is **disabled by default** so `X-Forwarded-For` (and therefore `request.ip`, used in
+access logs) cannot be spoofed. Enable `TRUST_PROXY` only behind a trusted reverse proxy, preferably
+with an explicit IP/CIDR allowlist rather than `true`. A hop count (e.g. `TRUST_PROXY=1`) is
+rejected with a warning and leaves proxy trust disabled, since it cannot validate the immediate
+peer.
+
+Swagger UI (`/docs`) and the OpenAPI document publish the full endpoint map without authentication,
+so they are **disabled by default when `NODE_ENV=production`** and enabled otherwise. Set
+`ENABLE_DOCS=true` to force them on (e.g. for a protected staging environment) or
+`ENABLE_DOCS=false` to force them off. When calling `defaultPlugins` directly, pass the equivalent
+`docs` option.
 
 ## Project Structure
 
@@ -270,12 +308,12 @@ The image installs only the production dependencies and runs `src/start.ts` dire
 
 Available build arguments:
 
-| Argument                | Default          | Description                                   |
-| ----------------------- | ---------------- | --------------------------------------------- |
-| `BUILD_IMAGE`           | `node:26-alpine` | Base image for both stages                    |
-| `APP_USER`              | `node`           | OS user owning `/app` and running the process |
-| `APP_GROUP`             | `node`           | OS group owning `/app`                        |
-| `CONTAINER_EXPOSE_PORT` | `8888`           | Port exposed by the container                 |
+| Argument                | Default          | Description                                                                    |
+| ----------------------- | ---------------- | ------------------------------------------------------------------------------ |
+| `BUILD_IMAGE`           | `node:26-alpine` | Base image for both stages                                                     |
+| `APP_USER`              | `node`           | OS user owning the app folder (`/home/<APP_USER>/app`) and running the process |
+| `APP_GROUP`             | `node`           | OS group owning the app folder                                                 |
+| `CONTAINER_EXPOSE_PORT` | `8888`           | Port exposed by the container                                                  |
 
 ```shell
 docker build \
@@ -285,37 +323,13 @@ docker build \
   -t ts-http-server .
 ```
 
-Runtime environment variables:
-
-| Variable                | Default     | Description                                                           |
-| ----------------------- | ----------- | --------------------------------------------------------------------- |
-| `HOST`                  | `localhost` | Bind address (use `0.0.0.0` in containers)                            |
-| `CONTAINER_EXPOSE_PORT` | `8888`      | Port the server listens on                                            |
-| `TRUST_PROXY`           | `false`     | `true`/`false`, or a comma-separated IP/CIDR allowlist                |
-| `ENABLE_DOCS`           | unset       | `true`/`false` to force Swagger UI (`/docs`) on/off; see note below   |
-| `API_AUTH_PATHS`        | unset       | Comma-separated picomatch globs for protected routes (e.g. `/api/**`) |
-| `KEYCLOAK_URL`          | unset       | Keycloak server base URL                                              |
-| `KEYCLOAK_REALM`        | unset       | Keycloak realm name; also used as the `WWW-Authenticate` realm label  |
-| `KEYCLOAK_CLIENT_ID`    | unset       | Client ID registered in the realm; verified as the token `aud` claim  |
-
-Proxy trust is **disabled by default** so `X-Forwarded-For` (and therefore `request.ip`, used in
-access logs) cannot be spoofed. Enable `TRUST_PROXY` only when the server runs behind a trusted
-reverse proxy — set it to an explicit IP/CIDR allowlist rather than `true` where possible. Hop
-counts are not accepted: a hop count cannot validate the immediate peer, so Fastify fails closed on
-numeric `trustProxy` values; a numeric `TRUST_PROXY` is rejected with a warning and proxy trust
-stays disabled.
-
-Swagger UI (`/docs`) and the OpenAPI spec publish the full endpoint map and are reachable without
-authentication, so they are **disabled by default when `NODE_ENV=production`** and enabled
-otherwise. Set `ENABLE_DOCS=true` to force them on (e.g. for a protected staging environment) or
-`ENABLE_DOCS=false` to force them off. When calling `defaultPlugins` directly, pass the equivalent
-`docs` boolean.
-
 ### Run
 
 ```shell
 docker run --rm -p 8888:8888 -e HOST=0.0.0.0 ts-http-server
 ```
+
+The container reads the environment variables described under [Configuration](#configuration).
 
 ### Docker Compose
 

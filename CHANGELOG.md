@@ -64,6 +64,9 @@ removed plugin options), and bug fixes found while reviewing the code.
   typecheck
 - `npm run build` compiles with `tsconfig.build.json`, so the published `dist/` no longer contains
   the compiled tests (`dist/__tests__`)
+- `src/openapi/`: the `Error` schema and its examples described `{ code, message }`, but error
+  responses carry Boom's `{ statusCode, error, message }`. The `/health` path now also lists its
+  `OPTIONS` 405 response
 
 ### Refactored
 
@@ -111,6 +114,16 @@ removed plugin options), and bug fixes found while reviewing the code.
 - `README.md`: the usage example closes the server through the `shutdown` option; documented where
   `defaultPlugins()` finds its assets and what `baseDir` replaces, the dotfiles default, and the
   Docker image; updated Getting Started and Project Structure
+- `README.md`: new Configuration section for the environment variables, which `npm start` reads too
+  (they were under Docker); headings for the assets and the 405 handler. Fixed: authentication
+  matches the route's URL pattern, not the request path; `authPaths` has no default glob; the Docker
+  app folder is `/home/<APP_USER>/app`, not `/app`
+- JSDoc: `defaultRoutes` lists `OPTIONS /health` and the 406 of `/api/`; `launcher` lists the auth
+  hook, the default host and port, and the listen failure; `createAuthPreHandler` describes the
+  route-pattern match and the 401. `defaultPlugins` refers to `DefaultPluginsOptions` instead of
+  repeating it (without `cors`), and inline comments that repeated the JSDoc are gone
+- `src/openapi/api.yaml`: the 405 responses share one `MethodNotAllowed` response that documents the
+  `Allow` header; unused examples removed
 
 ### Dependencies
 

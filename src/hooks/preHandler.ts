@@ -25,9 +25,8 @@ const NO_CONTENT_PATHS = new Set([
  * Uses `request.log.debug` so each log record is automatically correlated with
  * the request ID assigned by Fastify.
  *
- * Requests whose URL is in `NO_CONTENT_PATHS` (e.g. the Chromium DevTools
- * discovery probe) are short-circuited with an empty `204 No Content` response,
- * preventing them from reaching the `notFound` handler and being logged as 404
+ * Browser probes for known paths (e.g. the Chromium DevTools discovery
+ * request) get an empty `204 No Content` instead of being logged as 404
  * errors.
  *
  * @param request - The incoming Fastify request to log.

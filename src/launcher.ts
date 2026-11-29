@@ -12,15 +12,20 @@ import type { LauncherOptions } from "./types.ts"
  * Creates and starts a Fastify HTTP server with the given configuration.
  *
  * Steps performed:
- * 1. Creates a `FastifyInstance` merging {@link defaultFastifyOptions} with `opts`.
- * 2. Decorates the instance with `locals`, `verifyToken`, and any extra `decorators`.
- * 3. Registers all `plugins` and `routes`.
+ * 1. Creates a `FastifyInstance` from {@link defaultFastifyOptions} merged with `opts`.
+ * 2. Decorates the instance with `locals`, `verifyToken` (rejecting every
+ *    token when omitted), and any extra `decorators`.
+ * 3. Registers the `plugins` and `routes` in their `Map` order.
  * 4. Sets a `notFound` handler (throws Boom 404) and {@link defaultErrorHandler}.
- * 5. Registers {@link preHandler} and {@link onResponse} hooks.
- * 6. Calls `fastify.listen()` and invokes the optional `done` callback.
+ * 5. Registers the {@link createAuthPreHandler} hook when `locals.authPaths`
+ *    is non-empty, then the {@link preHandler} and {@link onResponse} hooks.
+ * 6. Listens on `locals.host` (default `localhost`) and `locals.port`
+ *    (default `8888`), then calls `done`. If `listen` fails, it logs the
+ *    error and exits the process with status `1`.
  *
  * @param opts - Options object configuring the server; see {@link LauncherOptions} for details.
- * @returns The `FastifyInstance` (e.g. for use with `fastify.close()`).
+ * @returns The `FastifyInstance`, right away, before it listens (e.g. to
+ *   call `fastify.close()` on shutdown).
  */
 export default function launcher({
     logger,

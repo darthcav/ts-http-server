@@ -56,14 +56,7 @@ paths:
         - health
       responses:
         405:
-          description: Method not allowed
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-              examples:
-                405:
-                  $ref: "#/components/examples/http_405"
+          $ref: "#/components/responses/MethodNotAllowed"
     patch:
       operationId: patchHealth
       summary: Not allowed on the health endpoint
@@ -71,14 +64,7 @@ paths:
         - health
       responses:
         405:
-          description: Method not allowed
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-              examples:
-                405:
-                  $ref: "#/components/examples/http_405"
+          $ref: "#/components/responses/MethodNotAllowed"
     post:
       operationId: postHealth
       summary: Not allowed on the health endpoint
@@ -86,14 +72,7 @@ paths:
         - health
       responses:
         405:
-          description: Method not allowed
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-              examples:
-                405:
-                  $ref: "#/components/examples/http_405"
+          $ref: "#/components/responses/MethodNotAllowed"
     put:
       operationId: putHealth
       summary: Not allowed on the health endpoint
@@ -101,14 +80,15 @@ paths:
         - health
       responses:
         405:
-          description: Method not allowed
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-              examples:
-                405:
-                  $ref: "#/components/examples/http_405"
+          $ref: "#/components/responses/MethodNotAllowed"
+    options:
+      operationId: optionsHealth
+      summary: Not allowed on the health endpoint
+      tags:
+        - health
+      responses:
+        405:
+          $ref: "#/components/responses/MethodNotAllowed"
   /api/:
     summary: API index routes
     get:
@@ -138,14 +118,7 @@ paths:
         - index
       responses:
         405:
-          description: Method not allowed
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-              examples:
-                405:
-                  $ref: "#/components/examples/http_405"
+          $ref: "#/components/responses/MethodNotAllowed"
     patch:
       operationId: patchApiIndex
       summary: Not allowed on the API index
@@ -153,14 +126,7 @@ paths:
         - index
       responses:
         405:
-          description: Method not allowed
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-              examples:
-                405:
-                  $ref: "#/components/examples/http_405"
+          $ref: "#/components/responses/MethodNotAllowed"
     post:
       operationId: postApiIndex
       summary: Not allowed on the API index
@@ -168,14 +134,7 @@ paths:
         - index
       responses:
         405:
-          description: Method not allowed
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-              examples:
-                405:
-                  $ref: "#/components/examples/http_405"
+          $ref: "#/components/responses/MethodNotAllowed"
     put:
       operationId: putApiIndex
       summary: Not allowed on the API index
@@ -183,22 +142,31 @@ paths:
         - index
       responses:
         405:
-          description: Method not allowed
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-              examples:
-                405:
-                  $ref: "#/components/examples/http_405"
+          $ref: "#/components/responses/MethodNotAllowed"
 
 ##### Components
 components:
   securitySchemes:
     openIdConnect:
       type: openIdConnect
-      # Placeholder — overridden at runtime by defaultPlugins when KEYCLOAK_* env vars are set
+      # Placeholder: defaultPlugins() replaces it when given keycloakAuth, and removes it otherwise
       openIdConnectUrl: https://keycloak.example.com/realms/placeholder/.well-known/openid-configuration
+  responses:
+    MethodNotAllowed:
+      description: Method not allowed
+      headers:
+        Allow:
+          description: The methods the path accepts.
+          schema:
+            type: string
+          example: GET, HEAD
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            405:
+              $ref: "#/components/examples/http_405"
   schemas:
     Error:
       $ref: "schemas/Error.yaml"
@@ -309,31 +277,15 @@ components:
               description: Memory used by C++ objects bound to JS objects.
               type: integer
   examples:
-    http_400:
-      value:
-        code: 400
-        message: Bad Request
+    # http_401 is referenced by the 401 responses that defaultPlugins() adds
+    # to the /api/ operations when given keycloakAuth.
     http_401:
       value:
-        code: 401
-        message: Unauthorized
-    http_403:
-      value:
-        code: 403
-        message: Forbidden
-    http_404:
-      value:
-        code: 404
-        message: Not Found
+        statusCode: 401
+        error: Unauthorized
+        message: Missing or invalid bearer token
     http_405:
       value:
-        code: 405
+        statusCode: 405
+        error: Method Not Allowed
         message: Method Not Allowed
-    http_406:
-      value:
-        code: 406
-        message: Not Acceptable
-    http_500:
-      value:
-        code: 500
-        message: Internal Server Error

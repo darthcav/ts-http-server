@@ -19,8 +19,9 @@ export function keycloakRealmUrl(
 /**
  * Creates a JWT token verifier backed by a Keycloak realm's JWKS endpoint.
  *
- * The JWKS keys are fetched lazily on the first verification request and
- * cached; key rotation is handled automatically by `jose`.
+ * The realm's public keys (its JWKS) are fetched on the first verification
+ * and cached; `jose` refetches them for a token signed with an unknown key,
+ * so key rotation needs no restart.
  *
  * The verifier extracts the bearer token from the `Authorization` header,
  * verifies the JWT signature against the realm's public keys, and validates

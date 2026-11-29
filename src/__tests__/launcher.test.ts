@@ -2,6 +2,7 @@ import { equal, ok } from "node:assert/strict"
 import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import FastifyAccepts from "@fastify/accepts"
+import { badRequest, internal } from "@hapi/boom"
 import type { RouteOptions } from "fastify"
 import type { FSTPlugin } from "../types.ts"
 import { listen } from "./helpers.ts"
@@ -47,6 +48,26 @@ const routes = new Map<string, RouteOptions>([
             url: "/error",
             handler: async () => {
                 throw new Error("test server error")
+            },
+        },
+    ],
+    [
+        "BOOM_INTERNAL",
+        {
+            method: "GET",
+            url: "/boom-internal",
+            handler: async () => {
+                throw internal("db password rejected")
+            },
+        },
+    ],
+    [
+        "BOOM_CLIENT",
+        {
+            method: "GET",
+            url: "/boom-client",
+            handler: async () => {
+                throw badRequest("Missing field: name")
             },
         },
     ],
@@ -168,6 +189,49 @@ suite("launcher [HTTP]", () => {
         const text = await res.text()
         ok(text.includes("Internal Server Error"))
         ok(!text.includes("test server error"))
+    })
+
+    test("GET /boom-internal → 500 JSON with Boom's generic message (no leak)", async () => {
+        const res = await fetch(`${base}/boom-internal`, {
+            headers: { accept: "application/json" },
+        })
+        equal(res.status, 500)
+        const body = (await res.json()) as {
+            statusCode: number
+            error: string
+            message: string
+        }
+        equal(body.statusCode, 500)
+        equal(body.error, "Internal Server Error")
+        equal(body.message, "An internal server error occurred")
+        ok(!JSON.stringify(body).includes("db password rejected"))
+    })
+
+    test("GET /boom-internal → 500 plain text with Boom's generic message (no leak)", async () => {
+        const res = await fetch(`${base}/boom-internal`, {
+            headers: { accept: "text/plain" },
+        })
+        equal(res.status, 500)
+        const text = await res.text()
+        equal(
+            text,
+            "Internal Server Error :: An internal server error occurred",
+        )
+    })
+
+    test("GET /boom-client → 400 JSON keeping the client-facing Boom message", async () => {
+        const res = await fetch(`${base}/boom-client`, {
+            headers: { accept: "application/json" },
+        })
+        equal(res.status, 400)
+        const body = (await res.json()) as {
+            statusCode: number
+            error: string
+            message: string
+        }
+        equal(body.statusCode, 400)
+        equal(body.error, "Bad Request")
+        equal(body.message, "Missing field: name")
     })
 
     test("GET /error-invalid-status → 500 (statusCode > 599 reset to 500)", async () => {

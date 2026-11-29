@@ -36,6 +36,9 @@ async function sendError(
  * - Otherwise — plain-text.
  *
  * For Boom errors the HTTP status code and payload come from `error.output`.
+ * Boom itself replaces the message of `500` errors with a generic one, so
+ * internal details never reach the client; Boom server (5xx) errors are logged
+ * via `request.log.error` with their real message and stack.
  * For non-Boom errors a 500 is used unless the reply already has a valid
  * 4xx/5xx status; the real error is logged via `request.log.error` and the
  * client receives only the generic HTTP status reason phrase (e.g.
@@ -53,14 +56,18 @@ export default async function defaultErrorHandler(
     const accept = request.accepts()
 
     if (isBoom(error)) {
-        const payload = error.output.payload
-        payload.message = error.message
-        reply.status(payload.statusCode)
+        // Use Boom's payload as is: copying `error.message` into it would undo
+        // Boom's generic message for 500 errors and leak internal details.
+        const { statusCode, payload } = error.output
+        if (error.isServer) {
+            request.log.error(`Server error: ${error.stack ?? error.message}`)
+        }
+        reply.status(statusCode)
         return sendError(
             reply,
             request,
             accept,
-            payload.statusCode,
+            statusCode,
             payload.message,
             payload,
             `${payload.error} :: ${payload.message}`,

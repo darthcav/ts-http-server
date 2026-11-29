@@ -1,4 +1,6 @@
-import { equal, ok } from "node:assert/strict"
+import { deepEqual, equal, match, ok } from "node:assert/strict"
+import { createServer } from "node:net"
+import process from "node:process"
 import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import FastifyAccepts from "@fastify/accepts"
@@ -252,5 +254,43 @@ suite("launcher [HTTP]", () => {
         // Message is genericised to the status reason phrase, not the thrown text.
         equal(body.message, "Service Unavailable")
         ok(!JSON.stringify(body).includes("valid 5xx status code"))
+    })
+})
+
+// ---------------------------------------------------------------------------
+// Listen failure suite
+// ---------------------------------------------------------------------------
+
+suite("launcher listen failure", () => {
+    test("logs the error and exits with 1 when the default port 8888 is taken", async (t) => {
+        // Hold port 8888, unless another process already does: either way the
+        // launcher, which listens on 8888 when locals has no port, cannot.
+        const blocker = createServer()
+        await new Promise<void>((resolve) => {
+            blocker.once("error", () => resolve())
+            blocker.listen(8888, "127.0.0.1", () => resolve())
+        })
+        t.after(() => blocker.close(() => undefined))
+
+        const exit = t.mock.method(process, "exit", () => undefined as never)
+        const logger = getDummyLogger()
+        const logError = t.mock.method(logger, "error")
+
+        // The mocked exit returns, so the launcher goes on to call `done`.
+        const server = await listen({
+            logger,
+            locals: { host: "127.0.0.1" },
+            plugins: new Map(),
+            routes: new Map(),
+        })
+        t.after(() => server.close())
+
+        deepEqual(
+            exit.mock.calls.map((call) => call.arguments),
+            [[1]],
+        )
+        // A tagged template call: the message is the first substitution.
+        const args: readonly unknown[] = logError.mock.calls[0]?.arguments ?? []
+        match(String(args[1]), /EADDRINUSE.*8888/)
     })
 })

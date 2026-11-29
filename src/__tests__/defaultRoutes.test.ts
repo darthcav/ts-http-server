@@ -6,7 +6,7 @@ import { getDummyLogger } from "@darthcav/ts-utils"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
-import { listen } from "./helpers.ts"
+import { listen, withNodeEnv } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // HTTP server suite
@@ -267,6 +267,21 @@ suite("defaultRoutes [HTTP]", () => {
         ok(typeof body.memory.rss === "number")
     })
 
+    test("GET /health reports NODE_ENV, defaulting to development", async () => {
+        for (const [nodeEnv, expected] of [
+            ["production", "production"],
+            [undefined, "development"],
+        ] as const) {
+            const body = await withNodeEnv(nodeEnv, async () => {
+                const res = await fetch(`${base}/health`)
+                return (await res.json()) as {
+                    environment: { nodeEnv: string }
+                }
+            })
+            equal(body.environment.nodeEnv, expected)
+        }
+    })
+
     test("HEAD /health → 200", async () => {
         const res = await fetch(`${base}/health`, { method: "HEAD" })
         equal(res.status, 200)
@@ -367,6 +382,14 @@ suite("defaultRoutes [HTTP] with authPaths=['/api/**'] and mock verifyToken", ()
         })
         equal(res.status, 405)
         equal(res.headers.get("allow"), "GET, HEAD")
+    })
+
+    test("GET /api/missing without Authorization → 404 (no route to protect)", async () => {
+        const res = await fetch(`${base}/api/missing`, {
+            headers: { accept: "application/json" },
+        })
+        await res.text()
+        equal(res.status, 404)
     })
 
     test("GET / without Authorization → 200 (non-protected path)", async () => {
@@ -511,6 +534,10 @@ suite("defaultRoutes [HTTP] /health with dependency checks", () => {
                         throw new Error("connection refused")
                     },
                 },
+                {
+                    name: "queue:availability",
+                    run: () => Promise.reject("timed out"),
+                },
             ],
         })
         server = await listen({
@@ -565,6 +592,11 @@ suite("defaultRoutes [HTTP] /health with dependency checks", () => {
         const cache = body.checks["cache:availability"]?.[0]
         equal(cache?.status, "fail")
         equal(cache?.output, "connection refused")
+
+        // A check rejecting with a non-Error is reported with its string form
+        const queue = body.checks["queue:availability"]?.[0]
+        equal(queue?.status, "fail")
+        equal(queue?.output, "timed out")
     })
 })
 

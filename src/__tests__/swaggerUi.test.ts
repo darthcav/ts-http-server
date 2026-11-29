@@ -60,6 +60,13 @@ suite("Swagger UI [HTTP]", () => {
         }
     })
 
+    test("configures Swagger UI with the BaseLayout (no top bar)", async () => {
+        const res = await fetch(`${base}/docs/static/swagger-initializer.js`)
+        const body = await res.text()
+        equal(res.status, 200)
+        match(body, /"layout":\s*"BaseLayout"/)
+    })
+
     test("serves the OpenAPI document as JSON", async () => {
         const res = await fetch(`${base}/docs/json`)
         const body = (await res.json()) as { openapi?: string }

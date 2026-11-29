@@ -50,8 +50,8 @@
         "asserttt": "1.0.1",
         "openapi-types": "12.1.3",
         "prettier": "3.10.1",
-        "shx": "0.4.0",
-        "typedoc": "0.28.20"
+        "typedoc": "0.28.20",
+        "typescript": "6.0.3"
     },
     "repository": {
         "type": "git",
@@ -62,21 +62,22 @@
     },
     "scripts": {
         "\n===== Build =====": "",
-        "clean": "shx rm -rf dist/*",
-        "build": "npm run clean && tsc",
+        "clean": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\"",
+        "build": "npm run clean && tsc -p tsconfig.build.json",
         "prepare": "npm run build",
+        "check:exports": "npm run build && node --input-type=module -e \"import p from './package.json' with { type: 'json' }; import { existsSync } from 'node:fs'; for (const [k, t] of Object.entries(p.exports)) { for (const f of Object.values(t)) if (existsSync(f) === false) throw new Error(k + ': ' + f + ' is missing'); await import(p.name + k.slice(1)) } console.log('exports OK')\"",
         "\n===== Typecheck =====": "",
         "typecheck": "tsc --noEmit",
         "\n===== Start =====": "",
-        "start": "node --env-file=.env.local src/start.ts",
+        "start": "node --env-file-if-exists=.env.local src/start.ts",
         "\n===== Test =====": "",
-        "test": "node --env-file=.env.local --test --test-reporter=spec 'src/**/*.test.ts'",
-        "test:coverage": "node --env-file=.env.local --experimental-test-coverage --test 'src/**/*.test.ts'",
-        "test:coverage:lcov": "shx mkdir -p coverage && node --env-file=.env.local --experimental-test-coverage --test-reporter=lcov --test-reporter-destination=coverage/lcov.info --test-reporter=spec --test-reporter-destination=stdout --test 'src/**/*.test.ts'",
+        "test": "node --env-file-if-exists=.env.local --test --test-reporter=spec \"src/**/*.test.ts\"",
+        "test:coverage": "node --env-file-if-exists=.env.local --experimental-test-coverage --test-coverage-exclude=\"src/__tests__/**\" --test \"src/**/*.test.ts\"",
+        "test:coverage:lcov": "node -e \"fs.mkdirSync('coverage', { recursive: true })\" && node --env-file-if-exists=.env.local --experimental-test-coverage --test-coverage-exclude=\"src/__tests__/**\" --test-reporter=lcov --test-reporter-destination=coverage/lcov.info --test-reporter=spec --test-reporter-destination=stdout --test \"src/**/*.test.ts\"",
         "\n===== Linter =====": "",
         "lint": "biome check . && prettier --check \"**/*.md\" --ignore-path .gitignore",
         "lint:fix": "biome check --write . && prettier --write \"**/*.md\" --ignore-path .gitignore",
         "\n===== TypeDoc =====": "",
-        "doc": "shx rm -rf public/* && typedoc --tsconfig tsconfig.json"
+        "doc": "typedoc --tsconfig tsconfig.json"
     }
 }

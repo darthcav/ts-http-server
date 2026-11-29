@@ -4,6 +4,28 @@ import { suite, test } from "node:test"
 import type { OpenAPIV3_1 } from "openapi-types"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 
+/**
+ * Runs `fn` with `NODE_ENV` set to `value` (or unset when `undefined`), then
+ * restores the previous value, so the tests don't depend on the environment
+ * they run in.
+ */
+function withNodeEnv<T>(value: string | undefined, fn: () => T): T {
+    const previous = env["NODE_ENV"]
+    const set = (next: string | undefined): void => {
+        if (next === undefined) {
+            delete env["NODE_ENV"]
+        } else {
+            env["NODE_ENV"] = next
+        }
+    }
+    set(value)
+    try {
+        return fn()
+    } finally {
+        set(previous)
+    }
+}
+
 function getSwaggerDocument(
     plugins: ReturnType<typeof defaultPlugins>,
 ): OpenAPIV3_1.Document | undefined {
@@ -55,13 +77,22 @@ suite("defaultPlugins", () => {
         ok(plugins.has("@fastify/static"))
     })
 
-    test("docs default follows NODE_ENV when the option is omitted", () => {
-        // The test env sets NODE_ENV=production (see .env.local / .env.example),
-        // so docs default to off and the swagger plugins are not registered.
-        const plugins = defaultPlugins({ locals })
-        equal(env["NODE_ENV"], "production")
+    test("docs default to off when NODE_ENV is production", () => {
+        const plugins = withNodeEnv("production", () =>
+            defaultPlugins({ locals }),
+        )
         ok(!plugins.has("@fastify/swagger"))
         ok(!plugins.has("@fastify/swagger-ui"))
+    })
+
+    test("docs default to on outside production", () => {
+        for (const nodeEnv of [undefined, "development"]) {
+            const plugins = withNodeEnv(nodeEnv, () =>
+                defaultPlugins({ locals }),
+            )
+            ok(plugins.has("@fastify/swagger"))
+            ok(plugins.has("@fastify/swagger-ui"))
+        }
     })
 
     test("CORS defaults to origin: false (same-origin only)", () => {

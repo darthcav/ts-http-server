@@ -28,8 +28,8 @@ suite("Swagger UI [HTTP]", () => {
     let server: FastifyInstance
 
     before(async () => {
-        // docs: true so the /docs routes are registered even though the test
-        // env sets NODE_ENV=production (which would otherwise disable them).
+        // docs: true so the /docs routes are registered whatever NODE_ENV is
+        // (production would otherwise disable them).
         const plugins = defaultPlugins({ locals, docs: true })
         server = launcher({
             logger: testLogger,

@@ -1,4 +1,4 @@
-import { equal, ok } from "node:assert/strict"
+import { deepEqual, equal, ok } from "node:assert/strict"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -87,6 +87,28 @@ suite("defaultPlugins", () => {
             )
             ok(plugins.has("@fastify/swagger"))
             ok(plugins.has("@fastify/swagger-ui"))
+        }
+    })
+
+    test("sets the OpenAPI info.version to locals.pkg.version", () => {
+        const plugins = defaultPlugins({
+            locals: { pkg: { name: "app", version: "1.2.3" } },
+            docs: true,
+        })
+        equal(getSwaggerDocument(plugins)?.info.version, "1.2.3")
+    })
+
+    test("keeps the OpenAPI info.version of the document without a package version", () => {
+        const plugins = defaultPlugins({ locals: {}, docs: true })
+        equal(getSwaggerDocument(plugins)?.info.version, "0.0.0")
+    })
+
+    test("passes pkg and the docs flag to the views", () => {
+        for (const docs of [true, false]) {
+            const context = defaultPlugins({ locals, docs }).get(
+                "@fastify/view",
+            )?.opts?.["defaultContext"]
+            deepEqual(context, { pkg: locals.pkg, docs })
         }
     })
 

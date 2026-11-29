@@ -174,7 +174,11 @@ export type DefaultRoutesOptions = {
  * Options accepted by the {@link defaultPlugins} function.
  */
 export type DefaultPluginsOptions = {
-    /** Application locals; `locals.pkg` is exposed as the default EJS context. */
+    /**
+     * Application locals. The EJS views get `locals.pkg` (and the `docs`
+     * flag) as their default context, and `locals.pkg.version` becomes the
+     * `info.version` of the OpenAPI document.
+     */
     locals: LauncherLocals
     /**
      * Optional base directory whose `src/` folder holds the `views/`,

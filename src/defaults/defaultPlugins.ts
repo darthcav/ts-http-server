@@ -102,29 +102,22 @@ function configureApiDocumentAuth(
 }
 
 /**
- * Builds the default plugin map for use with `launcher`.
+ * Builds the default plugin map for use with {@link launcher}, in this order:
+ * `@fastify/accepts`, `@fastify/compress`, `@fastify/cors` (same-origin
+ * only unless `opts.cors` says otherwise), `@fastify/etag`,
+ * `@fastify/helmet` (a strict global CSP), `@fastify/view` (EJS views from
+ * `src/views/`), `@fastify/static` (`src/public/`, without dotfiles), and,
+ * when `opts.docs` is enabled, `@fastify/swagger` and `@fastify/swagger-ui`
+ * (`/docs`, with its own CSP).
  *
- * Registers: `@fastify/accepts`, `@fastify/compress`,
- * `@fastify/cors`, `@fastify/etag`, `@fastify/helmet`,
- * `@fastify/view` (EJS), `@fastify/static`, `@fastify/swagger`,
- * and `@fastify/swagger-ui`.
+ * With `opts.docs` enabled, it synchronously reads `src/openapi/api.yaml`
+ * and inlines the files that the top-level `$ref`s of its
+ * `components.schemas` point to, so `@fastify/swagger` receives a
+ * self-contained document.
  *
- * Synchronously reads and resolves all `$ref` schema files from
- * `src/openapi/schemas/` before building the plugin map, so `@fastify/swagger`
- * receives a fully inlined document.
- *
- * @param opts.locals - Application locals; `locals.pkg` is exposed as the
- *   default context for every EJS view.
- * @param opts.baseDir - Optional base directory whose `src/` folder holds the
- *   `views/`, `public/` and `openapi/` folders; defaults to the package's
- *   own `src/` folder.
- * @param opts.keycloakAuth - Optional Keycloak configuration used to mark the
- *   generated `/api/` OpenAPI operations as OpenID Connect–protected.
- * @param opts.docs - Whether to register Swagger UI (`/docs`) and the OpenAPI
- *   spec endpoints. Defaults to `true` unless `NODE_ENV === "production"`, in
- *   which case it defaults to `false` so the endpoint map is not published.
+ * @param opts - The plugin options; see {@link DefaultPluginsOptions}.
  * @returns A `Map` of plugin names to plugin entries, suitable for passing as
- *   the `plugins` field of `LauncherOptions`.
+ *   the `plugins` field of {@link LauncherOptions}.
  */
 export default function defaultPlugins(
     opts: DefaultPluginsOptions,
@@ -145,8 +138,6 @@ export default function defaultPlugins(
     })
     plugins.set("@fastify/cors", {
         plugin: FastifyCors,
-        // Secure default: same-origin only. Callers opt in to cross-origin by
-        // passing `cors: { origin: [...] }` with an explicit allowlist.
         opts: { origin: false, ...opts.cors } satisfies FastifyCorsOptions,
     })
     plugins.set("@fastify/etag", {
@@ -165,10 +156,8 @@ export default function defaultPlugins(
                         "https://fonts.googleapis.com/",
                         "https://fonts.gstatic.com/",
                     ],
-                    // No `'unsafe-inline'`: app routes only load external
-                    // scripts (by host). Swagger UI carries its own relaxed
-                    // CSP, scoped to `/docs` via the swagger-ui `staticCSP`
-                    // option, so the global policy stays strict.
+                    // No `'unsafe-inline'`: the views only load scripts by
+                    // URL. Swagger UI gets its own CSP (`staticCSP` below).
                     scriptSrc: ["'self'", "https://cdn.jsdelivr.net/"],
                 },
             },
@@ -193,9 +182,6 @@ export default function defaultPlugins(
             prefix: "/",
         } satisfies FastifyStaticOptions,
     })
-    // Swagger UI (`/docs`) and the OpenAPI spec publish the full endpoint map
-    // and are reachable unauthenticated, so they are only registered when
-    // `docs` is enabled (off by default in production).
     if (docs) {
         const apiDoc = parse(
             readFileSync(join(srcDir, "openapi", "api.yaml"), "utf8"),
@@ -229,10 +215,8 @@ export default function defaultPlugins(
             plugin: FastifySwaggerUi,
             opts: {
                 routePrefix: "/docs",
-                // Emit a self-contained CSP on the `/docs` routes only (this
-                // hook is encapsulated to the route prefix). Swagger UI loads
-                // its scripts as static files, so `script-src 'self'` suffices
-                // and the global policy no longer needs `'unsafe-inline'`.
+                // A CSP for the `/docs` routes only, so the global Helmet
+                // policy can stay strict.
                 staticCSP: true,
                 uiConfig: {
                     deepLinking: true,

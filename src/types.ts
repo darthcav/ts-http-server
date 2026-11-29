@@ -39,8 +39,9 @@ export type KeycloakAuthConfig = {
 /**
  * Async function that verifies a bearer token from the `Authorization` header.
  *
- * Return `true` to allow the request, `false` to reject it with the default
- * 401 response, or throw to surface a custom error.
+ * Return `true` to allow the request or `false` to reject it with the default
+ * 401 response. A thrown error answers through {@link defaultErrorHandler}
+ * instead (e.g. a Boom error with its own status).
  */
 export type TokenVerifier = (
     authorizationHeader: string | undefined,
@@ -53,14 +54,15 @@ export type TokenVerifier = (
 export type LauncherLocals = {
     /** Package metadata (e.g. contents of `package.json`). */
     pkg?: Record<string, unknown>
-    /** Hostname the server will bind to. */
+    /** Hostname the server binds to. Defaults to `localhost`. */
     host?: string
-    /** Port the server will listen on. */
+    /** Port the server listens on. Defaults to `8888`. */
     port?: number
     /**
-     * Glob patterns (picomatch) for routes that require bearer-token
-     * authentication via the `verifyToken` Fastify decorator.
-     * When `undefined` or empty, authentication is disabled.
+     * Picomatch glob patterns for the routes that require bearer-token
+     * authentication through the `verifyToken` decorator. They are matched
+     * against the route's URL pattern (e.g. `/api/users/:id`), not the
+     * request path. When `undefined` or empty, authentication is disabled.
      *
      * Example: `["/api/**"]`
      */
@@ -78,7 +80,10 @@ export type LauncherLocals = {
  * Options passed to the {@link launcher} function.
  */
 export type LauncherOptions = {
-    /** Logger instance used for error and info output. */
+    /**
+     * Application logger: Fastify logs under its category, and `listen`
+     * errors are logged through it.
+     */
     logger: Logger
     /** Application locals decorated onto the Fastify instance. */
     locals: LauncherLocals
@@ -114,9 +119,6 @@ export type HealthStatus = "pass" | "warn" | "fail"
 /**
  * Result of a single dependency health check, mapped into the `checks` object
  * of the `/health` response per the IETF Health Check Response Format.
- *
- * The `time` field is populated automatically by the `/health` handler; any
- * value supplied here is overwritten.
  */
 export type HealthCheckResult = {
     /** Status of the checked component. */
@@ -131,7 +133,10 @@ export type HealthCheckResult = {
     observedUnit?: string
     /** Free-form output, typically an error message when `status` is `fail`. */
     output?: string
-    /** ISO 8601 time the check was evaluated; set automatically. */
+    /**
+     * ISO 8601 time the check was evaluated; set by the `/health` handler,
+     * which overwrites any value given here.
+     */
     time?: string
 }
 
@@ -149,7 +154,7 @@ export type HealthCheck = {
      * the same array in the `checks` object.
      */
     name: string
-    /** Produces the check result; may be async. Thrown errors map to `fail`. */
+    /** Produces the check result; may be async. */
     run: () => HealthCheckResult | Promise<HealthCheckResult>
 }
 
@@ -176,7 +181,11 @@ export type DefaultPluginsOptions = {
      * `public/` and `openapi/` folders; defaults to the package's own `src/`.
      */
     baseDir?: string | null
-    /** Optional Keycloak configuration used to mark the generated `/api/` OpenAPI operations as OpenID Connect–protected. */
+    /**
+     * Optional Keycloak configuration. When given, the `/api/` operations of
+     * the OpenAPI document are marked as OpenID Connect–protected; otherwise
+     * their security requirements are removed.
+     */
     keycloakAuth?: KeycloakAuthConfig
     /**
      * Options forwarded to `@fastify/cors`. Merged over a secure default of
@@ -188,10 +197,9 @@ export type DefaultPluginsOptions = {
     cors?: FastifyCorsOptions
     /**
      * Whether to register Swagger UI (`/docs`) and the OpenAPI spec endpoints.
-     * These publish the full endpoint map and are reachable unauthenticated, so
-     * they are disabled in production by default. When omitted, defaults to
-     * `true` unless `NODE_ENV === "production"`, in which case it defaults to
-     * `false`. Set explicitly to override.
+     * They publish the full endpoint map without authentication, so they
+     * default to `false` when `NODE_ENV` is `production`, and to `true`
+     * otherwise.
      */
     docs?: boolean
 }

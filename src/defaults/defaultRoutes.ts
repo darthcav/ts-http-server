@@ -25,7 +25,8 @@ function worstStatus(a: HealthStatus, b: HealthStatus): HealthStatus {
  * IETF `checks` object plus an overall status.
  *
  * Each check runs in isolation: a thrown error becomes a `fail` result with the
- * error message in `output`. The `time` field is stamped on every result.
+ * error message (or the stringified non-Error value) in `output`. The `time`
+ * field is stamped on every result.
  */
 async function evaluateChecks(healthChecks: readonly HealthCheck[]): Promise<{
     status: HealthStatus
@@ -64,21 +65,22 @@ async function evaluateChecks(healthChecks: readonly HealthCheck[]): Promise<{
 }
 
 /**
- * Returns the default route map used in {@link launcher}.
+ * Returns the default route map for use with {@link launcher}. The `GET`
+ * routes also answer `HEAD`.
  *
- * Registers:
  * - `GET /` — renders `index.ejs` for `text/html`, throws 406 otherwise.
- * - `DELETE|PATCH|POST|PUT|OPTIONS /` — responds with 405 Method Not Allowed.
- * - `GET /api/` — returns a JSON welcome message.
- * - `DELETE|PATCH|POST|PUT /api/` — responds with 405 Method Not Allowed.
- * - `GET /health` — returns a JSON health/status report
- *   (`application/health+json`, per the IETF "Health Check Response Format for
- *   HTTP APIs" draft). Evaluates any `opts.healthChecks` and responds `200`
- *   when the overall status is `pass`/`warn`, or `503` when it is `fail`.
- * - `DELETE|PATCH|POST|PUT /health` — responds with 405 Method Not Allowed.
+ * - `DELETE|PATCH|POST|PUT|OPTIONS /` — 405 Method Not Allowed.
+ * - `GET /api/` — a JSON welcome message for `application/json`, throws
+ *   406 otherwise.
+ * - `DELETE|PATCH|POST|PUT /api/` — 405 Method Not Allowed.
+ * - `GET /health` — a health report (`application/health+json`, per the
+ *   IETF "Health Check Response Format for HTTP APIs" draft). Evaluates any
+ *   `opts.healthChecks` and responds `200` when the overall status is
+ *   `pass`/`warn`, or `503` when it is `fail`.
+ * - `DELETE|PATCH|POST|PUT|OPTIONS /health` — 405 Method Not Allowed.
  *
- * Authentication is handled globally by the `preHandler` hook registered in
- * {@link launcher} when `locals.authPaths` is set.
+ * Authentication is not part of the routes: {@link launcher} adds the
+ * {@link createAuthPreHandler} hook when `locals.authPaths` is set.
  *
  * @param opts - Optional configuration; see {@link DefaultRoutesOptions}.
  * @returns A `Map` of route names to `RouteOptions`, suitable for passing as

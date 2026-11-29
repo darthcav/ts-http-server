@@ -27,7 +27,8 @@ export type AppConfig = {
     authRealm?: string
     /**
      * Fastify `trustProxy` value, from `TRUST_PROXY`: `true` or a
-     * comma-separated IP/CIDR allowlist. Omitted when proxy trust is disabled.
+     * comma-separated IP/CIDR allowlist. Omitted when proxy trust is disabled
+     * (`false`, unset, or a rejected hop count).
      */
     trustProxy?: boolean | string
     /**
@@ -48,7 +49,7 @@ export type AppConfig = {
 
 /**
  * Reads and validates the runtime environment variables used by the
- * application entrypoint.
+ * application entry point (`src/start.ts`).
  *
  * Pure and side-effect free: it neither reads `process.env` itself nor logs.
  * Invalid values are reported through {@link AppConfig.warnings} so the caller
@@ -77,9 +78,7 @@ export function readConfig(env: Record<string, string | undefined>): AppConfig {
               }
             : undefined
 
-    // TRUST_PROXY: `true`/`false` or a comma-separated IP/CIDR allowlist
-    // (e.g. `127.0.0.1,10.0.0.0/8`). Defaults to disabled. Hop counts are
-    // rejected: Fastify dropped `number` from its `trustProxy` option because a
+    // Hop counts are rejected: Fastify ignores a numeric `trustProxy`, since a
     // hop count cannot validate the immediate peer.
     const trustProxyEnv = env["TRUST_PROXY"]?.trim()
     let trustProxy: boolean | string | undefined
@@ -96,8 +95,6 @@ export function readConfig(env: Record<string, string | undefined>): AppConfig {
         trustProxy = trustProxyEnv
     }
 
-    // ENABLE_DOCS: `true`/`false` to force Swagger UI (`/docs`) on or off.
-    // When unset, defaultPlugins decides based on NODE_ENV (off in production).
     const enableDocsEnv = env["ENABLE_DOCS"]?.trim()
     const docs: boolean | undefined =
         enableDocsEnv === "true"

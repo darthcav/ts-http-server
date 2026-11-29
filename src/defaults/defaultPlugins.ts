@@ -125,7 +125,8 @@ export default function defaultPlugins(
     opts: DefaultPluginsOptions,
 ): Map<string, FSTPlugin> {
     const { locals, baseDir = null } = opts
-    const docs = opts.docs ?? env["NODE_ENV"] !== "production"
+    const production = env["NODE_ENV"] === "production"
+    const docs = opts.docs ?? !production
     const plugins = new Map<string, FSTPlugin>()
     // The package ships its views, static assets and OpenAPI document in src/
     // (see "files" in package.json). This module runs from src/defaults/ or,
@@ -177,7 +178,7 @@ export default function defaultPlugins(
             ...(existsSync(join(viewsDir, "layout.ejs"))
                 ? { layout: "layout.ejs" }
                 : {}),
-            defaultContext: { pkg: locals.pkg, docs },
+            defaultContext: { pkg: locals.pkg, docs, production },
         } satisfies FastifyViewOptions,
     })
     plugins.set("@fastify/static", {

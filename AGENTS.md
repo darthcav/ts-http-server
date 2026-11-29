@@ -204,11 +204,12 @@ The rules below must not change by accident:
     - The global Helmet CSP stays strict: scripts and fonts from the server only (no CDN, no
       `'unsafe-inline'`), since the views load nothing from other origins. Swagger UI gets its own
       CSP through the swagger-ui `staticCSP` option, scoped to `/docs`.
-    - The views get `pkg` and the `docs` flag as their default context (`index.ejs` links to
-      `/docs/` only when `docs` is on), and render inside `layout.ejs` when the views folder has
-      one. The view data of the routes and the error handler (`header`, `menu_name`, and `status`,
-      `message`, `uri` for errors) is what views of a `baseDir` rely on. The OpenAPI document's
-      `info.version` is `locals.pkg.version`.
+    - The views get `pkg`, the `docs` flag, and `production` as their default context (`index.ejs`
+      links to `/docs/` only when `docs` is on, and shows the Node.js binary path and the working
+      directory only when `production` is off), and render inside `layout.ejs` when the views folder
+      has one. The view data of the routes and the error handler (`header`, `menu_name`, and
+      `status`, `message`, `uri` for errors) is what views of a `baseDir` rely on. The OpenAPI
+      document's `info.version` is `locals.pkg.version`.
     - `@fastify/static` keeps its default `dotfiles: "ignore"`: a request for a dotfile in
       `src/public/` gets a 404 response.
     - `src/openapi/api.yaml` is the public baseline. `defaultPlugins()` inlines the top-level

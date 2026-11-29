@@ -1,7 +1,9 @@
 import { deepEqual, doesNotMatch, match, ok } from "node:assert/strict"
 import { existsSync } from "node:fs"
 import { join } from "node:path"
+import process from "node:process"
 import { suite, test } from "node:test"
+import Ejs from "ejs"
 import Fastify from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 
@@ -55,6 +57,29 @@ suite("views", () => {
     test("index.ejs links to the docs only when they are enabled", async () => {
         match(await render("index.ejs", index, true), /href="\/docs\/"/)
         doesNotMatch(await render("index.ejs", index, false), /href="\/docs\/"/)
+    })
+
+    test("index.ejs shows the runtime paths outside production only", async () => {
+        const paths = [process.execPath, process.cwd()].map(
+            (path) => `>${Ejs.escapeXML(path)}</dd>`,
+        )
+        const development = await render("index.ejs", {
+            ...index,
+            production: false,
+        })
+        const production = await render("index.ejs", {
+            ...index,
+            production: true,
+        })
+        for (const path of paths) {
+            ok(development.includes(path))
+            ok(!production.includes(path))
+        }
+        for (const label of ["Node.js", "Process ID"]) {
+            ok(production.includes(`>${label}</dt>`))
+        }
+        ok(!production.includes(">Node binary</dt>"))
+        ok(!production.includes(">Working directory</dt>"))
     })
 
     test("the menu links Home to / and marks the current page", async () => {

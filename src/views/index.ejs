@@ -1,10 +1,11 @@
 <%_
-    const runtime = {
-        "Node.js": process.version,
-        "Node binary": process.execPath,
-        "Working directory": process.cwd(),
-        "Process ID": process.pid,
+    // The paths tell about the server's file system: not in production.
+    const runtime = { "Node.js": process.version }
+    if (!production) {
+        runtime["Node binary"] = process.execPath
+        runtime["Working directory"] = process.cwd()
     }
+    runtime["Process ID"] = process.pid
 -%>
 <section class="mb-5">
     <span class="badge rounded-pill text-bg-primary">v<%= pkg.version %></span>

@@ -24,6 +24,8 @@ Bootstrap from the package instead of a CDN.
   Google Fonts (`font-src`): the views load everything from the server, so pages make no third-party
   requests. Views of a `baseDir` that load scripts or fonts from a CDN need its origin in the
   `@fastify/helmet` options
+- The home page no longer shows the Node.js binary path and the working directory when `NODE_ENV` is
+  `production`. The views get a `production` flag in their default context for it
 
 ### Changed
 

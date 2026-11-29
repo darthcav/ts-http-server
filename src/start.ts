@@ -1,5 +1,6 @@
-import process, { env } from "node:process"
+import { env } from "node:process"
 import { getConsoleLogger, main } from "@darthcav/ts-utils"
+import type { FastifyInstance } from "fastify"
 import pkg from "../package.json" with { type: "json" }
 import { createKeycloakVerifier } from "./auth/keycloak.ts"
 import { readConfig } from "./config.ts"
@@ -7,11 +8,13 @@ import { defaultPlugins, defaultRoutes, launcher } from "./index.ts"
 
 const logger = await getConsoleLogger(pkg.name, "info")
 
-// `start.ts` closes the Fastify server on SIGINT/SIGTERM itself, so the
-// default ts-utils handler (which exits the process) must stay disabled.
+let fastify: FastifyInstance | undefined
+
+// main() handles SIGINT/SIGTERM, uncaught exceptions, unhandled rejections and
+// launcher failures: it runs `shutdown` once (closing the server), flushes the
+// logs, then exits.
 main(pkg.name, logger, {
-    defaultInterruptionHandler: false,
-    launcher: async () => {
+    launcher: () => {
         const config = readConfig(env)
 
         for (const warning of config.warnings) {
@@ -34,7 +37,7 @@ main(pkg.name, logger, {
         })
         const routes = defaultRoutes()
 
-        const fastify = launcher({
+        fastify = launcher({
             logger,
             locals,
             plugins,
@@ -46,20 +49,9 @@ main(pkg.name, logger, {
                 ? { verifyToken: createKeycloakVerifier(config.keycloakAuth) }
                 : {}),
         })
-
-        for (const signal of ["SIGINT", "SIGTERM"] as const) {
-            process.on(signal, async (sig) =>
-                fastify
-                    .close()
-                    .then(() => {
-                        logger.info`Process interrupted and server closed. Received signal: ${sig}`
-                        process.exit(0)
-                    })
-                    .catch((error) => {
-                        logger.error`Server shutdown error: ${error}`
-                        process.exit(1)
-                    }),
-            )
-        }
+    },
+    shutdown: async () => {
+        await fastify?.close()
+        logger.info`Server closed`
     },
 })

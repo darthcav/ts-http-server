@@ -1,8 +1,12 @@
 import { equal, ok } from "node:assert/strict"
-import { cwd, env } from "node:process"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { cwd } from "node:process"
 import { suite, test } from "node:test"
 import type { OpenAPIV3_1 } from "openapi-types"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
+import { withNodeEnv } from "./helpers.ts"
 
 function getSwaggerDocument(
     plugins: ReturnType<typeof defaultPlugins>,
@@ -36,6 +40,19 @@ suite("defaultPlugins", () => {
         ok(plugins.has("@fastify/swagger-ui"))
     })
 
+    test("resolves views and static assets from the package's src/ by default", () => {
+        const plugins = defaultPlugins({ locals, docs: false })
+        const srcDir = join(import.meta.dirname, "..")
+        equal(
+            plugins.get("@fastify/view")?.opts?.["root"],
+            join(srcDir, "views"),
+        )
+        equal(
+            plugins.get("@fastify/static")?.opts?.["root"],
+            join(srcDir, "public"),
+        )
+    })
+
     test("returns all plugins using explicit baseDir", () => {
         const plugins = defaultPlugins({ locals, baseDir: cwd(), docs: true })
         equal(plugins.size, 9)
@@ -55,13 +72,22 @@ suite("defaultPlugins", () => {
         ok(plugins.has("@fastify/static"))
     })
 
-    test("docs default follows NODE_ENV when the option is omitted", () => {
-        // The test env sets NODE_ENV=production (see .env.local / .env.example),
-        // so docs default to off and the swagger plugins are not registered.
-        const plugins = defaultPlugins({ locals })
-        equal(env["NODE_ENV"], "production")
+    test("docs default to off when NODE_ENV is production", async () => {
+        const plugins = await withNodeEnv("production", () =>
+            defaultPlugins({ locals }),
+        )
         ok(!plugins.has("@fastify/swagger"))
         ok(!plugins.has("@fastify/swagger-ui"))
+    })
+
+    test("docs default to on outside production", async () => {
+        for (const nodeEnv of [undefined, "development"]) {
+            const plugins = await withNodeEnv(nodeEnv, () =>
+                defaultPlugins({ locals }),
+            )
+            ok(plugins.has("@fastify/swagger"))
+            ok(plugins.has("@fastify/swagger-ui"))
+        }
     })
 
     test("CORS defaults to origin: false (same-origin only)", () => {
@@ -127,5 +153,50 @@ suite("defaultPlugins", () => {
                 "https://auth.example.com/realms/test-realm",
             ),
         )
+    })
+
+    test("keeps the path of the Keycloak URL in the OpenID Connect discovery URL", () => {
+        const plugins = defaultPlugins({
+            locals,
+            docs: true,
+            keycloakAuth: {
+                url: "https://example.com/auth/",
+                realm: "test-realm",
+                clientId: "test-client",
+            },
+        })
+        const scheme = getSwaggerDocument(plugins)?.components
+            ?.securitySchemes?.["openIdConnect"] as
+            | { openIdConnectUrl: string }
+            | undefined
+        equal(
+            scheme?.openIdConnectUrl,
+            "https://example.com/auth/realms/test-realm/.well-known/openid-configuration",
+        )
+    })
+
+    test("leaves an OpenAPI document without an /api/ path untouched", (t) => {
+        const keycloakAuth = {
+            url: "https://auth.example.com",
+            realm: "test-realm",
+            clientId: "test-client",
+        }
+        const info = 'info: { title: Test, version: "1" }'
+        for (const yaml of [
+            `openapi: 3.1.0\n${info}\n`,
+            `openapi: 3.1.0\n${info}\npaths:\n  /other: {}\n`,
+        ]) {
+            const baseDir = mkdtempSync(join(tmpdir(), "ts-http-server-api-"))
+            t.after(() => rmSync(baseDir, { recursive: true, force: true }))
+            mkdirSync(join(baseDir, "src", "openapi"), { recursive: true })
+            writeFileSync(join(baseDir, "src", "openapi", "api.yaml"), yaml)
+
+            const document = getSwaggerDocument(
+                defaultPlugins({ locals, baseDir, docs: true, keycloakAuth }),
+            )
+            ok(document)
+            equal(document.security, undefined)
+            equal(document.components, undefined)
+        }
     })
 })

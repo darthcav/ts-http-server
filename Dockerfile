@@ -4,9 +4,11 @@ ARG BUILD_IMAGE=node:26-alpine
 ##### Install dependencies #####
 FROM ${BUILD_IMAGE} AS build
 WORKDIR /app
-COPY package.json package-lock.json tsconfig.json README.md LICENSE .env.example ./
+COPY package.json package-lock.json README.md LICENSE .env.example ./
 COPY src ./src/
-RUN npm ci --no-audit --no-fund
+# The image runs src/start.ts directly through Node's type stripping, so it
+# needs neither the build (the prepare script) nor the dev dependencies.
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
 ##### Runtime #####
 FROM ${BUILD_IMAGE}

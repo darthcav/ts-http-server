@@ -1,6 +1,6 @@
 import { deepEqual, equal, match, ok } from "node:assert/strict"
 import { suite, test } from "node:test"
-import type { Assert, Equal } from "asserttt"
+import type { Assert, Equal } from "@darthcav/ts-utils/type-testing"
 import { type AppConfig, readConfig } from "../config.ts"
 
 suite("readConfig — TRUST_PROXY", () => {

@@ -3,21 +3,38 @@ import { join } from "node:path"
 import { env } from "node:process"
 import FastifyAccepts from "@fastify/accepts"
 import FastifyCompress from "@fastify/compress"
-import FastifyCors from "@fastify/cors"
-import FastifyEtag from "@fastify/etag"
-import FastifyHelmet from "@fastify/helmet"
-import FastifyStatic from "@fastify/static"
-import FastifySwagger from "@fastify/swagger"
-import FastifySwaggerUi from "@fastify/swagger-ui"
-import FastifyView from "@fastify/view"
+import FastifyCors, { type FastifyCorsOptions } from "@fastify/cors"
+import FastifyEtag, { type FastifyEtagOptions } from "@fastify/etag"
+import FastifyHelmet, { type FastifyHelmetOptions } from "@fastify/helmet"
+import FastifyStatic, { type FastifyStaticOptions } from "@fastify/static"
+import FastifySwagger, {
+    type FastifyStaticSwaggerOptions,
+} from "@fastify/swagger"
+import FastifySwaggerUi, {
+    type FastifySwaggerUiOptions,
+} from "@fastify/swagger-ui"
+import FastifyView, { type FastifyViewOptions } from "@fastify/view"
 import Ejs from "ejs"
 import type { OpenAPIV3_1 } from "openapi-types"
 import { parse } from "yaml"
+import { keycloakRealmUrl } from "../auth/keycloak.ts"
 import type {
     DefaultPluginsOptions,
     FSTPlugin,
     KeycloakAuthConfig,
 } from "../types.ts"
+
+/**
+ * `@fastify/swagger` static-mode options for an OpenAPI 3.1 document. The
+ * plugin serves any document as is, but its `StaticDocumentSpec` type only
+ * admits OpenAPI 2.0 and 3.0 documents.
+ */
+type StaticOpenApi31SwaggerOptions = Omit<
+    FastifyStaticSwaggerOptions,
+    "specification"
+> & {
+    specification: { document: OpenAPIV3_1.Document }
+}
 
 function isOperationObject(
     operation: unknown,
@@ -31,18 +48,13 @@ function configureApiDocumentAuth(
     apiDoc: OpenAPIV3_1.Document,
     keycloakAuth?: KeycloakAuthConfig,
 ): void {
-    if (!apiDoc.paths) {
-        return
-    }
-
-    const apiPath = apiDoc.paths["/api/"]
+    const apiPath = apiDoc.paths?.["/api/"]
     if (!apiPath) {
         return
     }
 
     if (keycloakAuth) {
-        const baseUrl = keycloakAuth.url.replace(/\/$/, "")
-        const openIdConnectUrl = `${baseUrl}/realms/${keycloakAuth.realm}/.well-known/openid-configuration`
+        const openIdConnectUrl = `${keycloakRealmUrl(keycloakAuth)}/.well-known/openid-configuration`
 
         apiDoc.components ??= {}
         apiDoc.components.securitySchemes = {
@@ -103,8 +115,9 @@ function configureApiDocumentAuth(
  *
  * @param opts.locals - Application locals; `locals.pkg` is exposed as the
  *   default context for every EJS view.
- * @param opts.baseDir - Optional base directory for resolving the `src/`
- *   folder; defaults to the parent of `import.meta.dirname`.
+ * @param opts.baseDir - Optional base directory whose `src/` folder holds the
+ *   `views/`, `public/` and `openapi/` folders; defaults to the package's
+ *   own `src/` folder.
  * @param opts.keycloakAuth - Optional Keycloak configuration used to mark the
  *   generated `/api/` OpenAPI operations as OpenID Connect–protected.
  * @param opts.docs - Whether to register Swagger UI (`/docs`) and the OpenAPI
@@ -119,9 +132,10 @@ export default function defaultPlugins(
     const { locals, baseDir = null } = opts
     const docs = opts.docs ?? env["NODE_ENV"] !== "production"
     const plugins = new Map<string, FSTPlugin>()
-    const srcDir = baseDir
-        ? join(baseDir, "src")
-        : join(import.meta.dirname, "..")
+    // The package ships its views, static assets and OpenAPI document in src/
+    // (see "files" in package.json). This module runs from src/defaults/ or,
+    // once built, from dist/defaults/: two levels up is the package root.
+    const srcDir = join(baseDir || join(import.meta.dirname, "..", ".."), "src")
 
     plugins.set("@fastify/accepts", {
         plugin: FastifyAccepts,
@@ -133,11 +147,11 @@ export default function defaultPlugins(
         plugin: FastifyCors,
         // Secure default: same-origin only. Callers opt in to cross-origin by
         // passing `cors: { origin: [...] }` with an explicit allowlist.
-        opts: { origin: false, ...opts.cors },
+        opts: { origin: false, ...opts.cors } satisfies FastifyCorsOptions,
     })
     plugins.set("@fastify/etag", {
         plugin: FastifyEtag,
-        opts: { algorithm: "sha1" },
+        opts: { algorithm: "sha1" } satisfies FastifyEtagOptions,
     })
     plugins.set("@fastify/helmet", {
         plugin: FastifyHelmet,
@@ -162,7 +176,7 @@ export default function defaultPlugins(
                 maxAge: 31536000,
                 includeSubDomains: true,
             },
-        },
+        } satisfies FastifyHelmetOptions,
     })
     plugins.set("@fastify/view", {
         plugin: FastifyView,
@@ -170,14 +184,14 @@ export default function defaultPlugins(
             engine: { ejs: Ejs },
             root: join(srcDir, "views"),
             defaultContext: { pkg: locals.pkg },
-        },
+        } satisfies FastifyViewOptions,
     })
     plugins.set("@fastify/static", {
         plugin: FastifyStatic,
         opts: {
             root: join(srcDir, "public"),
             prefix: "/",
-        },
+        } satisfies FastifyStaticOptions,
     })
     // Swagger UI (`/docs`) and the OpenAPI spec publish the full endpoint map
     // and are reachable unauthenticated, so they are only registered when
@@ -209,8 +223,7 @@ export default function defaultPlugins(
             opts: {
                 mode: "static",
                 specification: { document: apiDoc },
-                exposeRoute: true,
-            },
+            } satisfies StaticOpenApi31SwaggerOptions,
         })
         plugins.set("@fastify/swagger-ui", {
             plugin: FastifySwaggerUi,
@@ -225,16 +238,12 @@ export default function defaultPlugins(
                     deepLinking: true,
                     docExpansion: "list",
                     dom_id: "#swagger-ui",
-                    jsonEditor: true,
-                    showRequestHeaders: true,
+                    // Swagger UI's own layout without the top bar, which the
+                    // StandaloneLayout default of @fastify/swagger-ui adds.
+                    layout: "BaseLayout",
                     tryItOutEnabled: false,
-                    onComplete: () => {
-                        // @ts-expect-error — runs in browser context, not Node
-                        const topbar = document.querySelector("div.topbar")
-                        topbar?.remove()
-                    },
                 },
-            },
+            } satisfies FastifySwaggerUiOptions,
         })
     }
 

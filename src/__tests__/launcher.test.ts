@@ -1,11 +1,13 @@
-import { equal, ok } from "node:assert/strict"
+import { deepEqual, equal, match, ok } from "node:assert/strict"
+import { createServer } from "node:net"
+import process from "node:process"
 import { after, before, suite, test } from "node:test"
-import { setTimeout } from "node:timers/promises"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import FastifyAccepts from "@fastify/accepts"
+import { badRequest, internal } from "@hapi/boom"
 import type { RouteOptions } from "fastify"
-import launcher from "../launcher.ts"
 import type { FSTPlugin } from "../types.ts"
+import { listen } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // Minimal test logger (no real I/O)
@@ -52,6 +54,26 @@ const routes = new Map<string, RouteOptions>([
         },
     ],
     [
+        "BOOM_INTERNAL",
+        {
+            method: "GET",
+            url: "/boom-internal",
+            handler: async () => {
+                throw internal("db password rejected")
+            },
+        },
+    ],
+    [
+        "BOOM_CLIENT",
+        {
+            method: "GET",
+            url: "/boom-client",
+            handler: async () => {
+                throw badRequest("Missing field: name")
+            },
+        },
+    ],
+    [
         "ERROR_INVALID_STATUS",
         {
             method: "GET",
@@ -91,18 +113,15 @@ suite("launcher [HTTP]", () => {
     let server: import("fastify").FastifyInstance
 
     before(async () => {
-        server = launcher({
+        server = await listen({
             logger: testLogger,
             locals: { port },
             plugins,
             routes,
-            opts: { disableRequestLogging: true },
         })
-        await setTimeout(500)
     })
 
     after(async () => {
-        await setTimeout(200)
         await server.close()
     })
 
@@ -173,6 +192,49 @@ suite("launcher [HTTP]", () => {
         ok(!text.includes("test server error"))
     })
 
+    test("GET /boom-internal → 500 JSON with Boom's generic message (no leak)", async () => {
+        const res = await fetch(`${base}/boom-internal`, {
+            headers: { accept: "application/json" },
+        })
+        equal(res.status, 500)
+        const body = (await res.json()) as {
+            statusCode: number
+            error: string
+            message: string
+        }
+        equal(body.statusCode, 500)
+        equal(body.error, "Internal Server Error")
+        equal(body.message, "An internal server error occurred")
+        ok(!JSON.stringify(body).includes("db password rejected"))
+    })
+
+    test("GET /boom-internal → 500 plain text with Boom's generic message (no leak)", async () => {
+        const res = await fetch(`${base}/boom-internal`, {
+            headers: { accept: "text/plain" },
+        })
+        equal(res.status, 500)
+        const text = await res.text()
+        equal(
+            text,
+            "Internal Server Error :: An internal server error occurred",
+        )
+    })
+
+    test("GET /boom-client → 400 JSON keeping the client-facing Boom message", async () => {
+        const res = await fetch(`${base}/boom-client`, {
+            headers: { accept: "application/json" },
+        })
+        equal(res.status, 400)
+        const body = (await res.json()) as {
+            statusCode: number
+            error: string
+            message: string
+        }
+        equal(body.statusCode, 400)
+        equal(body.error, "Bad Request")
+        equal(body.message, "Missing field: name")
+    })
+
     test("GET /error-invalid-status → 500 (statusCode > 599 reset to 500)", async () => {
         const res = await fetch(`${base}/error-invalid-status`, {
             headers: { accept: "application/json" },
@@ -192,5 +254,43 @@ suite("launcher [HTTP]", () => {
         // Message is genericised to the status reason phrase, not the thrown text.
         equal(body.message, "Service Unavailable")
         ok(!JSON.stringify(body).includes("valid 5xx status code"))
+    })
+})
+
+// ---------------------------------------------------------------------------
+// Listen failure suite
+// ---------------------------------------------------------------------------
+
+suite("launcher listen failure", () => {
+    test("logs the error and exits with 1 when the default port 8888 is taken", async (t) => {
+        // Hold port 8888, unless another process already does: either way the
+        // launcher, which listens on 8888 when locals has no port, cannot.
+        const blocker = createServer()
+        await new Promise<void>((resolve) => {
+            blocker.once("error", () => resolve())
+            blocker.listen(8888, "127.0.0.1", () => resolve())
+        })
+        t.after(() => blocker.close(() => undefined))
+
+        const exit = t.mock.method(process, "exit", () => undefined as never)
+        const logger = getDummyLogger()
+        const logError = t.mock.method(logger, "error")
+
+        // The mocked exit returns, so the launcher goes on to call `done`.
+        const server = await listen({
+            logger,
+            locals: { host: "127.0.0.1" },
+            plugins: new Map(),
+            routes: new Map(),
+        })
+        t.after(() => server.close())
+
+        deepEqual(
+            exit.mock.calls.map((call) => call.arguments),
+            [[1]],
+        )
+        // A tagged template call: the message is the first substitution.
+        const args: readonly unknown[] = logError.mock.calls[0]?.arguments ?? []
+        match(String(args[1]), /EADDRINUSE.*8888/)
     })
 })

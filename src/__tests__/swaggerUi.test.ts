@@ -1,19 +1,18 @@
 import { equal, match, ok } from "node:assert/strict"
 import { after, before, suite, test } from "node:test"
-import { setTimeout } from "node:timers/promises"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import type { FastifyInstance } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
-import launcher from "../launcher.ts"
+import { listen } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // Swagger UI asset serving suite
 //
 // `@fastify/swagger-ui` serves its bundled assets under `<routePrefix>/static`
-// through its own nested `@fastify/static` instance. That nested copy is pinned
-// to a patched release via the `overrides` field in `package.json`, so these
-// tests guard the docs routes against a regression in that resolution.
+// through its own nested `@fastify/static` instance, which can differ from the
+// top-level one (e.g. 10.x under swagger-ui while the app uses 11.x), so these
+// tests guard the docs routes against a regression in that copy.
 // ---------------------------------------------------------------------------
 
 suite("Swagger UI [HTTP]", () => {
@@ -23,26 +22,23 @@ suite("Swagger UI [HTTP]", () => {
         pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
     }
 
-    const port = 19010
+    const port = 19011
     const base = `http://localhost:${port}`
     let server: FastifyInstance
 
     before(async () => {
-        // docs: true so the /docs routes are registered even though the test
-        // env sets NODE_ENV=production (which would otherwise disable them).
+        // docs: true so the /docs routes are registered whatever NODE_ENV is
+        // (production would otherwise disable them).
         const plugins = defaultPlugins({ locals, docs: true })
-        server = launcher({
+        server = await listen({
             logger: testLogger,
             locals: { ...locals, port },
             plugins,
             routes: defaultRoutes(),
-            opts: { disableRequestLogging: true },
         })
-        await setTimeout(1000)
     })
 
     after(async () => {
-        await setTimeout(500)
         await server.close()
     })
 
@@ -61,6 +57,13 @@ suite("Swagger UI [HTTP]", () => {
             match(res.headers.get("content-type") ?? "", contentType)
             ok(body.length > 0)
         }
+    })
+
+    test("configures Swagger UI with the BaseLayout (no top bar)", async () => {
+        const res = await fetch(`${base}/docs/static/swagger-initializer.js`)
+        const body = await res.text()
+        equal(res.status, 200)
+        match(body, /"layout":\s*"BaseLayout"/)
     })
 
     test("serves the OpenAPI document as JSON", async () => {

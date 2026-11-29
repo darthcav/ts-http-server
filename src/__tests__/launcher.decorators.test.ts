@@ -1,6 +1,5 @@
 import { equal, ok } from "node:assert/strict"
 import { after, before, suite, test } from "node:test"
-import { setTimeout } from "node:timers/promises"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import FastifyAccepts from "@fastify/accepts"
 import type { FastifyInstance, RouteOptions } from "fastify"
@@ -39,23 +38,28 @@ suite("launcher [HTTP] with decorators and done callback", () => {
     let server: FastifyInstance
     let doneWasCalled = false
 
-    before(async () => {
-        server = launcher({
-            logger: testLogger,
-            locals: { port },
-            plugins,
-            routes,
-            decorators: new Map([["myDecorator", true]]),
-            opts: { disableRequestLogging: true },
-            done: () => {
-                doneWasCalled = true
-            },
-        })
-        await setTimeout(500)
-    })
+    // Resolves only through the done callback; the timeout fails the suite
+    // instead of hanging it if done is never invoked.
+    before(
+        async () => {
+            await new Promise<void>((resolve) => {
+                server = launcher({
+                    logger: testLogger,
+                    locals: { port },
+                    plugins,
+                    routes,
+                    decorators: new Map([["myDecorator", true]]),
+                    done: () => {
+                        doneWasCalled = true
+                        resolve()
+                    },
+                })
+            })
+        },
+        { timeout: 10_000 },
+    )
 
     after(async () => {
-        await setTimeout(200)
         await server.close()
     })
 

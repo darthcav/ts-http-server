@@ -7,6 +7,127 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+Alignment with `@darthcav/ts-utils` (package scripts, CI workflows, agent instructions), fixes for
+the updated dependencies (`@darthcav/ts-utils` 1.x, `@fastify/static` 11, Fastify's `logController`,
+removed plugin options), and bug fixes found while reviewing the code.
+
+### Security
+
+- `defaultErrorHandler`: Boom 500 errors no longer expose their message. The handler copied
+  `error.message` into Boom's payload, undoing Boom's generic `An internal server error occurred`.
+  The payload is now sent as is, and Boom 5xx errors are logged with their real message and stack
+- `@fastify/static` 11 no longer serves dotfiles (its `dotfiles` option now defaults to `"ignore"`
+  instead of `"allow"`), so files such as `.env` or `.git/config` left in `src/public/` answer
+  `404`. `README.md` shows how to set `dotfiles: "allow"` to serve them again
+
+### Changed
+
+- `src/start.ts`: shuts down through the `shutdown` option of `main()` from `@darthcav/ts-utils`,
+  which closes the server once, then flushes the logs, instead of custom `SIGINT`/`SIGTERM` handlers
+  next to `defaultInterruptionHandler: false`. After a signal, the process now ends as killed by it
+  (status 130/143) instead of exiting with 0; as PID 1 in a container, it still exits with 0
+- `defaultErrorHandler`: non-Boom 4xx errors are logged at `info` level; 5xx errors are still logged
+  at `error` level with their stack
+- `npm start` and the test scripts load `.env.local` only when it exists (`--env-file-if-exists`),
+  so the file is optional
+- `npm run test:coverage` and `npm run test:coverage:lcov` leave `src/__tests__` out of the report
+  and fail below 100% line, branch, and function coverage
+- The Docker image installs only the production dependencies (`npm ci --omit=dev --ignore-scripts`):
+  it runs `src/start.ts` directly, so it no longer contains the dev dependencies or a build
+
+### Added
+
+- `npm run check:exports`: builds the package, then fails when an export target is missing from
+  `dist/` or the package cannot be imported by name
+- `.gitattributes`: keeps LF line endings on every platform
+
+### Fixed
+
+- `defaultErrorHandler`: Fastify's own client errors, such as an invalid JSON body (`400`) or an
+  unsupported content type (`415`), answered `500 Internal Server Error`. Non-Boom errors now keep
+  their own 4xx/5xx `statusCode`, as in Fastify's default handler, and status codes without a reason
+  phrase get `Bad Request` or `Internal Server Error`
+- `defaultPlugins()` from the built package: without `baseDir`, it looked for the views, static
+  files, and OpenAPI document in `dist/`, which holds none of them, so the README usage example
+  failed with `ENOENT` on `dist/openapi/api.yaml` outside production. It now uses the package's own
+  `src/` folder
+- `createKeycloakVerifier`: with a Keycloak URL that has a path (e.g. `https://host/auth`), the JWKS
+  URL dropped the path while the issuer check kept it, so every token was rejected. The JWKS URL,
+  the issuer, and the OpenID Connect discovery URL of the OpenAPI document now come from one
+  internal `keycloakRealmUrl()`
+- `defaultFastifyOptions`: replaced Fastify's deprecated top-level `disableRequestLogging` option
+  (`FSTDEP023`, to be removed in Fastify 6) with
+  `logController: new LogController({ disableRequestLogging: true })`
+- `defaultPlugins`: removed options the plugins no longer support (`@fastify/swagger`'s
+  `exposeRoute`, and Swagger UI's `jsonEditor` and `showRequestHeaders`). Each plugin's options are
+  now checked with `satisfies` against the plugin's own options type, so such options fail the
+  typecheck
+- `npm run build` compiles with `tsconfig.build.json`, so the published `dist/` no longer contains
+  the compiled tests (`dist/__tests__`)
+
+### Refactored
+
+- `defaultErrorHandler`: narrows Boom errors with `isBoom` from `@hapi/boom` instead of a double
+  assertion, and drops a dead `!reply.statusCode` check
+- `defaultFastifyOptions`: calls LogTape's `getLogTapeFastifyLogger` directly; the internal
+  `src/defaults/getConsoleFastifyLogger.ts` wrapper is removed
+- `defaultPlugins`: Swagger UI hides its top bar with its own `layout: "BaseLayout"` instead of an
+  `onComplete` callback that removed it from the DOM
+- `launcher`: imports the hooks from their modules instead of `index.ts`, removing an import cycle
+- Package scripts: Node built-ins (`node -e`) replace `shx`, and test globs are quoted with escaped
+  double quotes, so the scripts also run under `cmd.exe`
+
+### Tests
+
+- The HTTP suites wait for the server to listen through a `listen()` helper instead of fixed sleeps,
+  so the suite runs in about a second instead of ten. The Swagger UI suite moved off port 19010,
+  which the Keycloak mock JWKS server also binds
+- Type-level assertions use `Assert` and `Equal` from `@darthcav/ts-utils/type-testing` instead of
+  `asserttt`
+- New `defaultErrorHandler` and `staticFiles` suites, and tests for the Boom messages, the Keycloak
+  path prefix, the Swagger UI layout, the default asset folders, `NODE_ENV` in `/health` and in the
+  docs default, health checks rejecting with a non-Error, 404s under a protected glob, and the
+  launcher's default port and listen failure. Coverage is 100% and enforced
+
+### CI
+
+- `tests.yml`: the tests run on Ubuntu, Windows, and macOS; the lint job also runs the typecheck,
+  `npm run doc`, and `npm run check:exports`; `.env.example` is no longer copied to `.env.local`
+- `publish.yml`: a `verify` job checks that the tag matches the `package.json` version and is on
+  `main`, then runs lint, typecheck, tests, and `check:exports` before anything is published. The
+  npm `publish` job runs in the `npm` environment, without the npm cache and with
+  `--ignore-scripts`. The Docker image build moved from `docker-publish.yml` into a `docker` job of
+  this workflow, so it waits for `verify` too
+- `sync-dev.yml`: merges `main` into `dev` through the GitHub merges API instead of opening and
+  merging a PR, so it no longer needs the "Allow GitHub Actions to create and approve pull requests"
+  setting
+- All workflows: least-privilege permissions, no persisted checkout credentials,
+  `npm ci --ignore-scripts`, and third-party actions pinned by commit SHA
+
+### Documentation
+
+- `AGENTS.md`: new agent instructions with the structure of ts-utils', updated to the current code;
+  `CLAUDE.md` and `.github/copilot-instructions.md` now point to it
+- `README.md`: the usage example closes the server through the `shutdown` option; documented where
+  `defaultPlugins()` finds its assets and what `baseDir` replaces, the dotfiles default, and the
+  Docker image; updated Getting Started and Project Structure
+
+### Dependencies
+
+- `@darthcav/ts-utils` 0.12.3 → 1.0.3
+- `@fastify/compress` 9.3.0 → 9.3.1
+- `@fastify/cors` 11.4.1 → 11.4.3
+- `@fastify/static` 10.1.10 → 11.0.0
+- `@fastify/swagger` 9.9.3 → 9.9.5
+- `@fastify/swagger-ui` 6.1.3 → 6.1.5
+- `@logtape/fastify` 2.4.2 → 2.4.3
+- `@logtape/logtape` 2.4.2 → 2.4.3
+- `jose` 6.2.17 → 6.2.18
+- `@biomejs/biome` 2.6.7 → 2.6.9
+- `@types/node` 26.6.6 → 26.6.11
+- `typescript` 6.0.3 added as a dev dependency (previously only a peer dependency of `typedoc`)
+- `asserttt` and `shx` removed
+
 ## [0.9.4] - 2026-11-12
 
 Maintenance release: migration to the `@darthcav/ts-utils` `MainOptions`-based `main` API, a Biome

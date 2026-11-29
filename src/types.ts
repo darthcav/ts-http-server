@@ -171,7 +171,10 @@ export type DefaultRoutesOptions = {
 export type DefaultPluginsOptions = {
     /** Application locals; `locals.pkg` is exposed as the default EJS context. */
     locals: LauncherLocals
-    /** Optional base directory for resolving the `src/` folder; defaults to the parent of `import.meta.dirname`. */
+    /**
+     * Optional base directory whose `src/` folder holds the `views/`,
+     * `public/` and `openapi/` folders; defaults to the package's own `src/`.
+     */
     baseDir?: string | null
     /** Optional Keycloak configuration used to mark the generated `/api/` OpenAPI operations as OpenID Connect–protected. */
     keycloakAuth?: KeycloakAuthConfig

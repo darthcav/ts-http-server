@@ -1,6 +1,7 @@
-import { equal } from "node:assert/strict"
+import { equal, ok } from "node:assert/strict"
 import { suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
+import { type FastifyRequest, LogController } from "fastify"
 import defaultFastifyOptions from "../defaults/defaultFastifyOptions.ts"
 
 const testLogger = getDummyLogger()
@@ -13,7 +14,8 @@ suite("defaultFastifyOptions", () => {
 
     test("disables Fastify's built-in per-request logging", () => {
         const opts = defaultFastifyOptions(testLogger)
-        equal(opts.disableRequestLogging, true)
+        ok(opts.logController instanceof LogController)
+        equal(opts.logController.isLogDisabled({} as FastifyRequest), true)
     })
 
     test("provides a request id generator", () => {

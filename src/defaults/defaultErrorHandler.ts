@@ -1,6 +1,11 @@
 import { STATUS_CODES } from "node:http"
-import type { Boom } from "@hapi/boom"
+import { isBoom } from "@hapi/boom"
 import type { FastifyError, FastifyReply, FastifyRequest } from "fastify"
+
+/** Returns `code` when it is an HTTP error status (4xx or 5xx). */
+function errorStatus(code: number | undefined): number | undefined {
+    return code !== undefined && code >= 400 && code <= 599 ? code : undefined
+}
 
 async function sendError(
     reply: FastifyReply,
@@ -36,10 +41,15 @@ async function sendError(
  * - Otherwise — plain-text.
  *
  * For Boom errors the HTTP status code and payload come from `error.output`.
- * For non-Boom errors a 500 is used unless the reply already has a valid
- * 4xx/5xx status; the real error is logged via `request.log.error` and the
- * client receives only the generic HTTP status reason phrase (e.g.
- * `"Internal Server Error"`), so internal details are never leaked.
+ * Boom itself replaces the message of `500` errors with a generic one, so
+ * internal details never reach the client; Boom server (5xx) errors are logged
+ * via `request.log.error` with their real message and stack.
+ * For non-Boom errors the status is the error's own 4xx/5xx `statusCode`
+ * (Fastify sets one on its errors, e.g. 400 for an invalid JSON body), else a
+ * 4xx/5xx status already set on the reply, else 500. The real error is logged
+ * (5xx via `request.log.error` with its stack, 4xx via `request.log.info`)
+ * and the client receives only the generic HTTP status reason phrase (e.g.
+ * `"Bad Request"`), so internal details are never leaked.
  *
  * @param error - The Fastify or Boom error that triggered the handler.
  * @param request - The Fastify request associated with the error.
@@ -51,35 +61,46 @@ export default async function defaultErrorHandler(
     reply: FastifyReply,
 ): Promise<void> {
     const accept = request.accepts()
-    const boom = error as unknown as Boom
 
-    if (boom.isBoom) {
-        const payload = boom.output.payload
-        payload.message = boom.message
-        reply.status(payload.statusCode)
+    if (isBoom(error)) {
+        // Use Boom's payload as is: copying `error.message` into it would undo
+        // Boom's generic message for 500 errors and leak internal details.
+        const { statusCode, payload } = error.output
+        if (error.isServer) {
+            request.log.error(`Server error: ${error.stack ?? error.message}`)
+        }
+        reply.status(statusCode)
         return sendError(
             reply,
             request,
             accept,
-            payload.statusCode,
+            statusCode,
             payload.message,
             payload,
             `${payload.error} :: ${payload.message}`,
         )
     }
 
-    if (!reply.statusCode || reply.statusCode < 400 || reply.statusCode > 599) {
-        reply.status(500)
-    }
+    // Like Fastify's own error handler, prefer the status of the error (e.g.
+    // 400 for an invalid JSON body, 415 for an unsupported content type), then
+    // an error status already set on the reply, then 500.
+    const status =
+        errorStatus(error.statusCode) ?? errorStatus(reply.statusCode) ?? 500
+    reply.status(status)
 
     // Log the real error server-side; never expose its message or stack to the
     // client. The response carries only the generic HTTP status reason phrase,
     // so non-Boom errors cannot leak internal details. Use Boom errors for
     // intentional, client-facing messages.
-    request.log.error(`Unhandled error: ${error.stack ?? error.message}`)
+    if (status >= 500) {
+        request.log.error(`Unhandled error: ${error.stack ?? error.message}`)
+    } else {
+        request.log.info(`Client error: ${error.message}`)
+    }
 
-    const status = reply.statusCode
-    const safeMessage = STATUS_CODES[status] ?? "Internal Server Error"
+    const safeMessage =
+        STATUS_CODES[status] ??
+        (status < 500 ? "Bad Request" : "Internal Server Error")
     return sendError(
         reply,
         request,

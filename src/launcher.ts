@@ -4,7 +4,8 @@ import Fastify, { type FastifyInstance } from "fastify"
 import defaultErrorHandler from "./defaults/defaultErrorHandler.ts"
 import defaultFastifyOptions from "./defaults/defaultFastifyOptions.ts"
 import { createAuthPreHandler } from "./hooks/authPreHandler.ts"
-import { onResponse, preHandler } from "./index.ts"
+import onResponse from "./hooks/onResponse.ts"
+import preHandler from "./hooks/preHandler.ts"
 import type { LauncherOptions } from "./types.ts"
 
 /**

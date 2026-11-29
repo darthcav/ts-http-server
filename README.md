@@ -78,6 +78,9 @@ the package's `src/` folder. To use your own, pass a `baseDir` whose `src/` fold
 const plugins = defaultPlugins({ locals, baseDir: import.meta.dirname })
 ```
 
+The views get `pkg` (from `locals.pkg`) and the `docs` flag as their default context, and the
+OpenAPI document takes its `info.version` from `locals.pkg.version`.
+
 `@fastify/static` does not serve dotfiles or files in hidden directories: a request for
 `/.well-known/security.txt` gets a `404`. To serve them, set the plugin's `dotfiles` option to
 `"allow"`:
@@ -288,7 +291,7 @@ src/
   handlers/         # Reusable route handlers (e.g. createMethodNotAllowedHandler)
   hooks/            # Fastify hooks (preHandler, onResponse, auth)
   openapi/          # OpenAPI document served by Swagger UI
-  public/           # Static files
+  public/           # Static files (css/, images/)
   views/            # EJS views
   __tests__/        # Test files
 dist/               # Compiled output (generated)

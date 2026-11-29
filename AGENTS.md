@@ -198,6 +198,9 @@ The rules below must not change by accident:
       `production`; the `docs` option overrides that.
     - The global Helmet CSP stays strict (no `'unsafe-inline'`); Swagger UI gets its own CSP through
       the swagger-ui `staticCSP` option, scoped to `/docs`.
+    - The views get `pkg` and the `docs` flag as their default context (`index.ejs` links to
+      `/docs/` only when `docs` is on), and the OpenAPI document's `info.version` is
+      `locals.pkg.version`.
     - `@fastify/static` keeps its default `dotfiles: "ignore"`: a request for a dotfile in
       `src/public/` gets a 404 response.
     - `src/openapi/api.yaml` is the public baseline. `defaultPlugins()` inlines the top-level

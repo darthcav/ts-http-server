@@ -152,6 +152,13 @@ suite("defaultRoutes [HTTP]", () => {
         ok(body)
     })
 
+    test("GET /favicon.ico → 200 (the browsers' default icon path)", async () => {
+        const res = await fetch(`${base}/favicon.ico`)
+        await res.arrayBuffer()
+        equal(res.status, 200)
+        match(res.headers.get("content-type") ?? "", /^image\//)
+    })
+
     test("GET / with Referer header → 200 text/html", async () => {
         const res = await fetch(`${base}/`, {
             headers: { accept: "text/html", referer: `${base}/` },

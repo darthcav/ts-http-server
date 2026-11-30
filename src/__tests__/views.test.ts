@@ -120,7 +120,7 @@ suite("views", () => {
         )
         deepEqual(assets, [
             "/js/color-mode.js",
-            "/images/favicon.ico",
+            "/favicon.ico",
             "/vendor/bootstrap/bootstrap.min.css",
         ])
         for (const asset of assets) {

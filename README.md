@@ -306,7 +306,7 @@ src/
   handlers/         # Reusable route handlers (e.g. createMethodNotAllowedHandler)
   hooks/            # Fastify hooks (preHandler, onResponse, auth)
   openapi/          # OpenAPI document served by Swagger UI
-  public/           # Static files (images/, js/, vendor/ with Bootstrap's CSS)
+  public/           # Static files (favicon.ico, js/, vendor/ with Bootstrap's CSS)
   views/            # EJS views (layout.ejs, index.ejs, _error.ejs)
   __tests__/        # Test files
 dist/               # Compiled output (generated)

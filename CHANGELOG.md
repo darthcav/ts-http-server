@@ -102,6 +102,9 @@ Bootstrap from the package instead of a CDN.
 - `src/public/README.md` was served at `/README.md`; removed
 - Views: on small screens, the home page table ran off the screen; the light cyan page heading had a
   contrast of 2:1, below the WCAG minimum of 3:1 for large text
+- `src/public/images/favicon.ico` moved to `src/public/favicon.ico`: browsers look for
+  `/favicon.ico` when a response has no icon link (e.g. `/health` and `/api/`), which answered `404`
+  and logged an error
 
 ### Refactored
 

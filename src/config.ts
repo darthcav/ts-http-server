@@ -11,7 +11,8 @@ import type { KeycloakAuthConfig } from "./types.ts"
 export type AppConfig = {
     /**
      * Picomatch glob patterns for routes requiring bearer-token authentication,
-     * from `API_AUTH_PATHS`. Omitted when unset or empty.
+     * from `API_AUTH_PATHS`, split on the commas outside `{...}`. Omitted when
+     * unset or empty.
      */
     authPaths?: string[]
     /**
@@ -48,23 +49,79 @@ export type AppConfig = {
 }
 
 /**
+ * Splits a comma-separated glob list on the commas outside `{...}`, so
+ * picomatch brace lists such as `/{api,docs}/**` stay whole, then trims the
+ * entries and drops the empty ones.
+ */
+function splitGlobs(value: string): string[] {
+    const parts: string[] = []
+    let depth = 0
+    let current = ""
+    for (const ch of value) {
+        if (ch === "{") {
+            depth++
+        } else if (ch === "}" && depth > 0) {
+            depth--
+        }
+        if (ch === "," && depth === 0) {
+            parts.push(current)
+            current = ""
+        } else {
+            current += ch
+        }
+    }
+    parts.push(current)
+    return parts.map((p) => p.trim()).filter((p) => p.length > 0)
+}
+
+/**
+ * Tells whether a glob can match a route pattern: it starts with `/` or
+ * `**`, and its braces are balanced.
+ */
+function isRouteGlob(glob: string): boolean {
+    if (!glob.startsWith("/") && !glob.startsWith("**")) {
+        return false
+    }
+    let depth = 0
+    for (const ch of glob) {
+        if (ch === "{") {
+            depth++
+        } else if (ch === "}" && --depth < 0) {
+            return false
+        }
+    }
+    return depth === 0
+}
+
+/**
  * Reads and validates the runtime environment variables used by the
  * application entry point (`src/start.ts`).
  *
  * Pure and side-effect free: it neither reads `process.env` itself nor logs.
  * Invalid values are reported through {@link AppConfig.warnings} so the caller
- * decides how to surface them.
+ * decides how to surface them, except a malformed `API_AUTH_PATHS` entry,
+ * which throws: a glob that can never match would leave the routes it was
+ * meant to protect public.
  *
  * @param env - Environment variables to read, typically `process.env`.
  * @returns The parsed configuration.
+ * @throws {Error} When an `API_AUTH_PATHS` entry does not start with `/`
+ *   or `**`, or has unbalanced braces.
  */
 export function readConfig(env: Record<string, string | undefined>): AppConfig {
     const warnings: string[] = []
 
-    const authPaths = env["API_AUTH_PATHS"]
-        ?.split(",")
-        .map((p) => p.trim())
-        .filter((p) => p.length > 0)
+    const authPathsEnv = env["API_AUTH_PATHS"]
+    const authPaths =
+        authPathsEnv === undefined ? undefined : splitGlobs(authPathsEnv)
+    for (const glob of authPaths ?? []) {
+        if (!isRouteGlob(glob)) {
+            // Fail closed: a glob that never matches leaves its routes public.
+            throw new Error(
+                `API_AUTH_PATHS entry is not a route glob (it must start with "/" or "**" and balance its braces): ${glob}`,
+            )
+        }
+    }
 
     const keycloakUrl = env["KEYCLOAK_URL"]?.trim()
     const keycloakRealm = env["KEYCLOAK_REALM"]?.trim()

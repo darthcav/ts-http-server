@@ -1,4 +1,4 @@
-import { deepEqual, equal, match, ok } from "node:assert/strict"
+import { deepEqual, equal, match, ok, throws } from "node:assert/strict"
 import { suite, test } from "node:test"
 import type { Assert, Equal } from "@darthcav/ts-utils/type-testing"
 import { type AppConfig, readConfig } from "../config.ts"
@@ -103,6 +103,24 @@ suite("readConfig — API_AUTH_PATHS", () => {
 
     test("omits authPaths when every entry is empty", () => {
         equal("authPaths" in readConfig({ API_AUTH_PATHS: " , , " }), false)
+    })
+
+    test("keeps the commas of brace lists inside their glob", () => {
+        deepEqual(
+            readConfig({
+                API_AUTH_PATHS: "/{api/,health}, /{a,b{c,d}}/**,**/admin",
+            }).authPaths,
+            ["/{api/,health}", "/{a,b{c,d}}/**", "**/admin"],
+        )
+    })
+
+    test("throws on an entry that can never match a route", () => {
+        for (const glob of ["api/**", "/{api/", "/api}/{x", "health}"]) {
+            throws(
+                () => readConfig({ API_AUTH_PATHS: `/ok/**,${glob}` }),
+                new RegExp(`not a route glob.*: ${RegExp.escape(glob)}$`),
+            )
+        }
     })
 })
 

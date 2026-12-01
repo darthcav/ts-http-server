@@ -28,6 +28,11 @@ Bootstrap from the package instead of a CDN.
   (`ts-http-server/auth/authpaths-glob-skips-dot-segment-routes`). picomatch applied its dotfile
   rule to the route patterns, so with `/api/**` a route such as `/api/.well-known/x` answered
   without a token
+- `API_AUTH_PATHS` keeps the commas of picomatch brace lists (`/{api,docs}/**`) inside their glob
+  (`ts-http-server/config/api-auth-paths-comma-split-breaks-brace-globs`). Splitting on every comma
+  broke such a glob into pieces that matched no route, leaving the routes public without a warning.
+  The server now refuses to start when an entry does not start with `/` or `**`, or has unbalanced
+  braces
 - `defaultErrorHandler`: Boom 500 errors no longer expose their message. The handler copied
   `error.message` into Boom's payload, undoing Boom's generic `An internal server error occurred`.
   The payload is now sent as is, and Boom 5xx errors are logged with their real message and stack

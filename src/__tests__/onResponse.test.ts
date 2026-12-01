@@ -51,7 +51,7 @@ suite("onResponse access logging", () => {
         equal(captured[0]?.level, "info")
         match(
             captured[0]?.line ?? "",
-            /GET \/ HTTP\/1\.1 200 .* "https:\/\/a" "ua"/,
+            /GET \/ HTTP\/1\.1 200 .* "https:\/\/a\/" "ua"/,
         )
     })
 
@@ -103,6 +103,26 @@ suite("onResponse access logging", () => {
         )
         match(captured[0]?.line ?? "", /^::1 -- GET \/ /)
         match(captured[1]?.line ?? "", /^- -- GET \/ /)
+    })
+
+    test("logs the path of the URL and of the Referer, without their queries", async () => {
+        const captured: Captured[] = []
+        await onResponse(
+            makeRequest({
+                url: "/reset?token=secret",
+                headers: {
+                    referer:
+                        "https://user:pw@app.example/mail?email=a%40b.example",
+                },
+            }),
+            makeReply(200, captured),
+        )
+        const line = captured[0]?.line ?? ""
+        match(
+            line,
+            / GET \/reset\?… HTTP\/1\.1 200 .* "https:\/\/app\.example\/mail" /,
+        )
+        doesNotMatch(line, /secret|email|pw/)
     })
 
     test("renders a dash when Referer and User-Agent are absent", async () => {

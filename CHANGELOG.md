@@ -116,6 +116,10 @@ Bootstrap from the package instead of a CDN.
   `Cache-Control: no-store`. Without a cache policy, shared caches could store the health report
   (with its runtime details) and per-request error pages. Static files and the home page keep their
   caching
+- The access log no longer stores query strings, which often carry tokens or personal data
+  (`?token=…`, `?email=…`). The `onResponse` and `preHandler` hooks log the request path, with a
+  non-empty query shown as `?…`, and `Referer` as the origin and path of its URL (without
+  credentials, query, or fragment)
 - `/health` no longer waits for a hanging health check. Each check has
   `DefaultRoutesOptions.healthCheckTimeout` milliseconds (default `5000`) to finish; a check still
   running then is reported as `fail` with the `output` `Check timed out`, and logged. A check that

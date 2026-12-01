@@ -201,7 +201,9 @@ The rules below must not change by accident:
   deprecated top-level `disableRequestLogging`), so the `preHandler` and `onResponse` hooks are the
   access log. They log through `request.log`/`reply.log` to keep the request correlation, fall back
   to `-` for a missing `referer` or `user-agent`, and log `-` for a `request.ip` that is not a valid
-  IP address.
+  IP address. They log the URL through `logPath()` (a non-empty query becomes `?…`) and `Referer`
+  through `logReferer()` (origin and path only), both in `src/hooks/logUrl.ts`; don't log raw query
+  strings.
 - Log messages built from client or error text (the access log, `defaultErrorHandler`) pass that
   text through `escapeLogText()` (`src/escapeLogText.ts`, not exported): it escapes control
   characters and doubles `{`, `}` and `%`, which the `@logtape/fastify` adapter and LogTape would

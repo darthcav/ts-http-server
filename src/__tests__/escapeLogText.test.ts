@@ -145,7 +145,8 @@ suite("log lines with client input [HTTP]", () => {
                     port,
                     path: "/x{y}%25s",
                     headers: {
-                        referer: "https://ref.example/{{x}}%%41",
+                        // Not a URL, so the access log keeps it as is.
+                        referer: "ref {{x}}%%41",
                         "user-agent": `probe {*} {reqId} %s "q" ${BS} ACCESS`,
                     },
                 },
@@ -161,7 +162,7 @@ suite("log lines with client input [HTTP]", () => {
         equal(line?.includes("-- GET /x{y}%25s HTTP/1.1 404 "), true)
         equal(
             line?.includes(
-                `"https://ref.example/{{x}}%%41" "probe {*} {reqId} %s ${BS}"q${BS}" ${BS}${BS} ACCESS"`,
+                `"ref {{x}}%%41" "probe {*} {reqId} %s ${BS}"q${BS}" ${BS}${BS} ACCESS"`,
             ),
             true,
         )

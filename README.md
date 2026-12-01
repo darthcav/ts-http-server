@@ -18,7 +18,9 @@ A TypeScript wrapper HTTP server for Node.js >= 26 based upon [Fastify](https://
   payload, and any other error answers with its status reason phrase only (e.g. `400 Bad Request`
   for an invalid JSON body)
 - Access logging via `onResponse` hook — `info` for 2xx/3xx, `error` for 4xx/5xx; client-supplied
-  text (URL, `Referer`, `User-Agent`, error messages) is logged literally, on one line
+  text (URL, `Referer`, `User-Agent`, error messages) is logged literally, on one line. URLs are
+  logged without their query (shown as `?…`), and `Referer` as origin and path, since query strings
+  often carry tokens or personal data
 - Default plugin set: accepts, CORS, compression, ETag, Helmet CSP, EJS views, static files,
   Swagger, and Swagger UI
 - Static files served from `src/public/`, except dotfiles and hidden directories (e.g. `.env`,

@@ -216,6 +216,8 @@ Bootstrap from the package instead of a CDN.
 - Package scripts: Node built-ins (`node -e`) replace `shx`, and test globs are quoted with escaped
   double quotes, so the scripts also run under `cmd.exe`
 - `readConfig()`: one small parser per environment variable group instead of one long function
+- `defaultRoutes`: the `/health` status is the worst check status by rank, in the same pass that
+  groups the checks, instead of a separate `worstStatus()` comparison
 
 ### Tests
 

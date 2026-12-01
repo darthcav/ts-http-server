@@ -26,16 +26,12 @@ function memoryReport():
     }
 }
 
-/** Returns the worse of two health statuses (`fail` > `warn` > `pass`). */
-function worstStatus(a: HealthStatus, b: HealthStatus): HealthStatus {
-    if (a === "fail" || b === "fail") {
-        return "fail"
-    }
-    if (a === "warn" || b === "warn") {
-        return "warn"
-    }
-    return "pass"
-}
+/** Orders the health statuses from best to worst. */
+const STATUS_RANK = {
+    pass: 0,
+    warn: 1,
+    fail: 2,
+} as const satisfies Record<HealthStatus, number>
 
 /**
  * Runs all dependency health checks concurrently and aggregates them into the
@@ -80,7 +76,9 @@ async function evaluateChecks(
         const group = checks[name] ?? []
         group.push(result)
         checks[name] = group
-        status = worstStatus(status, result.status)
+        if (STATUS_RANK[result.status] > STATUS_RANK[status]) {
+            status = result.status
+        }
     }
     return { status, checks }
 }

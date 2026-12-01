@@ -244,9 +244,12 @@ When `locals.authPaths` is set, every request to a route whose URL pattern (e.g.
 not the request path) matches one of the globs must carry `Authorization: Bearer <token>`. Wildcards
 match segments that start with a dot as well: `/api/**` protects `/api/.well-known/jwks`. Requests
 that match no route get a `404` without a token check. Missing or invalid tokens receive
-`401 Unauthorized` with a `WWW-Authenticate: Bearer realm="<authRealm>"` challenge (defaults to
-`"api"` when `authRealm` is not set). When `authPaths` is `undefined` (the default), all routes are
-public regardless of any token in the request.
+`401 Unauthorized` with an RFC 6750 challenge: `WWW-Authenticate: Bearer realm="<authRealm>"` when
+the request carries no bearer token, and `Bearer realm="<authRealm>", error="invalid_token"` when
+the token is rejected (the realm defaults to `"api"` when `authRealm` is not set). The launcher
+refuses an `authRealm` that an HTTP header cannot carry (control characters, or characters above
+U+00FF). When `authPaths` is `undefined` (the default), all routes are public regardless of any
+token in the request.
 
 You can supply any custom `verifyToken` function instead of `createKeycloakVerifier` — it receives
 the raw `Authorization` header value and should return `true` to allow the request or `false` to

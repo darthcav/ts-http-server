@@ -1,4 +1,4 @@
-import { deepEqual, equal, match, ok } from "node:assert/strict"
+import { deepEqual, equal, match, ok, throws } from "node:assert/strict"
 import { request as httpRequest } from "node:http"
 import process from "node:process"
 import { after, before, suite, test } from "node:test"
@@ -7,6 +7,7 @@ import { configure, getLogger, type LogRecord, reset } from "@logtape/logtape"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
+import { createAuthPreHandler } from "../hooks/authPreHandler.ts"
 import { listen, withNodeEnv } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
@@ -385,6 +386,30 @@ suite("defaultRoutes [HTTP] with authPaths=['/api/**'] and mock verifyToken", ()
             },
         })
         equal(res.status, 401)
+        equal(
+            res.headers.get("www-authenticate"),
+            'Bearer realm="api", error="invalid_token"',
+        )
+    })
+
+    test("GET /api/ with a lowercase bearer scheme → 401 with invalid_token", async () => {
+        const res = await fetch(`${base}/api/`, {
+            headers: { authorization: "bearer wrong-token" },
+        })
+        await res.text()
+        equal(res.status, 401)
+        equal(
+            res.headers.get("www-authenticate"),
+            'Bearer realm="api", error="invalid_token"',
+        )
+    })
+
+    test("GET /api/ with Basic credentials → 401 without an error code", async () => {
+        const res = await fetch(`${base}/api/`, {
+            headers: { authorization: "Basic dXNlcjpwYXNz" },
+        })
+        await res.text()
+        equal(res.status, 401)
         equal(res.headers.get("www-authenticate"), 'Bearer realm="api"')
     })
 
@@ -465,7 +490,7 @@ suite("defaultRoutes [HTTP] with authPaths and custom authRealm", () => {
                 ...locals,
                 port,
                 authPaths: ["/api/**"],
-                authRealm: "my-realm",
+                authRealm: 'my "quoted" \\ realm',
             },
             plugins,
             routes: defaultRoutes(),
@@ -476,12 +501,26 @@ suite("defaultRoutes [HTTP] with authPaths and custom authRealm", () => {
         await server.close()
     })
 
-    test("GET /api/ without Authorization → 401 with custom realm", async () => {
+    test("GET /api/ without Authorization → 401 with the custom realm, escaped", async () => {
         const res = await fetch(`${base}/api/`, {
             headers: { accept: "application/json" },
         })
         equal(res.status, 401)
-        equal(res.headers.get("www-authenticate"), 'Bearer realm="my-realm"')
+        equal(
+            res.headers.get("www-authenticate"),
+            'Bearer realm="my \\"quoted\\" \\\\ realm"',
+        )
+    })
+
+    test("createAuthPreHandler rejects a realm a header cannot carry", () => {
+        for (const realm of ["a\nb", "a\x00b", "a\u{20ac}b"]) {
+            throws(
+                () => createAuthPreHandler(["/api/**"], realm),
+                /The auth realm holds a character an HTTP header cannot carry/,
+            )
+        }
+        // Latin-1 letters are fine.
+        createAuthPreHandler(["/api/**"], "Zürich")
     })
 })
 

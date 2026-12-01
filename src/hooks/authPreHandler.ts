@@ -2,6 +2,22 @@ import { unauthorized } from "@hapi/boom"
 import type { FastifyReply, FastifyRequest } from "fastify"
 import picomatch from "picomatch"
 
+/** An `Authorization` header with the `Bearer` scheme, in any letter case. */
+const BEARER_CREDENTIALS = /^bearer /i
+
+/**
+ * Tells whether `value` can be sent in an HTTP header: tabs, visible ASCII,
+ * spaces, and the Latin-1 range above U+007F.
+ */
+function isHeaderText(value: string): boolean {
+    return /^[\t\x20-\x7e\x80-\xff]*$/.test(value)
+}
+
+/** Returns `value` as an HTTP quoted-string, escaping `"` and `\`. */
+function quoted(value: string): string {
+    return `"${value.replace(/["\\]/g, "\\$&")}"`
+}
+
 /**
  * Creates a Fastify `preHandler` hook enforcing bearer-token authentication
  * on the routes whose URL pattern matches one of the given glob patterns
@@ -13,12 +29,16 @@ import picomatch from "picomatch"
  * start with a dot (picomatch's `dot` option), so `/api/**` protects
  * `/api/.well-known/x` too. On a protected route, it passes the
  * `Authorization` header to the `verifyToken` decorator; when that returns
- * `false`, it throws a Boom 401 and sets
- * `WWW-Authenticate: Bearer realm="<realm>"`.
+ * `false`, it throws a Boom 401 with an RFC 6750 challenge:
+ * `WWW-Authenticate: Bearer realm="<realm>"` when the request has no bearer
+ * credentials, and `Bearer realm="<realm>", error="invalid_token"` when the
+ * token was rejected. The realm is quoted, with `"` and `\` escaped.
  *
  * @param authPaths - Array of picomatch glob patterns (e.g. `["/api/**"]`).
  * @param realm - Protection-space label used in the `WWW-Authenticate` challenge
  *   (RFC 6750). Typically the Keycloak realm name. Defaults to `"api"`.
+ * @throws {Error} When `realm` holds a character that an HTTP header value
+ *   cannot carry (a control character, or one above U+00FF).
  * @returns An async Fastify `preHandler` hook that enforces bearer-token
  *   authentication on routes matching `authPaths`.
  */
@@ -28,6 +48,12 @@ export function createAuthPreHandler(
 ): (request: FastifyRequest, reply: FastifyReply) => Promise<void> {
     // Route patterns are URLs, not file names: a segment starting with "."
     // (e.g. /api/.well-known/x) must match "*" and "**" like any other.
+    if (!isHeaderText(realm)) {
+        throw new Error(
+            `The auth realm holds a character an HTTP header cannot carry: ${JSON.stringify(realm)}`,
+        )
+    }
+    const challenge = `Bearer realm=${quoted(realm)}`
     const isProtected = picomatch(authPaths, { dot: true })
     return async function authPreHandler(
         request: FastifyRequest,
@@ -41,7 +67,13 @@ export function createAuthPreHandler(
         )
         if (!isAuthorized) {
             const error = unauthorized("Missing or invalid bearer token")
-            error.output.headers["WWW-Authenticate"] = `Bearer realm="${realm}"`
+            // RFC 6750 §3.1: no error code when the request carries no
+            // bearer credentials at all.
+            error.output.headers["WWW-Authenticate"] = BEARER_CREDENTIALS.test(
+                request.headers.authorization ?? "",
+            )
+                ? `${challenge}, error="invalid_token"`
+                : challenge
             throw error
         }
     }

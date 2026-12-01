@@ -101,6 +101,11 @@ Bootstrap from the package instead of a CDN.
   (`Cannot read properties of undefined (reading 'length')`). Such values now answer `500` with the
   reason phrase only, and are logged as `Non-error value thrown: …`. Its first parameter is typed
   `unknown` instead of `FastifyError`
+- The `401` challenge of the auth `preHandler` follows RFC 6750: a rejected bearer token gets
+  `Bearer realm="<realm>", error="invalid_token"`, a request without one keeps
+  `Bearer realm="<realm>"`. The realm is now a quoted-string with `"` and `\` escaped (a realm such
+  as `a", error="x` changed the challenge), and `createAuthPreHandler()` throws for a realm that a
+  header cannot carry
 - `defaultErrorHandler`: Boom 500 errors no longer expose their message. The handler copied
   `error.message` into Boom's payload, undoing Boom's generic `An internal server error occurred`.
   The payload is now sent as is, and Boom 5xx errors are logged with their real message and stack

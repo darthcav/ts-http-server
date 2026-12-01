@@ -244,8 +244,10 @@ The rules below must not change by accident:
 - `createAuthPreHandler()`: matches the route pattern (`request.routeOptions.url`), not the request
   path, against the picomatch globs, so requests without a route (404s) are not checked. The globs
   are compiled with `dot: true`, since route patterns are URLs, not file names: `*` and `**` match
-  segments that start with a dot. A rejected token answers 401 with
-  `WWW-Authenticate: Bearer realm="<realm>"`.
+  segments that start with a dot. A rejected request answers 401 with an RFC 6750 challenge set on
+  the Boom error: `Bearer realm="<realm>"` without bearer credentials, plus
+  `, error="invalid_token"` when a bearer token was rejected; the realm is a quoted-string (`"` and
+  `\` escaped).
 - `createKeycloakVerifier()`: it accepts access tokens only (`requiredClaims` `exp` and `iat`,
   payload `typ` `Bearer`; the header `typ` is `JWT` for every Keycloak token). The realm URL keeps
   any path prefix of the Keycloak URL (e.g. `/auth`) for the JWKS endpoint and the expected issuer;

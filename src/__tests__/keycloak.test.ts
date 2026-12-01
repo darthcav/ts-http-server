@@ -1,7 +1,7 @@
 import { equal, match, ok } from "node:assert/strict"
 import type { Server } from "node:http"
 import { createServer } from "node:http"
-import type { AddressInfo } from "node:net"
+import { type AddressInfo, createServer as createNetServer } from "node:net"
 import { after, before, suite, test } from "node:test"
 import { configure, getLogger, type LogRecord, reset } from "@logtape/logtape"
 import { exportJWK, generateKeyPair, SignJWT, UnsecuredJWT } from "jose"
@@ -98,17 +98,27 @@ suite("createKeycloakVerifier", () => {
         return logs
     }
 
-    /** Returns a port nothing listens on. */
-    async function closedPort(): Promise<number> {
-        const probe = createServer()
+    /**
+     * Starts a server that closes every connection at once, so a fetch to it
+     * fails, and returns its URL and a function that stops it. Unlike a
+     * released port, which another test process can take, it stays failing.
+     */
+    async function brokenEndpoint(): Promise<{
+        url: string
+        stop: () => Promise<void>
+    }> {
+        const broken = createNetServer((socket) => socket.destroy())
         await new Promise<void>((resolve) => {
-            probe.listen(0, resolve)
+            broken.listen(0, "localhost", resolve)
         })
-        const { port } = probe.address() as AddressInfo
-        await new Promise<void>((resolve) => {
-            probe.close(() => resolve())
-        })
-        return port
+        const { port } = broken.address() as AddressInfo
+        return {
+            url: `http://localhost:${port}`,
+            stop: () =>
+                new Promise<void>((resolve) => {
+                    broken.close(() => resolve())
+                }),
+        }
     }
 
     /** Creates a valid access token signed with the test key. */
@@ -347,8 +357,9 @@ suite("createKeycloakVerifier", () => {
         )
     })
 
-    test("returns false and logs at warn when the JWKS endpoint is unreachable", async () => {
-        const url = `http://localhost:${await closedPort()}`
+    test("returns false and logs at warn when the JWKS endpoint is unreachable", async (t) => {
+        const { url, stop } = await brokenEndpoint()
+        t.after(stop)
         const unreachable = { ...config, url }
         const token = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
@@ -367,7 +378,7 @@ suite("createKeycloakVerifier", () => {
         const logs = takeLogs()
         equal(logs.length, 1)
         equal(logs[0]?.level, "warning")
-        match(logs[0]?.message ?? "", /fetch failed \(.*ECONNREFUSED/)
+        match(logs[0]?.message ?? "", /: TypeError: fetch failed \(/)
     })
 
     test("returns false for an ID token of the same client", async () => {

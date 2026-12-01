@@ -215,9 +215,12 @@ and list the protected routes in `locals.authPaths` as
 [picomatch](https://github.com/micromatch/picomatch) glob patterns. The verifier checks bearer
 tokens against the realm's JWKS endpoint, caches the public keys, and refetches them when the realm
 rotates its keys. It accepts access tokens only (Keycloak's `typ` claim `Bearer`, with `exp` and
-`iat`): ID and logout tokens issued to the same client are rejected. The bundled server (`npm start`
-or the Docker image) does this from the `API_AUTH_PATHS` and `KEYCLOAK_*` variables (see
-[Configuration](#configuration)).
+`iat`): ID and logout tokens issued to the same client are rejected. The `Bearer` scheme is matched
+in any letter case, and the time claims allow 5 seconds of clock skew. With a `logger` in its second
+argument, the verifier logs failures to get or use the realm's keys (an unreachable or broken JWKS
+endpoint) at `warn`, and rejected tokens at `debug`; tokens themselves are never logged. The bundled
+server (`npm start` or the Docker image) does this from the `API_AUTH_PATHS` and `KEYCLOAK_*`
+variables (see [Configuration](#configuration)).
 
 ```ts
 import { createKeycloakVerifier, type KeycloakAuthConfig } from "@darthcav/ts-http-server"
@@ -228,7 +231,7 @@ const keycloakAuth: KeycloakAuthConfig = {
     clientId: process.env["KEYCLOAK_CLIENT_ID"] ?? "",   // verified as the token audience
 }
 
-const verifyToken = createKeycloakVerifier(keycloakAuth)
+const verifyToken = createKeycloakVerifier(keycloakAuth, { logger })
 const locals = {
     pkg,
     authPaths: ["/api/**"],

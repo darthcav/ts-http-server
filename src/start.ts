@@ -46,7 +46,11 @@ main(pkg.name, logger, {
                 ? { opts: { trustProxy: config.trustProxy } }
                 : {}),
             ...(config.keycloakAuth
-                ? { verifyToken: createKeycloakVerifier(config.keycloakAuth) }
+                ? {
+                      verifyToken: createKeycloakVerifier(config.keycloakAuth, {
+                          logger: logger.getChild("keycloak"),
+                      }),
+                  }
                 : {}),
         })
     },

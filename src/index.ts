@@ -23,6 +23,7 @@ export type {
     HealthCheckResult,
     HealthStatus,
     KeycloakAuthConfig,
+    KeycloakVerifierOptions,
     LauncherLocals,
     LauncherOptions,
     TokenVerifier,

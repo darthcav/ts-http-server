@@ -106,6 +106,12 @@ Bootstrap from the package instead of a CDN.
   `Bearer realm="<realm>"`. The realm is now a quoted-string with `"` and `\` escaped (a realm such
   as `a", error="x` changed the challenge), and `createAuthPreHandler()` throws for a realm that a
   header cannot carry
+- `createKeycloakVerifier()` accepts the `Bearer` scheme in any letter case (auth schemes are
+  case-insensitive) and allows 5 seconds of clock skew on `exp`, `iat` and `nbf`. It takes an
+  optional `{ logger }` (type `KeycloakVerifierOptions`), which `npm start` passes: failures to get
+  or use the realm's keys (an unreachable JWKS endpoint, an error response) are logged at `warn`, so
+  a Keycloak outage that answers every protected request with `401` is no longer silent; rejected
+  tokens are logged at `debug`, without the token
 - `defaultErrorHandler`: Boom 500 errors no longer expose their message. The handler copied
   `error.message` into Boom's payload, undoing Boom's generic `An internal server error occurred`.
   The payload is now sent as is, and Boom 5xx errors are logged with their real message and stack

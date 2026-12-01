@@ -37,6 +37,19 @@ export type KeycloakAuthConfig = {
 }
 
 /**
+ * Options of {@link createKeycloakVerifier}.
+ */
+export type KeycloakVerifierOptions = {
+    /**
+     * Logger for verification failures: failures to get or use the realm's
+     * keys (an unreachable or broken JWKS endpoint) are logged at `warn`,
+     * rejected tokens at `debug`. Tokens are never logged. Nothing is logged
+     * when omitted.
+     */
+    logger?: Logger
+}
+
+/**
  * Async function that verifies a bearer token from the `Authorization` header.
  *
  * Return `true` to allow the request or `false` to reject it with the default

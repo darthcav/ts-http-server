@@ -252,6 +252,9 @@ The rules below must not change by accident:
   payload `typ` `Bearer`; the header `typ` is `JWT` for every Keycloak token). The realm URL keeps
   any path prefix of the Keycloak URL (e.g. `/auth`) for the JWKS endpoint and the expected issuer;
   `defaultPlugins()` derives the OpenID Connect discovery URL from the same `keycloakRealmUrl()`.
+  The `Bearer` scheme matches in any letter case and `clockTolerance` is 5 seconds. With
+  `options.logger`, `jose` errors whose code is in `TOKEN_ERRORS` (the token was rejected) log at
+  `debug`, anything else (JWKS fetch or key set failures) at `warn`; never log the token.
 - `src/start.ts`: shutdown goes through the `shutdown` option of `main()`, which closes the server
   once, flushes the logs, then exits; don't add `process.on("SIGINT" | "SIGTERM")` handlers next to
   it.

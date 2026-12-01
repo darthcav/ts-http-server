@@ -1,6 +1,12 @@
 import process from "node:process"
 import { notAcceptable } from "@hapi/boom"
-import type { FastifyBaseLogger, RouteOptions } from "fastify"
+import type {
+    FastifyBaseLogger,
+    FastifyRequest,
+    HTTPMethods,
+    RouteHandlerMethod,
+    RouteOptions,
+} from "fastify"
 import escapeLogText from "../escapeLogText.ts"
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
 import type {
@@ -126,15 +132,52 @@ async function evaluateChecks(
     return { status, checks }
 }
 
+/** The methods the default routes answer with `405 Method Not Allowed`. */
+const NOT_ALLOWED: readonly HTTPMethods[] = [
+    "DELETE",
+    "PATCH",
+    "POST",
+    "PUT",
+    "OPTIONS",
+]
+
+/**
+ * Adds a `GET` route that also answers `HEAD`, under `name`, and a route
+ * answering the other methods with `405` and `Allow: GET, HEAD`, under
+ * `<name>_405`.
+ */
+function setGetRoute(
+    routes: Map<string, RouteOptions>,
+    name: string,
+    url: string,
+    handler: RouteHandlerMethod,
+): void {
+    routes.set(name, { method: "GET", url, exposeHeadRoute: true, handler })
+    routes.set(`${name}_405`, {
+        method: [...NOT_ALLOWED],
+        url,
+        handler: createMethodNotAllowedHandler(["GET", "HEAD"]),
+    })
+}
+
+/** Throws a Boom 406 unless the request accepts `type`. */
+function requireType(request: FastifyRequest, type: "html" | "json"): void {
+    if (request.accepts().type([type]) !== type) {
+        throw notAcceptable()
+    }
+}
+
 /**
  * Returns the default route map for use with {@link launcher}. The `GET`
- * routes also answer `HEAD`.
+ * routes also answer `HEAD`, and their `DELETE`, `PATCH`, `POST`, `PUT` and
+ * `OPTIONS` requests get a 405 with `Allow: GET, HEAD` (with `@fastify/cors`
+ * allowing an origin, `OPTIONS` requests are its CORS preflight instead).
  *
  * - `GET /` — renders `index.ejs` for `text/html`, throws 406 otherwise.
  * - `DELETE|PATCH|POST|PUT|OPTIONS /` — 405 Method Not Allowed.
  * - `GET /api/` — a JSON welcome message for `application/json`, throws
  *   406 otherwise.
- * - `DELETE|PATCH|POST|PUT /api/` — 405 Method Not Allowed.
+ * - `DELETE|PATCH|POST|PUT|OPTIONS /api/` — 405 Method Not Allowed.
  * - `GET /health` — a health report (`application/health+json`, per the
  *   IETF "Health Check Response Format for HTTP APIs" draft). Evaluates any
  *   `opts.healthChecks` and responds `200` when the overall status is
@@ -171,85 +214,49 @@ export default function defaultRoutes(
     }
     const routes = new Map<string, RouteOptions>()
 
-    routes.set("INDEX", {
-        method: "GET",
-        url: "/",
-        exposeHeadRoute: true,
-        handler: async (request, reply) => {
-            const accept = request.accepts()
-            if (accept.type(["html"]) !== "html") {
-                throw notAcceptable()
-            }
-            return reply.type("text/html").view("index.ejs", {
-                menu_name: "index",
-                header: "Welcome page",
+    setGetRoute(routes, "INDEX", "/", async (request, reply) => {
+        requireType(request, "html")
+        return reply.type("text/html").view("index.ejs", {
+            menu_name: "index",
+            header: "Welcome page",
+        })
+    })
+    setGetRoute(routes, "API_INDEX", "/api/", async (request, reply) => {
+        requireType(request, "json")
+        const { locals } = request.server
+        return reply.type("application/json").send({
+            message: `Welcome to the index page of the server API :: ${locals.pkg?.["name"]}`,
+        })
+    })
+    setGetRoute(routes, "HEALTH", "/health", async (request, reply) => {
+        const { pkg } = request.server.locals
+        const memory = memoryReport()
+        const { status, checks } = await evaluateChecks(
+            healthChecks,
+            healthCheckTimeout,
+            request.log,
+        )
+        return reply
+            .type("application/health+json")
+            .code(status === "fail" ? 503 : 200)
+            .send({
+                status,
+                version: pkg?.["version"],
+                releaseId: pkg?.["version"],
+                serviceId: pkg?.["name"],
+                description: pkg?.["description"],
+                timestamp: new Date().toISOString(),
+                uptime: process.uptime(),
+                ...(healthChecks.length > 0 ? { checks } : {}),
+                environment: {
+                    nodeVersion: process.version,
+                    platform: process.platform,
+                    arch: process.arch,
+                    pid: process.pid,
+                    nodeEnv: process.env["NODE_ENV"] ?? "development",
+                },
+                ...(memory ? { memory } : {}),
             })
-        },
-    })
-    routes.set("INDEX_405", {
-        method: ["DELETE", "PATCH", "POST", "PUT", "OPTIONS"],
-        url: "/",
-        handler: createMethodNotAllowedHandler(["GET", "HEAD"]),
-    })
-    routes.set("API_INDEX", {
-        method: "GET",
-        url: "/api/",
-        exposeHeadRoute: true,
-        handler: async (request, reply) => {
-            const { locals } = request.server
-            const accept = request.accepts()
-            if (accept.type(["json"]) !== "json") {
-                throw notAcceptable()
-            }
-            return reply.type("application/json").send({
-                message: `Welcome to the index page of the server API :: ${locals.pkg?.["name"]}`,
-            })
-        },
-    })
-    routes.set("API_INDEX_405", {
-        method: ["DELETE", "PATCH", "POST", "PUT"],
-        url: "/api/",
-        handler: createMethodNotAllowedHandler(["GET", "HEAD"]),
-    })
-    routes.set("HEALTH", {
-        method: "GET",
-        url: "/health",
-        exposeHeadRoute: true,
-        handler: async (request, reply) => {
-            const { pkg } = request.server.locals
-            const memory = memoryReport()
-            const { status, checks } = await evaluateChecks(
-                healthChecks,
-                healthCheckTimeout,
-                request.log,
-            )
-            return reply
-                .type("application/health+json")
-                .code(status === "fail" ? 503 : 200)
-                .send({
-                    status,
-                    version: pkg?.["version"],
-                    releaseId: pkg?.["version"],
-                    serviceId: pkg?.["name"],
-                    description: pkg?.["description"],
-                    timestamp: new Date().toISOString(),
-                    uptime: process.uptime(),
-                    ...(healthChecks.length > 0 ? { checks } : {}),
-                    environment: {
-                        nodeVersion: process.version,
-                        platform: process.platform,
-                        arch: process.arch,
-                        pid: process.pid,
-                        nodeEnv: process.env["NODE_ENV"] ?? "development",
-                    },
-                    ...(memory ? { memory } : {}),
-                })
-        },
-    })
-    routes.set("HEALTH_405", {
-        method: ["DELETE", "PATCH", "POST", "PUT", "OPTIONS"],
-        url: "/health",
-        handler: createMethodNotAllowedHandler(["GET", "HEAD"]),
     })
 
     return routes

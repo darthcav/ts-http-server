@@ -247,6 +247,45 @@ suite("defaultRoutes [HTTP]", () => {
         equal(res.headers.get("allow"), "GET, HEAD")
     })
 
+    test("OPTIONS on /, /api/ and /health → 405 Method Not Allowed", async () => {
+        for (const path of ["/", "/api/", "/health"]) {
+            const res = await fetch(`${base}${path}`, { method: "OPTIONS" })
+            await res.text()
+            equal(res.status, 405, path)
+            equal(res.headers.get("allow"), "GET, HEAD", path)
+        }
+    })
+
+    test("each default GET route has a 405 route for the other methods", () => {
+        deepEqual(
+            [...defaultRoutes().entries()].map(([name, route]) => [
+                name,
+                route.url,
+                route.method,
+            ]),
+            [
+                ["INDEX", "/", "GET"],
+                [
+                    "INDEX_405",
+                    "/",
+                    ["DELETE", "PATCH", "POST", "PUT", "OPTIONS"],
+                ],
+                ["API_INDEX", "/api/", "GET"],
+                [
+                    "API_INDEX_405",
+                    "/api/",
+                    ["DELETE", "PATCH", "POST", "PUT", "OPTIONS"],
+                ],
+                ["HEALTH", "/health", "GET"],
+                [
+                    "HEALTH_405",
+                    "/health",
+                    ["DELETE", "PATCH", "POST", "PUT", "OPTIONS"],
+                ],
+            ],
+        )
+    })
+
     test("GET /health → 200 application/health+json with status pass", async () => {
         const res = await fetch(`${base}/health`)
         const body = (await res.json()) as {

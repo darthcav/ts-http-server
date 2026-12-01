@@ -208,6 +208,10 @@ Bootstrap from the package instead of a CDN.
 - `src/public/images/favicon.ico` moved to `src/public/favicon.ico`: browsers look for
   `/favicon.ico` when a response has no icon link (e.g. `/health` and `/api/`), which answered `404`
   and logged an error
+- `defaultRoutes`: `OPTIONS /api/` answered `404`, while `OPTIONS /` and `OPTIONS /health` answered
+  `405` with `Allow: GET, HEAD`. All three now answer `405` (with `@fastify/cors` allowing an
+  origin, CORS still answers `OPTIONS` requests first). The three default paths share one helper for
+  their `GET` and `405` routes, and the OpenAPI document lists `OPTIONS /api/`
 
 ### Refactored
 

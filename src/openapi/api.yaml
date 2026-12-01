@@ -144,6 +144,14 @@ paths:
       responses:
         405:
           $ref: "#/components/responses/MethodNotAllowed"
+    options:
+      operationId: optionsApiIndex
+      summary: Not allowed on the API index
+      tags:
+        - index
+      responses:
+        405:
+          $ref: "#/components/responses/MethodNotAllowed"
 
 ##### Components
 components:

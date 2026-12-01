@@ -182,6 +182,7 @@ Bootstrap from the package instead of a CDN.
 - `launcher`: imports the hooks from their modules instead of `index.ts`, removing an import cycle
 - Package scripts: Node built-ins (`node -e`) replace `shx`, and test globs are quoted with escaped
   double quotes, so the scripts also run under `cmd.exe`
+- `readConfig()`: one small parser per environment variable group instead of one long function
 
 ### Tests
 

@@ -51,6 +51,9 @@ export type AppConfig = {
     warnings: string[]
 }
 
+/** The environment variables {@link readConfig} reads. */
+type Env = Readonly<Record<string, string | undefined>>
+
 /**
  * Splits a comma-separated glob list on the commas outside `{...}`, so
  * picomatch brace lists such as `/{api,docs}/**` stay whole, then trims the
@@ -97,6 +100,91 @@ function isRouteGlob(glob: string): boolean {
 }
 
 /**
+ * Reads `API_AUTH_PATHS`: the globs, or `undefined` when it is unset or
+ * holds no entry.
+ *
+ * @throws {Error} When an entry can never match a route.
+ */
+function readAuthPaths(env: Env): string[] | undefined {
+    const value = env["API_AUTH_PATHS"]
+    if (value === undefined) {
+        return undefined
+    }
+    const authPaths = splitGlobs(value)
+    for (const glob of authPaths) {
+        if (!isRouteGlob(glob)) {
+            // Fail closed: a glob that never matches leaves its routes public.
+            throw new Error(
+                `API_AUTH_PATHS entry is not a route glob (it must start with "/" or "**" and balance its braces): ${glob}`,
+            )
+        }
+    }
+    return authPaths.length > 0 ? authPaths : undefined
+}
+
+/**
+ * Reads `KEYCLOAK_URL`, `KEYCLOAK_REALM`, and `KEYCLOAK_CLIENT_ID`: the
+ * Keycloak configuration when all three are set, and the realm on its own as
+ * the `WWW-Authenticate` realm label.
+ */
+function readKeycloak(env: Env): Pick<AppConfig, "keycloakAuth" | "authRealm"> {
+    const url = env["KEYCLOAK_URL"]?.trim()
+    const realm = env["KEYCLOAK_REALM"]?.trim()
+    const clientId = env["KEYCLOAK_CLIENT_ID"]?.trim()
+    return {
+        ...(url && realm && clientId
+            ? { keycloakAuth: { url, realm, clientId } }
+            : {}),
+        ...(realm ? { authRealm: realm } : {}),
+    }
+}
+
+/**
+ * Reads `TRUST_PROXY`: `true`, an IP/CIDR allowlist, or `undefined` when
+ * proxy trust is disabled. A hop count is rejected with a warning: Fastify
+ * ignores a numeric `trustProxy`, since a hop count cannot validate the
+ * immediate peer.
+ */
+function readTrustProxy(
+    env: Env,
+    warnings: string[],
+): boolean | string | undefined {
+    const value = env["TRUST_PROXY"]?.trim()
+    if (!value || value === "false") {
+        return undefined
+    }
+    if (value === "true") {
+        return true
+    }
+    if (/^\d+$/.test(value)) {
+        warnings.push(
+            `TRUST_PROXY hop counts are not supported; proxy trust stays disabled. Use an IP/CIDR allowlist instead. Received: ${value}`,
+        )
+        return undefined
+    }
+    return value
+}
+
+/** Reads `ENABLE_DOCS`: `true`, `false`, or `undefined` when unset. */
+function readDocs(env: Env): boolean | undefined {
+    const value = env["ENABLE_DOCS"]?.trim()
+    return value === "true" ? true : value === "false" ? false : undefined
+}
+
+/**
+ * Reads `HOST`, trimmed. An empty value means `localhost`, since Node would
+ * listen on every interface for it.
+ */
+function readHost(env: Env): string {
+    return env["HOST"]?.trim() || "localhost"
+}
+
+/** Reads `CONTAINER_EXPOSE_PORT`, defaulting to `8888`. */
+function readPort(env: Env): number {
+    return Number(env["CONTAINER_EXPOSE_PORT"]) || 8888
+}
+
+/**
  * Reads and validates the runtime environment variables used by the
  * application entry point (`src/start.ts`).
  *
@@ -113,64 +201,19 @@ function isRouteGlob(glob: string): boolean {
  */
 export function readConfig(env: Record<string, string | undefined>): AppConfig {
     const warnings: string[] = []
-
-    const authPathsEnv = env["API_AUTH_PATHS"]
-    const authPaths =
-        authPathsEnv === undefined ? undefined : splitGlobs(authPathsEnv)
-    for (const glob of authPaths ?? []) {
-        if (!isRouteGlob(glob)) {
-            // Fail closed: a glob that never matches leaves its routes public.
-            throw new Error(
-                `API_AUTH_PATHS entry is not a route glob (it must start with "/" or "**" and balance its braces): ${glob}`,
-            )
-        }
-    }
-
-    const keycloakUrl = env["KEYCLOAK_URL"]?.trim()
-    const keycloakRealm = env["KEYCLOAK_REALM"]?.trim()
-    const keycloakClientId = env["KEYCLOAK_CLIENT_ID"]?.trim()
-    const keycloakAuth: KeycloakAuthConfig | undefined =
-        keycloakUrl && keycloakRealm && keycloakClientId
-            ? {
-                  url: keycloakUrl,
-                  realm: keycloakRealm,
-                  clientId: keycloakClientId,
-              }
-            : undefined
-
-    // Hop counts are rejected: Fastify ignores a numeric `trustProxy`, since a
-    // hop count cannot validate the immediate peer.
-    const trustProxyEnv = env["TRUST_PROXY"]?.trim()
-    let trustProxy: boolean | string | undefined
-    if (!trustProxyEnv || trustProxyEnv === "false") {
-        trustProxy = undefined
-    } else if (trustProxyEnv === "true") {
-        trustProxy = true
-    } else if (/^\d+$/.test(trustProxyEnv)) {
-        warnings.push(
-            `TRUST_PROXY hop counts are not supported; proxy trust stays disabled. Use an IP/CIDR allowlist instead. Received: ${trustProxyEnv}`,
-        )
-        trustProxy = undefined
-    } else {
-        trustProxy = trustProxyEnv
-    }
-
-    const enableDocsEnv = env["ENABLE_DOCS"]?.trim()
-    const docs: boolean | undefined =
-        enableDocsEnv === "true"
-            ? true
-            : enableDocsEnv === "false"
-              ? false
-              : undefined
+    const authPaths = readAuthPaths(env)
+    const { keycloakAuth, authRealm } = readKeycloak(env)
+    const trustProxy = readTrustProxy(env, warnings)
+    const docs = readDocs(env)
 
     return {
-        ...(authPaths?.length ? { authPaths } : {}),
+        ...(authPaths ? { authPaths } : {}),
         ...(keycloakAuth ? { keycloakAuth } : {}),
-        ...(keycloakRealm ? { authRealm: keycloakRealm } : {}),
+        ...(authRealm ? { authRealm } : {}),
         ...(trustProxy !== undefined ? { trustProxy } : {}),
         ...(docs !== undefined ? { docs } : {}),
-        host: env["HOST"]?.trim() || "localhost",
-        port: Number(env["CONTAINER_EXPOSE_PORT"]) || 8888,
+        host: readHost(env),
+        port: readPort(env),
         warnings,
     }
 }

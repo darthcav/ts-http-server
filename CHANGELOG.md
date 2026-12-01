@@ -244,6 +244,9 @@ Bootstrap from the package instead of a CDN.
 - `readConfig()`: one small parser per environment variable group instead of one long function
 - `defaultRoutes`: the `/health` status is the worst check status by rank, in the same pass that
   groups the checks, instead of a separate `worstStatus()` comparison
+- `launcher`: the default `verifyToken` is a named `denyAllTokens` function, `decorators` is typed
+  as a `ReadonlyMap` and iterated without the `instanceof Map` check, and the host and port defaults
+  are written in the `listen` call
 
 ### Tests
 

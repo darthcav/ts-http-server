@@ -6,7 +6,10 @@ import defaultFastifyOptions from "./defaults/defaultFastifyOptions.ts"
 import { createAuthPreHandler } from "./hooks/authPreHandler.ts"
 import onResponse from "./hooks/onResponse.ts"
 import preHandler from "./hooks/preHandler.ts"
-import type { LauncherOptions } from "./types.ts"
+import type { LauncherOptions, TokenVerifier } from "./types.ts"
+
+/** The `verifyToken` decorator when none is given: rejects every token. */
+const denyAllTokens: TokenVerifier = async () => false
 
 /**
  * Creates and starts a Fastify HTTP server with the given configuration.
@@ -42,10 +45,6 @@ export default function launcher({
     opts,
     done,
 }: LauncherOptions): FastifyInstance {
-    // `||`, not `??`: an empty host makes Node listen on every interface.
-    const host = locals.host || "localhost"
-    const port = locals.port ?? 8888
-
     const fastify = Fastify({
         ...defaultFastifyOptions(logger),
         ...opts,
@@ -53,12 +52,10 @@ export default function launcher({
     fastify.server.maxConnections = locals.maxConnections ?? 10_000
 
     fastify.decorate("locals", locals)
-    fastify.decorate("verifyToken", verifyToken ?? (async () => false))
+    fastify.decorate("verifyToken", verifyToken ?? denyAllTokens)
 
-    if (decorators instanceof Map) {
-        for (const [key, value] of decorators) {
-            fastify.decorate(key, value)
-        }
+    for (const [key, value] of decorators ?? []) {
+        fastify.decorate(key, value)
     }
 
     for (const value of plugins.values()) {
@@ -94,13 +91,18 @@ export default function launcher({
     fastify.addHook("preHandler", preHandler)
     fastify.addHook("onResponse", onResponse)
 
-    fastify.listen({ host, port }, (error) => {
-        if (error) {
-            logger.error`${error.message}`
-            process.exit(1)
-        }
-        done?.()
-    })
+    // `||`, not `??`, for the host: an empty one makes Node listen on every
+    // interface.
+    fastify.listen(
+        { host: locals.host || "localhost", port: locals.port ?? 8888 },
+        (error) => {
+            if (error) {
+                logger.error`${error.message}`
+                process.exit(1)
+            }
+            done?.()
+        },
+    )
 
     return fastify
 }

@@ -114,8 +114,12 @@ export type LauncherOptions = {
     plugins: Map<string, FSTPlugin>
     /** Map of named routes to register. */
     routes: Map<string, RouteOptions>
-    /** Map of named decorators to add to the Fastify instance. */
-    decorators?: Map<string, unknown>
+    /**
+     * Map of named decorators to add to the Fastify instance, in insertion
+     * order. It is iterated as given, so JavaScript callers may pass any
+     * iterable of `[name, value]` pairs.
+     */
+    decorators?: ReadonlyMap<string, unknown>
     /**
      * Token verifier registered as the `verifyToken` Fastify decorator.
      *

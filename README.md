@@ -81,12 +81,12 @@ the package's `src/` folder. To use your own, pass a `baseDir` whose `src/` fold
 const plugins = defaultPlugins({ locals, baseDir: import.meta.dirname })
 ```
 
-The views get `pkg` (from `locals.pkg`), the `docs` flag, and `production` (`true` when `NODE_ENV`
-is `production`) as their default context; in production, the home page leaves out the Node.js
-binary path and the working directory. The OpenAPI document takes its `info.version` from
-`locals.pkg.version`. When the `views/` folder holds a `layout.ejs`, every view renders inside it:
-the layout gets the view's HTML as `body` (see [`src/views/`](src/views/README.md)). Without one,
-each view renders a whole page.
+The views get `pkg` (from `locals.pkg`, an empty object when unset), the `docs` flag, and
+`production` (`true` when `NODE_ENV` is `production`) as their default context; in production, the
+home page leaves out the Node.js binary path and the working directory. The OpenAPI document takes
+its `info.version` from `locals.pkg.version`. When the `views/` folder holds a `layout.ejs`, every
+view renders inside it: the layout gets the view's HTML as `body` (see
+[`src/views/`](src/views/README.md)). Without one, each view renders a whole page.
 
 The default views use Bootstrap's CSS from `/vendor/bootstrap/bootstrap.min.css`, a copy in
 `src/public/vendor/bootstrap/`, so the global Content Security Policy allows scripts, styles, and

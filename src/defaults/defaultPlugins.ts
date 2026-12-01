@@ -190,7 +190,8 @@ export default function defaultPlugins(
             ...(existsSync(join(viewsDir, "layout.ejs"))
                 ? { layout: "layout.ejs" }
                 : {}),
-            defaultContext: { pkg: locals.pkg, docs, production },
+            // The views read `pkg` fields, so it is never undefined.
+            defaultContext: { pkg: locals.pkg ?? {}, docs, production },
         } satisfies FastifyViewOptions,
     })
     plugins.set("@fastify/static", {

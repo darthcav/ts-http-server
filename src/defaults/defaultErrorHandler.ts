@@ -19,13 +19,23 @@ async function sendError(
 ): Promise<void> {
     switch (accept.type(["html", "json"])) {
         case "html":
-            return reply.type("text/html").view("_error", {
-                menu_name: "",
-                header: `HTTP error ${status} (${message})`,
-                uri: request.url,
-                status,
-                message,
-            })
+            try {
+                const html = await reply.viewAsync("_error", {
+                    menu_name: "",
+                    header: `HTTP error ${status} (${message})`,
+                    uri: request.url,
+                    status,
+                    message,
+                })
+                return reply.type("text/html; charset=utf-8").send(html)
+            } catch (renderError) {
+                // The render error names files and template lines: log it,
+                // and answer with the plain-text body instead.
+                request.log.error(
+                    `Error page rendering failed: ${escapeLogText(String(renderError))}`,
+                )
+                return reply.type("text/plain").send(plainText)
+            }
         case "json":
             return reply.type("application/json").send(jsonBody)
         default:
@@ -37,7 +47,10 @@ async function sendError(
  * Fastify error handler supporting Boom errors and generic errors.
  *
  * Negotiates the response format via `@fastify/accepts`:
- * - `text/html` — renders `_error.ejs` (requires `@fastify/view`).
+ * - `text/html` — renders `_error.ejs` (requires `@fastify/view`). When
+ *   it fails to render, the render error is logged and the response falls
+ *   back to plain text, so file paths and template source never reach the
+ *   client.
  * - `application/json` — JSON payload.
  * - Otherwise — plain-text.
  *

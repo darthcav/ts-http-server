@@ -47,6 +47,12 @@ Bootstrap from the package instead of a CDN.
   as `connect ECONNREFUSED 10.20.30.40:6379` reached anonymous clients and were not logged. Such a
   check is now reported with the `output` `Check failed`, and its error is logged through the
   request logger; a check that returns `{ status: "fail", output }` keeps its own text
+- `defaultErrorHandler`: an error page that fails to render no longer exposes the render error
+  (`ts-http-server/defaults/error-page-render-failure-fastify-fallback-leaks-error-message`). The
+  failure went to Fastify's fallback handler, which answered with the EJS error: absolute paths,
+  template source and internal error text. The handler now logs the render error and answers in
+  plain text. The views get an empty `pkg` when `locals.pkg` is unset, so the default layout no
+  longer fails without it, and the HTML error page is sent as `text/html; charset=utf-8`
 - `defaultErrorHandler`: Boom 500 errors no longer expose their message. The handler copied
   `error.message` into Boom's payload, undoing Boom's generic `An internal server error occurred`.
   The payload is now sent as is, and Boom 5xx errors are logged with their real message and stack

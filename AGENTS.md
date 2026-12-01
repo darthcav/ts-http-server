@@ -205,7 +205,9 @@ The rules below must not change by accident:
       `statusCode` (set on Fastify's errors), else a 4xx/5xx status already set on the reply, else
       500; the body carries only the status reason phrase.
     - The format follows content negotiation (HTML through `_error.ejs`, JSON, plain text), so it
-      needs `@fastify/accepts` and, for HTML, `@fastify/view`.
+      needs `@fastify/accepts` and, for HTML, `@fastify/view`. When the error page fails to render,
+      it logs the render error and answers in plain text: the render error names files and template
+      lines, so it never reaches the client.
 - `defaultPlugins()`:
     - Swagger UI (`/docs`) and the OpenAPI document are off by default when `NODE_ENV` is
       `production`; the `docs` option overrides that.

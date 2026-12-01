@@ -14,6 +14,16 @@ Bootstrap from the package instead of a CDN.
 
 ### Security
 
+- `@fastify/compress` no longer decompresses request bodies on every route
+  (`ts-http-server/compress/request-decompression-unbounded-past-bodylimit`). A body of a few
+  hundred bytes sent to the unauthenticated CORS preflight route (`OPTIONS` on any path) was
+  inflated up to hundreds of MiB, past `bodyLimit`, after the `413` response. Request decompression
+  is now opt-in per route (`decompress: {}`) and accepts `gzip` and `deflate` only; response
+  compression is unchanged
+- `launcher()` registers the `routes` after the `plugins`
+  (`ts-http-server/launcher/routes-map-registered-before-plugin-onroute-hooks`). The routes were
+  added before any plugin loaded, so `onRoute`-based controls (a per-route `helmet` option, rate
+  limiting, per-route `compress`/`decompress`) silently skipped them
 - `defaultErrorHandler`: Boom 500 errors no longer expose their message. The handler copied
   `error.message` into Boom's payload, undoing Boom's generic `An internal server error occurred`.
   The payload is now sent as is, and Boom 5xx errors are logged with their real message and stack

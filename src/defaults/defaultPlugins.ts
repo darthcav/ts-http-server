@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { env } from "node:process"
 import FastifyAccepts from "@fastify/accepts"
-import FastifyCompress from "@fastify/compress"
+import FastifyCompress, { type FastifyCompressOptions } from "@fastify/compress"
 import FastifyCors, { type FastifyCorsOptions } from "@fastify/cors"
 import FastifyEtag, { type FastifyEtagOptions } from "@fastify/etag"
 import FastifyHelmet, { type FastifyHelmetOptions } from "@fastify/helmet"
@@ -103,7 +103,9 @@ function configureApiDocumentAuth(
 
 /**
  * Builds the default plugin map for use with {@link launcher}, in this order:
- * `@fastify/accepts`, `@fastify/compress`, `@fastify/cors` (same-origin
+ * `@fastify/accepts`, `@fastify/compress` (compresses responses; decompresses
+ * `gzip` and `deflate` request bodies only on routes that set
+ * `decompress: {}`), `@fastify/cors` (same-origin
  * only unless `opts.cors` says otherwise), `@fastify/etag`,
  * `@fastify/helmet` (a strict global CSP: scripts, styles, and fonts from
  * the server only), `@fastify/view` (EJS views from `src/views/`, rendered inside
@@ -139,6 +141,15 @@ export default function defaultPlugins(
     })
     plugins.set("@fastify/compress", {
         plugin: FastifyCompress,
+        // Response compression stays global. Request decompression is opt-in
+        // per route (`decompress: {}`): bodyLimit does not bound inflation, so
+        // routes that never read a body (the CORS preflight, static files)
+        // must not inflate one. Brotli and zstd, with the highest ratios, are
+        // not accepted.
+        opts: {
+            globalDecompression: false,
+            requestEncodings: ["gzip", "deflate"],
+        } satisfies FastifyCompressOptions,
     })
     plugins.set("@fastify/cors", {
         plugin: FastifyCors,

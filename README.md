@@ -105,6 +105,25 @@ if (statics) {
 }
 ```
 
+### Compression
+
+`@fastify/compress` compresses responses on every route, but decompresses request bodies only on the
+routes that ask for it, and only `gzip` and `deflate`: the size limit (`bodyLimit`) bounds the
+inflated body that the server keeps, not the inflation work, so routes that never read a body must
+not inflate one. A route that accepts compressed bodies sets `decompress`:
+
+```ts
+routes.set("UPLOAD", {
+    method: "POST",
+    url: "/api/upload",
+    decompress: {}, // gzip and deflate bodies; others answer 415
+    handler: async (request) => ({ received: request.body }),
+})
+```
+
+`launcher()` adds the `routes` once the `plugins` have loaded, so the `onRoute` options of the
+plugins (`decompress`, `compress`, a per-route `helmet`, …) apply to them.
+
 ### CORS
 
 Cross-origin requests are **disabled by default** (`@fastify/cors` is configured with

@@ -15,7 +15,10 @@ import type { LauncherOptions } from "./types.ts"
  * 1. Creates a `FastifyInstance` from {@link defaultFastifyOptions} merged with `opts`.
  * 2. Decorates the instance with `locals`, `verifyToken` (rejecting every
  *    token when omitted), and any extra `decorators`.
- * 3. Registers the `plugins` and `routes` in their `Map` order.
+ * 3. Registers the `plugins` in their `Map` order, then the `routes` in
+ *    theirs, in the root scope. The routes are added once the plugins have
+ *    loaded, so plugin `onRoute` hooks (e.g. per-route `helmet` or
+ *    `decompress` options) apply to them.
  * 4. Sets a `notFound` handler (throws Boom 404) and {@link defaultErrorHandler}.
  * 5. Registers the {@link createAuthPreHandler} hook when `locals.authPaths`
  *    is non-empty, then the {@link preHandler} and {@link onResponse} hooks.
@@ -58,9 +61,18 @@ export default function launcher({
         void fastify.register(value.plugin, value.opts ?? {})
     }
 
-    for (const value of routes.values()) {
-        fastify.route(value)
+    // Queued after the plugins, so their onRoute hooks see these routes.
+    // skip-override keeps the routes in the root scope, with its hooks,
+    // not-found handler and error handler.
+    const registerRoutes = async (instance: FastifyInstance): Promise<void> => {
+        for (const value of routes.values()) {
+            instance.route(value)
+        }
     }
+    Object.defineProperty(registerRoutes, Symbol.for("skip-override"), {
+        value: true,
+    })
+    void fastify.register(registerRoutes)
 
     fastify.setNotFoundHandler(async (_request, _reply) => {
         throw notFound()

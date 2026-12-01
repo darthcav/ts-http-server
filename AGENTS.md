@@ -182,6 +182,9 @@ The rules below must not change by accident:
 - `launcher()`:
     - Plugins, routes, and decorators are `Map`s registered in insertion order, which stays
       meaningful when adding defaults.
+    - The routes are registered after the plugins, through one skip-override plugin, so the plugins'
+      `onRoute` hooks (per-route `helmet`, `decompress`, rate limiting) apply to them, and they stay
+      in the root scope with its hooks and handlers.
     - It returns the instance before the server listens: wait for the `done` callback (as the
       `listen()` test helper does) before sending requests. A failing `listen` logs the error and
       exits with status `1`.
@@ -211,6 +214,9 @@ The rules below must not change by accident:
       has one. The view data of the routes and the error handler (`header`, `menu_name`, and
       `status`, `message`, `uri` for errors) is what views of a `baseDir` rely on. The OpenAPI
       document's `info.version` is `locals.pkg.version`.
+    - `@fastify/compress` decompresses request bodies only on routes that set `decompress`
+      (`globalDecompression: false`), and only `gzip` and `deflate`: `bodyLimit` does not bound the
+      inflation work.
     - `@fastify/static` keeps its default `dotfiles: "ignore"`: a request for a dotfile in
       `src/public/` gets a 404 response.
     - `src/openapi/api.yaml` is the public baseline. `defaultPlugins()` inlines the top-level

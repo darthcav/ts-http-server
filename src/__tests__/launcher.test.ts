@@ -4,8 +4,9 @@ import process from "node:process"
 import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import FastifyAccepts from "@fastify/accepts"
+import FastifyHelmet from "@fastify/helmet"
 import { badRequest, internal } from "@hapi/boom"
-import type { RouteOptions } from "fastify"
+import type { FastifyInstance, RouteOptions } from "fastify"
 import type { FSTPlugin } from "../types.ts"
 import { listen } from "./helpers.ts"
 
@@ -254,6 +255,75 @@ suite("launcher [HTTP]", () => {
         // Message is genericised to the status reason phrase, not the thrown text.
         equal(body.message, "Service Unavailable")
         ok(!JSON.stringify(body).includes("valid 5xx status code"))
+    })
+})
+
+// ---------------------------------------------------------------------------
+// Plugin onRoute hooks suite
+// ---------------------------------------------------------------------------
+
+suite("launcher plugin onRoute hooks [HTTP]", () => {
+    const port = 19014
+    const base = `http://localhost:${port}`
+    let server: FastifyInstance
+
+    // Stands in for onRoute-based plugins such as rate limiters: it tags
+    // every route added after it loads. skip-override hooks the root scope.
+    const tagRoutes = async (instance: FastifyInstance): Promise<void> => {
+        instance.addHook("onRoute", (routeOptions) => {
+            routeOptions.onRequest = async (_request, reply) => {
+                reply.header("x-tagged", "yes")
+            }
+        })
+    }
+    Object.defineProperty(tagRoutes, Symbol.for("skip-override"), {
+        value: true,
+    })
+
+    before(async () => {
+        server = await listen({
+            logger: testLogger,
+            locals: { port },
+            plugins: new Map<string, FSTPlugin>([
+                ["@fastify/accepts", { plugin: FastifyAccepts }],
+                ["@fastify/helmet", { plugin: FastifyHelmet }],
+                ["tagRoutes", { plugin: tagRoutes }],
+            ]),
+            routes: new Map<string, RouteOptions>([
+                [
+                    "STRICT",
+                    {
+                        method: "GET",
+                        url: "/strict",
+                        helmet: { frameguard: { action: "deny" } },
+                        handler: async () => ({ ok: true }),
+                    },
+                ],
+            ]),
+        })
+    })
+
+    after(async () => {
+        await server.close()
+    })
+
+    test("onRoute hooks of the plugins apply to the routes Map", async () => {
+        const res = await fetch(`${base}/strict`)
+        equal(res.status, 200)
+        equal(res.headers.get("x-tagged"), "yes")
+    })
+
+    test("per-route helmet options apply to the routes Map", async () => {
+        const res = await fetch(`${base}/strict`)
+        equal(res.headers.get("x-frame-options"), "DENY")
+    })
+
+    test("the root not-found and error handlers still apply", async () => {
+        const res = await fetch(`${base}/missing`, {
+            headers: { accept: "application/json" },
+        })
+        equal(res.status, 404)
+        equal(res.headers.get("x-frame-options"), "SAMEORIGIN")
     })
 })
 

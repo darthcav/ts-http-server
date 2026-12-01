@@ -253,6 +253,8 @@ Bootstrap from the package instead of a CDN.
 - The HTTP suites and the mock JWKS server listen on port `0`, through a `startServer()` helper that
   returns the server and its base URL, instead of fixed ports from a registry in `AGENTS.md`; only
   the listen-failure test holds `8888`
+- `defaultRoutes.test.ts` is split into `defaultRoutes.test.ts` (routes, negotiation, 405s),
+  `health.test.ts` (`/health`), and `auth.test.ts` (the auth `preHandler`)
 - Type-level assertions use `Assert` and `Equal` from `@darthcav/ts-utils/type-testing` instead of
   `asserttt`
 - New `defaultErrorHandler` and `staticFiles` suites, and tests for the Boom messages, the Keycloak

@@ -197,6 +197,14 @@ export type DefaultRoutesOptions = {
      * service status is always `pass`.
      */
     healthChecks?: HealthCheck[]
+    /**
+     * Milliseconds each health check may run (default `5000`). A check still
+     * running then is reported as `fail` with the `output`
+     * `Check timed out` and logged, so a hanging dependency cannot hold the
+     * `/health` response. The check itself is not cancelled. Must be an
+     * integer from 1 to 2147483647.
+     */
+    healthCheckTimeout?: number
 }
 
 /**

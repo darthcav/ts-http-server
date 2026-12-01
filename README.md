@@ -206,6 +206,13 @@ and `warn`, and `503 Service Unavailable` for `fail`, so load balancers and orch
 it directly. `/health` stays public unless one of the `authPaths` globs matches it (`/api/**` does
 not).
 
+Each check has 5 seconds to finish; set `healthCheckTimeout` (milliseconds) to change it:
+`defaultRoutes({ healthChecks, healthCheckTimeout: 2000 })`. A check still running then is reported
+as `fail` with the `output` `"Check timed out"` and logged, so a hanging dependency cannot hold the
+response. The check itself keeps running, since a `run` function cannot be cancelled: give your
+clients their own timeouts. The checks run on every request, without a cache; for a public
+`/health`, consider [`@fastify/rate-limit`](https://github.com/fastify/fastify-rate-limit).
+
 [health-check-rfc]: https://datatracker.ietf.org/doc/html/draft-inadarei-api-health-check-06
 
 ### Keycloak authentication

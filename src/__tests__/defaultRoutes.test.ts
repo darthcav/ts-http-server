@@ -8,6 +8,7 @@ import type { FastifyInstance, RouteOptions } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
 import { createAuthPreHandler } from "../hooks/authPreHandler.ts"
+import type { HealthCheckResult } from "../types.ts"
 import { listen, withNodeEnv } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
@@ -631,7 +632,12 @@ suite("defaultRoutes [HTTP] /health with dependency checks", () => {
                     name: "search:availability",
                     run: () => ({ status: "fail", output: "Index rebuilding" }),
                 },
+                {
+                    name: "slow:availability",
+                    run: () => new Promise<HealthCheckResult>(() => {}),
+                },
             ],
+            healthCheckTimeout: 100,
         })
         await configure({
             sinks: {
@@ -713,6 +719,19 @@ suite("defaultRoutes [HTTP] /health with dependency checks", () => {
         const search = body.checks["search:availability"]?.[0]
         equal(search?.status, "fail")
         equal(search?.output, "Index rebuilding")
+
+        // A check that never settles fails after the timeout
+        const slow = body.checks["slow:availability"]?.[0]
+        equal(slow?.status, "fail")
+        equal(slow?.output, "Check timed out")
+    })
+
+    test("GET /health answers within the timeout when a check hangs", async () => {
+        const started = Date.now()
+        const res = await fetch(`${base}/health`)
+        await res.text()
+        equal(res.status, 503)
+        ok(Date.now() - started < 2000)
     })
 
     test("GET /health logs the errors of the checks that throw", async () => {
@@ -721,7 +740,7 @@ suite("defaultRoutes [HTTP] /health with dependency checks", () => {
         const messages = records
             .map((record) => record.message.join(""))
             .filter((message) => message.startsWith("Health check"))
-        equal(messages.length, 3)
+        equal(messages.length, 4)
         ok(
             messages.some((m) =>
                 m.startsWith(
@@ -734,6 +753,24 @@ suite("defaultRoutes [HTTP] /health with dependency checks", () => {
                 "Health check queue:availability failed: timed out",
             ),
         )
+        ok(
+            messages.includes(
+                "Health check slow:availability timed out after 100 ms",
+            ),
+        )
+    })
+})
+
+suite("defaultRoutes healthCheckTimeout", () => {
+    test("rejects a timeout that is not an integer from 1 to 2147483647", () => {
+        for (const healthCheckTimeout of [0, -1, 1.5, Number.NaN, 2 ** 31]) {
+            throws(() => defaultRoutes({ healthCheckTimeout }), RangeError)
+        }
+    })
+
+    test("accepts the bounds", () => {
+        defaultRoutes({ healthCheckTimeout: 1 })
+        defaultRoutes({ healthCheckTimeout: 2 ** 31 - 1 })
     })
 })
 

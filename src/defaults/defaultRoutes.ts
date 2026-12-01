@@ -33,17 +33,50 @@ const STATUS_RANK = {
     fail: 2,
 } as const satisfies Record<HealthStatus, number>
 
+/** What {@link runCheck} resolves to when a check outlives its timeout. */
+const TIMED_OUT: unique symbol = Symbol("timed out")
+
+/** Default {@link DefaultRoutesOptions.healthCheckTimeout}, in milliseconds. */
+const DEFAULT_HEALTH_CHECK_TIMEOUT = 5000
+
+/** The largest delay `setTimeout` accepts; longer ones fire at once. */
+const MAX_TIMEOUT = 2_147_483_647
+
+/**
+ * Runs one check, resolving {@link TIMED_OUT} when it takes longer than
+ * `timeout` milliseconds. A check that throws synchronously rejects.
+ */
+async function runCheck(
+    hc: HealthCheck,
+    timeout: number,
+): Promise<HealthCheckResult | typeof TIMED_OUT> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+        return await Promise.race([
+            (async () => hc.run())(),
+            new Promise<typeof TIMED_OUT>((resolve) => {
+                timer = setTimeout(resolve, timeout, TIMED_OUT)
+            }),
+        ])
+    } finally {
+        clearTimeout(timer)
+    }
+}
+
 /**
  * Runs all dependency health checks concurrently and aggregates them into the
  * IETF `checks` object plus an overall status.
  *
  * Each check runs in isolation: a thrown error becomes a `fail` result with
  * the generic `output` `Check failed`, since its message can name internal
- * hosts or users, and is logged through `log`. The `time` field is stamped on
- * every result.
+ * hosts or users, and is logged through `log`. A check still running after
+ * `timeout` milliseconds becomes a `fail` result with the `output`
+ * `Check timed out`, and is logged too. The `time` field is stamped on every
+ * result.
  */
 async function evaluateChecks(
     healthChecks: readonly HealthCheck[],
+    timeout: number,
     log: FastifyBaseLogger,
 ): Promise<{
     status: HealthStatus
@@ -53,7 +86,17 @@ async function evaluateChecks(
     const entries = await Promise.all(
         healthChecks.map(async (hc): Promise<[string, HealthCheckResult]> => {
             try {
-                return [hc.name, { ...(await hc.run()), time }]
+                const result = await runCheck(hc, timeout)
+                if (result === TIMED_OUT) {
+                    log.error(
+                        `Health check ${escapeLogText(hc.name)} timed out after ${timeout} ms`,
+                    )
+                    return [
+                        hc.name,
+                        { status: "fail", output: "Check timed out", time },
+                    ]
+                }
+                return [hc.name, { ...result, time }]
             } catch (error) {
                 const detail =
                     error instanceof Error
@@ -97,12 +140,17 @@ async function evaluateChecks(
  *   `opts.healthChecks` and responds `200` when the overall status is
  *   `pass`/`warn`, or `503` when it is `fail`. A check that throws is
  *   reported as `fail` with the `output` `Check failed`; its error is logged.
+ *   A check still running after `opts.healthCheckTimeout` (5 seconds by
+ *   default) is reported as `fail` with the `output` `Check timed out`, and
+ *   logged; the response does not wait for it.
  * - `DELETE|PATCH|POST|PUT|OPTIONS /health` — 405 Method Not Allowed.
  *
  * Authentication is not part of the routes: {@link launcher} adds the
  * {@link createAuthPreHandler} hook when `locals.authPaths` is set.
  *
  * @param opts - Optional configuration; see {@link DefaultRoutesOptions}.
+ * @throws {RangeError} When `opts.healthCheckTimeout` is not an integer
+ *   from 1 to 2147483647.
  * @returns A `Map` of route names to `RouteOptions`, suitable for passing as
  *   the `routes` field of {@link LauncherOptions}.
  */
@@ -110,6 +158,17 @@ export default function defaultRoutes(
     opts?: DefaultRoutesOptions,
 ): Map<string, RouteOptions> {
     const healthChecks = opts?.healthChecks ?? []
+    const healthCheckTimeout =
+        opts?.healthCheckTimeout ?? DEFAULT_HEALTH_CHECK_TIMEOUT
+    if (
+        !Number.isInteger(healthCheckTimeout) ||
+        healthCheckTimeout < 1 ||
+        healthCheckTimeout > MAX_TIMEOUT
+    ) {
+        throw new RangeError(
+            `healthCheckTimeout must be an integer number of milliseconds from 1 to ${MAX_TIMEOUT}: ${healthCheckTimeout}`,
+        )
+    }
     const routes = new Map<string, RouteOptions>()
 
     routes.set("INDEX", {
@@ -161,6 +220,7 @@ export default function defaultRoutes(
             const memory = memoryReport()
             const { status, checks } = await evaluateChecks(
                 healthChecks,
+                healthCheckTimeout,
                 request.log,
             )
             return reply

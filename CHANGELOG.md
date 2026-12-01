@@ -112,6 +112,11 @@ Bootstrap from the package instead of a CDN.
   or use the realm's keys (an unreachable JWKS endpoint, an error response) are logged at `warn`, so
   a Keycloak outage that answers every protected request with `401` is no longer silent; rejected
   tokens are logged at `debug`, without the token
+- `/health` no longer waits for a hanging health check. Each check has
+  `DefaultRoutesOptions.healthCheckTimeout` milliseconds (default `5000`) to finish; a check still
+  running then is reported as `fail` with the `output` `Check timed out`, and logged. A check that
+  never settled held the response, and the connection, until the client gave up. `defaultRoutes()`
+  throws a `RangeError` for a timeout that is not an integer from 1 to 2147483647
 - `defaultErrorHandler`: Boom 500 errors no longer expose their message. The handler copied
   `error.message` into Boom's payload, undoing Boom's generic `An internal server error occurred`.
   The payload is now sent as is, and Boom 5xx errors are logged with their real message and stack

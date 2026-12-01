@@ -67,8 +67,10 @@ jobs:
       - run: npm run build
       - run: npm publish --provenance --access public --ignore-scripts
 
+  # Needs publish, so the image is pushed only once the npm environment's
+  # approval has been given, never on the tag push alone.
   docker:
-    needs: verify
+    needs: [verify, publish]
     runs-on: ubuntu-latest
     name: Build and push the Docker image to GHCR
     permissions:

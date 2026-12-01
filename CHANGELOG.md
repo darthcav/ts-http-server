@@ -72,6 +72,10 @@ Bootstrap from the package instead of a CDN.
   sockets from one client could use up the file descriptors, and static files, views, `/health` and
   new connections failed with `EMFILE`. `/health` also answers without its `memory` figures when
   `process.memoryUsage()` fails, instead of failing
+- `publish.yml`: the `docker` job needs `publish`
+  (`ts-http-server/release/ghcr-push-outside-npm-environment-gate`). It ran right after `verify`,
+  outside the `npm` environment's approval, so a `v*` tag push repointed the GHCR image tags without
+  that approval. The image is now pushed after the npm package is published
 - `defaultErrorHandler`: Boom 500 errors no longer expose their message. The handler copied
   `error.message` into Boom's payload, undoing Boom's generic `An internal server error occurred`.
   The payload is now sent as is, and Boom 5xx errors are logged with their real message and stack

@@ -106,8 +106,10 @@ rules in this file take precedence for anything specific to this repository.
     - `publish` installs with `--ignore-scripts`, without the npm cache, in the `npm` environment
       (add required reviewers to that environment so each publish needs approval), and runs
       `npm publish --provenance --access public --ignore-scripts`.
-    - `docker` builds the `Dockerfile` and pushes the image to `ghcr.io/<owner>/<repo>` with the
-      tags described under Releases.
+    - `docker` also needs `publish`, so it runs only after the `npm` environment's approval: it
+      builds the `Dockerfile` and pushes the image to `ghcr.io/<owner>/<repo>` with the tags
+      described under Releases. `src/__tests__/workflows.test.ts` checks that every job holding a
+      publish credential waits for that approval.
 - `gh-pages.yml` builds the TypeDoc documentation and deploys it to GitHub Pages on every push to
   `main`.
 - `sync-dev.yml` runs on every push to `main`: it merges `main` into `dev` server-side through the

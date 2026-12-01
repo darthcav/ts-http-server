@@ -12,7 +12,8 @@ import type { LauncherOptions } from "./types.ts"
  * Creates and starts a Fastify HTTP server with the given configuration.
  *
  * Steps performed:
- * 1. Creates a `FastifyInstance` from {@link defaultFastifyOptions} merged with `opts`.
+ * 1. Creates a `FastifyInstance` from {@link defaultFastifyOptions} merged with `opts`,
+ *    and caps its connections at `locals.maxConnections` (default `10000`).
  * 2. Decorates the instance with `locals`, `verifyToken` (rejecting every
  *    token when omitted), and any extra `decorators`.
  * 3. Registers the `plugins` in their `Map` order, then the `routes` in
@@ -47,6 +48,7 @@ export default function launcher({
         ...defaultFastifyOptions(logger),
         ...opts,
     })
+    fastify.server.maxConnections = locals.maxConnections ?? 10_000
 
     fastify.decorate("locals", locals)
     fastify.decorate("verifyToken", verifyToken ?? (async () => false))

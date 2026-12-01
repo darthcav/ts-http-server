@@ -59,6 +59,13 @@ export type LauncherLocals = {
     /** Port the server listens on. Defaults to `8888`. */
     port?: number
     /**
+     * Maximum number of concurrent connections; the server drops new ones
+     * past it (`server.maxConnections`), so idle sockets of one client cannot
+     * use up the process's file descriptors. Defaults to `10000`; keep it
+     * below the descriptor limit (`ulimit -n`).
+     */
+    maxConnections?: number
+    /**
      * Picomatch glob patterns for the routes that require bearer-token
      * authentication through the `verifyToken` decorator. They are matched
      * against the route's URL pattern (e.g. `/api/users/:id`), not the

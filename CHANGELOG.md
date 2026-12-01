@@ -67,6 +67,11 @@ Bootstrap from the package instead of a CDN.
   replaced Node's 300-second limit, so a client that sent headers but never finished its body kept
   the connection, and `fastify.close()`, waiting forever. Such requests now get a
   `408 Request Timeout`
+- `launcher()` caps the concurrent connections at `locals.maxConnections` (default `10000`)
+  (`ts-http-server/fastify-defaults/no-aggregate-connection-cap-fd-exhaustion`). Without a cap, idle
+  sockets from one client could use up the file descriptors, and static files, views, `/health` and
+  new connections failed with `EMFILE`. `/health` also answers without its `memory` figures when
+  `process.memoryUsage()` fails, instead of failing
 - `defaultErrorHandler`: Boom 500 errors no longer expose their message. The handler copied
   `error.message` into Boom's payload, undoing Boom's generic `An internal server error occurred`.
   The payload is now sent as is, and Boom 5xx errors are logged with their real message and stack

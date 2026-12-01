@@ -31,7 +31,8 @@ A TypeScript wrapper HTTP server for Node.js >= 26 based upon [Fastify](https://
   `application/health+json` (IETF Health Check Response Format), with pluggable dependency checks
   that downgrade the status and return `503` on failure
 - A 120-second request timeout (`408 Request Timeout`), so a client that stalls its request cannot
-  hold the connection open; override it through the launcher's `opts`
+  hold the connection open (override it through the launcher's `opts`), and a cap of 10 000
+  concurrent connections (`locals.maxConnections`), kept below the file descriptor limit
 - Returns the `FastifyInstance`, so the application can close it on shutdown (e.g. from the
   `shutdown` option of `main()` in `@darthcav/ts-utils`)
 - Biome for linting and formatting
@@ -163,7 +164,8 @@ routes.set("INDEX_405", {
 The default `GET /health` route returns an `application/health+json` report following the IETF
 [Health Check Response Format for HTTP APIs][health-check-rfc]. By default it reports
 `status: "pass"` together with service metadata (`version`, `serviceId`, …), process `uptime`, and
-runtime `environment` and `memory` information.
+runtime `environment` and `memory` information (left out when the process cannot read it, e.g. once
+it runs out of file descriptors).
 
 To monitor dependencies, pass `healthChecks` to `defaultRoutes`. Each check is an object with a
 `name` (conventionally `componentName:measurementName`) and a `run` function returning a

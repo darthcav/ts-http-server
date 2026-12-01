@@ -186,6 +186,8 @@ The rules below must not change by accident:
     - The routes are registered after the plugins, through one skip-override plugin, so the plugins'
       `onRoute` hooks (per-route `helmet`, `decompress`, rate limiting) apply to them, and they stay
       in the root scope with its hooks and handlers.
+    - It caps the server's connections at `locals.maxConnections` (default `10000`), so idle sockets
+      cannot use up the file descriptors.
     - It returns the instance before the server listens: wait for the `done` callback (as the
       `listen()` test helper does) before sending requests. A failing `listen` logs the error and
       exits with status `1`.

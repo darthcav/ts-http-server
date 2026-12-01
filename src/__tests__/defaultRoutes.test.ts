@@ -290,6 +290,20 @@ suite("defaultRoutes [HTTP]", () => {
         }
     })
 
+    test("GET /health → 200 without memory when process.memoryUsage fails", async (t) => {
+        // As it does with EMFILE once the file descriptors run out.
+        t.mock.method(process, "memoryUsage", () => {
+            throw Object.assign(new Error("EMFILE: too many open files"), {
+                code: "EMFILE",
+            })
+        })
+        const res = await fetch(`${base}/health`)
+        const body = (await res.json()) as { status: string; memory?: unknown }
+        equal(res.status, 200)
+        equal(body.status, "pass")
+        equal(body.memory, undefined)
+    })
+
     test("HEAD /health → 200", async () => {
         const res = await fetch(`${base}/health`, { method: "HEAD" })
         equal(res.status, 200)

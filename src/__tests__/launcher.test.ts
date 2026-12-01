@@ -126,6 +126,10 @@ suite("launcher [HTTP]", () => {
         await server.close()
     })
 
+    test("caps the connections at 10000 by default", () => {
+        equal(server.server.maxConnections, 10_000)
+    })
+
     test("applies the request timeout of defaultFastifyOptions", () => {
         equal(server.server.requestTimeout, 120_000)
         // Node's own headers timeout stays below it.
@@ -289,7 +293,7 @@ suite("launcher plugin onRoute hooks [HTTP]", () => {
     before(async () => {
         server = await listen({
             logger: testLogger,
-            locals: { port },
+            locals: { port, maxConnections: 100 },
             plugins: new Map<string, FSTPlugin>([
                 ["@fastify/accepts", { plugin: FastifyAccepts }],
                 ["@fastify/helmet", { plugin: FastifyHelmet }],
@@ -311,6 +315,10 @@ suite("launcher plugin onRoute hooks [HTTP]", () => {
 
     after(async () => {
         await server.close()
+    })
+
+    test("caps the connections at locals.maxConnections", () => {
+        equal(server.server.maxConnections, 100)
     })
 
     test("onRoute hooks of the plugins apply to the routes Map", async () => {

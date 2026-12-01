@@ -10,6 +10,22 @@ import type {
     HealthStatus,
 } from "../types.ts"
 
+/**
+ * Returns the memory figures of the health report, or `undefined` when
+ * `process.memoryUsage()` fails, as it does with `EMFILE` once the process
+ * runs out of file descriptors: the report must not fail then.
+ */
+function memoryReport():
+    | Pick<NodeJS.MemoryUsage, "rss" | "heapTotal" | "heapUsed" | "external">
+    | undefined {
+    try {
+        const { rss, heapTotal, heapUsed, external } = process.memoryUsage()
+        return { rss, heapTotal, heapUsed, external }
+    } catch {
+        return undefined
+    }
+}
+
 /** Returns the worse of two health statuses (`fail` > `warn` > `pass`). */
 function worstStatus(a: HealthStatus, b: HealthStatus): HealthStatus {
     if (a === "fail" || b === "fail") {
@@ -144,7 +160,7 @@ export default function defaultRoutes(
         exposeHeadRoute: true,
         handler: async (request, reply) => {
             const { pkg } = request.server.locals
-            const memory = process.memoryUsage()
+            const memory = memoryReport()
             const { status, checks } = await evaluateChecks(
                 healthChecks,
                 request.log,
@@ -168,12 +184,7 @@ export default function defaultRoutes(
                         pid: process.pid,
                         nodeEnv: process.env["NODE_ENV"] ?? "development",
                     },
-                    memory: {
-                        rss: memory.rss,
-                        heapTotal: memory.heapTotal,
-                        heapUsed: memory.heapUsed,
-                        external: memory.external,
-                    },
+                    ...(memory ? { memory } : {}),
                 })
         },
     })

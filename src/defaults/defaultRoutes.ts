@@ -188,6 +188,9 @@ function requireType(request: FastifyRequest, type: "html" | "json"): void {
  *   logged; the response does not wait for it.
  * - `DELETE|PATCH|POST|PUT|OPTIONS /health` — 405 Method Not Allowed.
  *
+ * `GET /api/` and `GET /health` answer with `Cache-Control: no-store`: their
+ * bodies describe the moment of the request.
+ *
  * Authentication is not part of the routes: {@link launcher} adds the
  * {@link createAuthPreHandler} hook when `locals.authPaths` is set.
  *
@@ -226,10 +229,15 @@ export default function defaultRoutes(
         requireType(request, "json")
         const name = request.server.locals.pkg?.["name"]
         const welcome = "Welcome to the index page of the server API"
-        return reply.type("application/json").send({
-            message:
-                typeof name === "string" ? `${welcome} :: ${name}` : welcome,
-        })
+        return reply
+            .type("application/json")
+            .header("cache-control", "no-store")
+            .send({
+                message:
+                    typeof name === "string"
+                        ? `${welcome} :: ${name}`
+                        : welcome,
+            })
     })
     setGetRoute(routes, "HEALTH", "/health", async (request, reply) => {
         const { pkg } = request.server.locals
@@ -241,6 +249,7 @@ export default function defaultRoutes(
         )
         return reply
             .type("application/health+json")
+            .header("cache-control", "no-store")
             .code(status === "fail" ? 503 : 200)
             .send({
                 status,

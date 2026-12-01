@@ -218,6 +218,8 @@ The rules below must not change by accident:
       needs `@fastify/accepts` and, for HTML, `@fastify/view`. When the error page fails to render,
       it logs the render error and answers in plain text: the render error names files and template
       lines, so it never reaches the client.
+    - Every error response carries `Cache-Control: no-store`, as do `GET /api/` and `GET /health`
+      (set in their handlers); the home page and static files keep their default caching.
 - `defaultPlugins()`:
     - Swagger UI (`/docs`) and the OpenAPI document are off by default when `NODE_ENV` is
       `production`; the `docs` option overrides that.

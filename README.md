@@ -204,7 +204,8 @@ The results are grouped under the `checks` object keyed by `name`. The overall `
 of all check statuses (`fail` > `warn` > `pass`). The endpoint responds with HTTP `200` for `pass`
 and `warn`, and `503 Service Unavailable` for `fail`, so load balancers and orchestrators can probe
 it directly. `/health` stays public unless one of the `authPaths` globs matches it (`/api/**` does
-not).
+not). The report is sent with `Cache-Control: no-store`, as are `/api/` and every error response of
+`defaultErrorHandler`, so no cache keeps it.
 
 Each check has 5 seconds to finish; set `healthCheckTimeout` (milliseconds) to change it:
 `defaultRoutes({ healthChecks, healthCheckTimeout: 2000 })`. A check still running then is reported

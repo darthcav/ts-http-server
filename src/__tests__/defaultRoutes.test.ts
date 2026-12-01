@@ -256,6 +256,40 @@ suite("defaultRoutes [HTTP]", () => {
         }
     })
 
+    test("/health, /api/ and error responses are sent with Cache-Control: no-store", async () => {
+        const requests: [string, string, string][] = [
+            ["GET", "/health", "*/*"],
+            ["GET", "/api/", "application/json"],
+            ["GET", "/api/", "text/html"], // 406
+            ["GET", "/missing", "text/html"],
+            ["GET", "/missing", "application/json"],
+            ["GET", "/missing", "text/plain"],
+            ["POST", "/health", "application/json"], // 405
+        ]
+        for (const [method, path, accept] of requests) {
+            const res = await fetch(`${base}${path}`, {
+                method,
+                headers: { accept },
+            })
+            await res.text()
+            equal(
+                res.headers.get("cache-control"),
+                "no-store",
+                `${method} ${path} (${accept})`,
+            )
+        }
+    })
+
+    test("the home page and static files keep their caching", async () => {
+        for (const path of ["/", "/favicon.ico"]) {
+            const res = await fetch(`${base}${path}`)
+            await res.arrayBuffer()
+            equal(res.status, 200, path)
+            ok(res.headers.get("cache-control") !== "no-store", path)
+            ok(res.headers.get("etag"), path)
+        }
+    })
+
     test("each default GET route has a 405 route for the other methods", () => {
         deepEqual(
             [...defaultRoutes().entries()].map(([name, route]) => [

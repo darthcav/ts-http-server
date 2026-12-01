@@ -40,6 +40,8 @@ async function sendError(
     jsonBody: unknown,
     plainText: string,
 ): Promise<void> {
+    // Error responses describe one request: no cache may keep or reuse them.
+    reply.header("cache-control", "no-store")
     switch (accept.type(["html", "json"])) {
         case "html":
             try {
@@ -76,6 +78,8 @@ async function sendError(
  *   client.
  * - `application/json` — JSON payload.
  * - Otherwise — plain-text.
+ *
+ * Every error response is sent with `Cache-Control: no-store`.
  *
  * Boom errors answer with the status, headers, and payload of `error.output`
  * (e.g. `WWW-Authenticate`, `Allow`, or `Retry-After`). Boom

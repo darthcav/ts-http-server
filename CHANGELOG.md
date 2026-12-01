@@ -62,6 +62,11 @@ Bootstrap from the package instead of a CDN.
   (`ts-http-server/auth/keycloak-verifier-no-token-type-or-exp-binding`). It accepted any RS256
   token of the realm whose audience was the client, including ID tokens, logout tokens, and tokens
   without `exp`. Tokens now need `exp` and `iat`, and Keycloak's `typ` claim must be `Bearer`
+- `defaultFastifyOptions()` sets `requestTimeout` to 120 seconds
+  (`ts-http-server/fastify-defaults/missing-request-connection-timeouts`). Fastify's default of `0`
+  replaced Node's 300-second limit, so a client that sent headers but never finished its body kept
+  the connection, and `fastify.close()`, waiting forever. Such requests now get a
+  `408 Request Timeout`
 - `defaultErrorHandler`: Boom 500 errors no longer expose their message. The handler copied
   `error.message` into Boom's payload, undoing Boom's generic `An internal server error occurred`.
   The payload is now sent as is, and Boom 5xx errors are logged with their real message and stack

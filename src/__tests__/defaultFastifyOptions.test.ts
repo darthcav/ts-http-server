@@ -18,6 +18,11 @@ suite("defaultFastifyOptions", () => {
         equal(opts.logController.isLogDisabled({} as FastifyRequest), true)
     })
 
+    test("bounds the time a client has to send its request", () => {
+        const opts = defaultFastifyOptions(testLogger)
+        equal(opts.requestTimeout, 120_000)
+    })
+
     test("provides a request id generator", () => {
         const opts = defaultFastifyOptions(testLogger)
         equal(typeof opts.genReqId, "function")

@@ -13,6 +13,10 @@ import { type FastifyServerOptions, LogController } from "fastify"
  * favor of the access log lines of the {@link preHandler} and
  * {@link onResponse} hooks.
  *
+ * Sets `requestTimeout` to 120 seconds: Fastify's default of `0` turns off
+ * Node's own limit, so a client that never finishes its request body would
+ * hold the connection forever; it now gets a `408 Request Timeout`.
+ *
  * Generates request IDs via `crypto.randomUUID()`. Proxy trust is **disabled**
  * (`trustProxy: false`) so `X-Forwarded-For` cannot be spoofed; enable it
  * (`true` or, preferably, an IP/CIDR allowlist) only behind a trusted proxy.
@@ -28,6 +32,7 @@ export default function defaultFastifyOptions(
 ): FastifyServerOptions {
     return {
         genReqId: () => randomUUID(),
+        requestTimeout: 120_000,
         trustProxy: false,
         logController: new LogController({ disableRequestLogging: true }),
         loggerInstance: getLogTapeFastifyLogger({ category: logger.category }),

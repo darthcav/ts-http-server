@@ -30,6 +30,8 @@ A TypeScript wrapper HTTP server for Node.js >= 26 based upon [Fastify](https://
 - Default `GET /health` endpoint reporting service status and runtime/environment information as
   `application/health+json` (IETF Health Check Response Format), with pluggable dependency checks
   that downgrade the status and return `503` on failure
+- A 120-second request timeout (`408 Request Timeout`), so a client that stalls its request cannot
+  hold the connection open; override it through the launcher's `opts`
 - Returns the `FastifyInstance`, so the application can close it on shutdown (e.g. from the
   `shutdown` option of `main()` in `@darthcav/ts-utils`)
 - Biome for linting and formatting

@@ -189,11 +189,13 @@ The rules below must not change by accident:
     - It returns the instance before the server listens: wait for the `done` callback (as the
       `listen()` test helper does) before sending requests. A failing `listen` logs the error and
       exits with status `1`.
-- `defaultFastifyOptions()`: proxy trust is off by default (`trustProxy: false`). Fastify's own
-  request logging is disabled through a `LogController` (not the deprecated top-level
-  `disableRequestLogging`), so the `preHandler` and `onResponse` hooks are the access log. They log
-  through `request.log`/`reply.log` to keep the request correlation, fall back to `-` for a missing
-  `referer` or `user-agent`, and log `-` for a `request.ip` that is not a valid IP address.
+- `defaultFastifyOptions()`: proxy trust is off by default (`trustProxy: false`), and
+  `requestTimeout` is 120 s (Fastify's `0` would turn off Node's limit, so stalled requests would
+  never be closed). Fastify's own request logging is disabled through a `LogController` (not the
+  deprecated top-level `disableRequestLogging`), so the `preHandler` and `onResponse` hooks are the
+  access log. They log through `request.log`/`reply.log` to keep the request correlation, fall back
+  to `-` for a missing `referer` or `user-agent`, and log `-` for a `request.ip` that is not a valid
+  IP address.
 - Log messages built from client or error text (the access log, `defaultErrorHandler`) pass that
   text through `escapeLogText()` (`src/escapeLogText.ts`, not exported): it escapes control
   characters and doubles `{`, `}` and `%`, which the `@logtape/fastify` adapter and LogTape would

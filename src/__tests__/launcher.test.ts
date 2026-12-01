@@ -126,6 +126,12 @@ suite("launcher [HTTP]", () => {
         await server.close()
     })
 
+    test("applies the request timeout of defaultFastifyOptions", () => {
+        equal(server.server.requestTimeout, 120_000)
+        // Node's own headers timeout stays below it.
+        ok(server.server.headersTimeout <= server.server.requestTimeout)
+    })
+
     test("GET / → 200 JSON", async () => {
         const res = await fetch(`${base}/`)
         equal(res.status, 200)

@@ -1,5 +1,12 @@
 import { env } from "node:process"
 import { getDummyLogger } from "@darthcav/ts-utils"
+import {
+    isArrayOf,
+    isFiniteNumber,
+    isRuntimeObject,
+    isString,
+    type TypeGuard,
+} from "@darthcav/ts-utils/core"
 import type { Logger } from "@logtape/logtape"
 import type { FastifyInstance } from "fastify"
 import launcher from "../launcher.ts"
@@ -43,11 +50,7 @@ export async function startServer(
         logger,
         locals: { ...locals, port: 0 },
     })
-    const address = server.server.address()
-    if (address === null || typeof address === "string") {
-        throw new Error(`Unexpected server address: ${address}`)
-    }
-    const { port } = address
+    const port = portOf(server.server)
     return { server, port, base: `http://localhost:${port}` }
 }
 
@@ -78,4 +81,178 @@ export async function withNodeEnv<T>(
     } finally {
         set(previous)
     }
+}
+
+/** A type guard for each property of `T`. */
+type Shape<T> = { [K in keyof T]-?: TypeGuard<T[K]> }
+
+/**
+ * Builds a type guard for a plain object whose properties pass the given
+ * guards. Properties not listed are allowed.
+ *
+ * @param fields - The guard of each property.
+ * @returns A type guard for `T`.
+ */
+export function shape<T>(fields: Shape<T>): TypeGuard<T> {
+    const guards: [string, TypeGuard<unknown>][] = Object.entries(fields)
+    return (value: unknown): value is T =>
+        isRuntimeObject(value) &&
+        guards.every(([key, guard]) => guard(value[key]))
+}
+
+/**
+ * Lets a guard also accept `undefined`, for optional properties.
+ *
+ * @param guard - The guard of the value when present.
+ * @returns A type guard for `T | undefined`.
+ */
+export function optional<T>(guard: TypeGuard<T>): TypeGuard<T | undefined> {
+    return (value: unknown): value is T | undefined =>
+        value === undefined || guard(value)
+}
+
+/**
+ * Builds a type guard for an array whose items pass `guard`.
+ *
+ * @param guard - The guard of each item.
+ * @returns A type guard for `T[]`.
+ */
+export function arrayOf<T>(guard: TypeGuard<T>): TypeGuard<T[]> {
+    return (value: unknown): value is T[] => isArrayOf(value, guard)
+}
+
+/**
+ * Builds a type guard for a plain object whose values pass `guard`.
+ *
+ * @param guard - The guard of each value.
+ * @returns A type guard for `Record<string, T>`.
+ */
+export function recordOf<T>(guard: TypeGuard<T>): TypeGuard<Record<string, T>> {
+    return (value: unknown): value is Record<string, T> =>
+        isRuntimeObject(value) && Object.values(value).every(guard)
+}
+
+/** Accepts any value, for properties whose type a test does not check. */
+export function isAnything(_value: unknown): _value is unknown {
+    return true
+}
+
+/**
+ * Reads a JSON body and checks it with `guard`, so tests assert its shape at
+ * run time instead of casting it.
+ *
+ * @param res - A `fetch` response or an `inject` response.
+ * @param guard - The type guard the body must pass.
+ * @returns The body, typed as `T`.
+ * @throws {Error} When the body does not pass `guard`.
+ */
+export async function readJson<T>(
+    res: { json(): unknown },
+    guard: TypeGuard<T>,
+): Promise<T> {
+    const body: unknown = await res.json()
+    if (!guard(body)) {
+        throw new Error(`Unexpected JSON body: ${JSON.stringify(body)}`)
+    }
+    return body
+}
+
+/** The JSON body of an error response (Boom's payload, or the generic one). */
+export type ErrorBody = { statusCode: number; error: string; message: string }
+
+/** Checks an {@link ErrorBody}. */
+export const isErrorBody: TypeGuard<ErrorBody> = shape<ErrorBody>({
+    statusCode: isFiniteNumber,
+    error: isString,
+    message: isString,
+})
+
+/** The JSON body of `GET /api/`. */
+export type MessageBody = { message: string }
+
+/** Checks a {@link MessageBody}. */
+export const isMessageBody: TypeGuard<MessageBody> = shape<MessageBody>({
+    message: isString,
+})
+
+/** One result of the `checks` object of the `/health` report. */
+export type CheckResultBody = {
+    status: string
+    time: string
+    output?: string | undefined
+    observedValue?: unknown
+    observedUnit?: string | undefined
+    componentType?: string | undefined
+}
+
+/** The JSON body of `GET /health`. */
+export type HealthBody = {
+    status: string
+    version?: string | undefined
+    serviceId?: string | undefined
+    timestamp: string
+    uptime: number
+    checks?: Record<string, CheckResultBody[]> | undefined
+    environment: {
+        nodeVersion: string
+        platform: string
+        arch: string
+        pid: number
+        nodeEnv: string
+    }
+    memory?: { rss: number; heapTotal: number; heapUsed: number } | undefined
+}
+
+/** Checks a {@link HealthBody}. */
+export const isHealthBody: TypeGuard<HealthBody> = shape<HealthBody>({
+    status: isString,
+    version: optional(isString),
+    serviceId: optional(isString),
+    timestamp: isString,
+    uptime: isFiniteNumber,
+    checks: optional(
+        recordOf(
+            arrayOf(
+                shape<CheckResultBody>({
+                    status: isString,
+                    time: isString,
+                    output: optional(isString),
+                    observedValue: isAnything,
+                    observedUnit: optional(isString),
+                    componentType: optional(isString),
+                }),
+            ),
+        ),
+    ),
+    environment: shape<HealthBody["environment"]>({
+        nodeVersion: isString,
+        platform: isString,
+        arch: isString,
+        pid: isFiniteNumber,
+        nodeEnv: isString,
+    }),
+    memory: optional(
+        shape<{ rss: number; heapTotal: number; heapUsed: number }>({
+            rss: isFiniteNumber,
+            heapTotal: isFiniteNumber,
+            heapUsed: isFiniteNumber,
+        }),
+    ),
+})
+
+/**
+ * Returns the port a listening `node:http` or `node:net` server is bound to.
+ *
+ * @param server - A listening server.
+ * @returns Its TCP port.
+ * @throws {Error} When the server is not listening on a TCP port.
+ */
+export function portOf(server: {
+    address(): ReturnType<import("node:net").Server["address"]>
+}): number {
+    const address = server.address()
+    if (address === null || typeof address === "string") {
+        throw new Error(`Unexpected server address: ${address}`)
+    }
+    return address.port
 }

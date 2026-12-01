@@ -7,7 +7,7 @@ import type { FastifyInstance, RouteOptions } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
 import type { HealthCheckResult } from "../types.ts"
-import { startServer, withNodeEnv } from "./helpers.ts"
+import { isHealthBody, readJson, startServer, withNodeEnv } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // Health report suite
@@ -35,16 +35,7 @@ suite("/health [HTTP]", () => {
 
     test("GET /health → 200 application/health+json with status pass", async () => {
         const res = await fetch(`${base}/health`)
-        const body = (await res.json()) as {
-            status: string
-            version: string
-            serviceId: string
-            timestamp: string
-            uptime: number
-            checks?: unknown
-            environment: { nodeVersion: string; platform: string }
-            memory: { rss: number }
-        }
+        const body = await readJson(res, isHealthBody)
         equal(res.status, 200)
         equal(res.statusText, "OK")
         match(
@@ -60,7 +51,7 @@ suite("/health [HTTP]", () => {
         equal(body.checks, undefined)
         equal(body.environment.nodeVersion, process.version)
         ok(typeof body.environment.platform === "string")
-        ok(typeof body.memory.rss === "number")
+        ok(typeof body.memory?.rss === "number")
     })
 
     test("GET /health reports the nodeEnv option, else NODE_ENV when the routes were made", async () => {
@@ -84,7 +75,7 @@ suite("/health [HTTP]", () => {
             })
             try {
                 const res = await app.inject({ url: "/health" })
-                const body = res.json() as { environment: { nodeEnv: string } }
+                const body = await readJson(res, isHealthBody)
                 equal(body.environment.nodeEnv, expected)
             } finally {
                 await app.close()
@@ -100,7 +91,7 @@ suite("/health [HTTP]", () => {
             })
         })
         const res = await fetch(`${base}/health`)
-        const body = (await res.json()) as { status: string; memory?: unknown }
+        const body = await readJson(res, isHealthBody)
         equal(res.status, 200)
         equal(body.status, "pass")
         equal(body.memory, undefined)
@@ -219,20 +210,7 @@ suite("/health [HTTP] with dependency checks", () => {
 
     test("GET /health → 503 when a check fails, aggregating all checks", async () => {
         const res = await fetch(`${base}/health`)
-        const body = (await res.json()) as {
-            status: string
-            checks: Record<
-                string,
-                Array<{
-                    status: string
-                    output?: string
-                    observedValue?: unknown
-                    observedUnit?: string
-                    componentType?: string
-                    time?: string
-                }>
-            >
-        }
+        const body = await readJson(res, isHealthBody)
         equal(res.status, 503)
         equal(res.statusText, "Service Unavailable")
         match(
@@ -242,35 +220,35 @@ suite("/health [HTTP] with dependency checks", () => {
         // Overall status is the worst of all checks (fail > warn > pass)
         equal(body.status, "fail")
 
-        const db = body.checks["database:responseTime"]?.[0]
+        const db = body.checks?.["database:responseTime"]?.[0]
         equal(db?.status, "pass")
         equal(db?.componentType, "datastore")
         equal(db?.observedValue, 12)
         equal(db?.observedUnit, "ms")
         ok(typeof db?.time === "string")
 
-        const disk = body.checks["disk:utilization"]?.[0]
+        const disk = body.checks?.["disk:utilization"]?.[0]
         equal(disk?.status, "warn")
         equal(disk?.observedValue, 91)
 
         // A thrown check is reported as fail with a generic output: its
         // message can name internal hosts or users.
-        const cache = body.checks["cache:availability"]?.[0]
+        const cache = body.checks?.["cache:availability"]?.[0]
         equal(cache?.status, "fail")
         equal(cache?.output, "Check failed")
 
         // So is a check rejecting with a non-Error value
-        const queue = body.checks["queue:availability"]?.[0]
+        const queue = body.checks?.["queue:availability"]?.[0]
         equal(queue?.status, "fail")
         equal(queue?.output, "Check failed")
 
         // A check returning its own fail output keeps it
-        const search = body.checks["search:availability"]?.[0]
+        const search = body.checks?.["search:availability"]?.[0]
         equal(search?.status, "fail")
         equal(search?.output, "Index rebuilding")
 
         // A check that never settles fails after the timeout
-        const slow = body.checks["slow:availability"]?.[0]
+        const slow = body.checks?.["slow:availability"]?.[0]
         equal(slow?.status, "fail")
         equal(slow?.output, "Check timed out")
     })
@@ -354,12 +332,9 @@ suite("/health [HTTP] with only passing/warning checks", () => {
 
     test("GET /health → 200 with status warn when worst check is warn", async () => {
         const res = await fetch(`${base}/health`)
-        const body = (await res.json()) as {
-            status: string
-            checks: Record<string, unknown[]>
-        }
+        const body = await readJson(res, isHealthBody)
         equal(res.status, 200)
         equal(body.status, "warn")
-        ok(Array.isArray(body.checks["disk:utilization"]))
+        ok(Array.isArray(body.checks?.["disk:utilization"]))
     })
 })

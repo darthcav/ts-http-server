@@ -276,6 +276,9 @@ The rules below must not change by accident:
   port `0`, so the system picks a free port, and returns `{ server, port, base }`. Don't hard-code
   ports; other servers a test needs (e.g. the mock JWKS server of `keycloak.test.ts`) listen on `0`
   too. Only the listen-failure test in `launcher.test.ts` holds a fixed port, the default `8888`.
+- Read JSON bodies with `readJson(res, guard)` from `helpers.ts` instead of casting `res.json()`:
+  the guards (`isErrorBody`, `isMessageBody`, `isHealthBody`, or one built with `shape()`) check the
+  body at run time.
 - Shared test helpers live in `src/__tests__/helpers.ts`; reuse them instead of redefining them per
   file: `listen()` starts a server and resolves once it listens (never sleep instead), and
   `withNodeEnv()` runs a function with `NODE_ENV` set or unset, then restores it.

@@ -1,10 +1,15 @@
 import { equal, ok } from "node:assert/strict"
 import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
+import { isBoolean } from "@darthcav/ts-utils/core"
 import FastifyAccepts from "@fastify/accepts"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import launcher from "../launcher.ts"
 import type { FSTPlugin } from "../types.ts"
+import { readJson, shape } from "./helpers.ts"
+
+/** The JSON body of the test routes. */
+const isOkBody = shape<{ ok: boolean }>({ ok: isBoolean })
 
 // ---------------------------------------------------------------------------
 // Suite covering decorators map and done callback
@@ -72,7 +77,7 @@ suite("launcher [HTTP] with decorators and done callback", () => {
 
     test("GET / → 200 JSON with decorators registered", async () => {
         const res = await fetch(`${base}/`)
-        const body = (await res.json()) as { ok: boolean }
+        const body = await readJson(res, isOkBody)
         equal(res.status, 200)
         equal(body.ok, true)
     })

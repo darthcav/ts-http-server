@@ -1,11 +1,12 @@
 import { equal, match, ok } from "node:assert/strict"
 import type { Server } from "node:http"
 import { createServer } from "node:http"
-import { type AddressInfo, createServer as createNetServer } from "node:net"
+import { createServer as createNetServer } from "node:net"
 import { after, before, suite, test } from "node:test"
 import { configure, getLogger, type LogRecord, reset } from "@logtape/logtape"
 import { exportJWK, generateKeyPair, SignJWT, UnsecuredJWT } from "jose"
 import { createKeycloakVerifier, keycloakRealmUrl } from "../auth/keycloak.ts"
+import { portOf } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // Mock JWKS server + key pair used across all tests in this suite
@@ -59,7 +60,7 @@ suite("createKeycloakVerifier", () => {
         await new Promise<void>((resolve) => {
             jwksServer.listen(0, "localhost", resolve)
         })
-        const { port } = jwksServer.address() as AddressInfo
+        const port = portOf(jwksServer)
         mockBaseUrl = `http://localhost:${port}`
         issuer = `${mockBaseUrl}/realms/${testRealm}`
         config = { url: mockBaseUrl, realm: testRealm, clientId: "test-client" }
@@ -111,7 +112,7 @@ suite("createKeycloakVerifier", () => {
         await new Promise<void>((resolve) => {
             broken.listen(0, "localhost", resolve)
         })
-        const { port } = broken.address() as AddressInfo
+        const port = portOf(broken)
         return {
             url: `http://localhost:${port}`,
             stop: () =>

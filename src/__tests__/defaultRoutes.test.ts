@@ -5,7 +5,7 @@ import { getDummyLogger } from "@darthcav/ts-utils"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
-import { startServer } from "./helpers.ts"
+import { isErrorBody, isMessageBody, readJson, startServer } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // HTTP server suite
@@ -78,7 +78,7 @@ suite("defaultRoutes [HTTP]", () => {
         const res = await fetch(`${base}/`, {
             headers: { accept: "application/json" },
         })
-        const body = (await res.json()) as { statusCode: number; error: string }
+        const body = await readJson(res, isErrorBody)
         equal(res.status, 406)
         equal(res.statusText, "Not Acceptable")
         match(res.headers.get("content-type") ?? "", /application\/json/)
@@ -101,7 +101,7 @@ suite("defaultRoutes [HTTP]", () => {
             method: "POST",
             headers: { accept: "application/json" },
         })
-        const body = (await res.json()) as { statusCode: number; error: string }
+        const body = await readJson(res, isErrorBody)
         equal(res.status, 405)
         equal(res.statusText, "Method Not Allowed")
         equal(res.headers.get("allow"), "GET, HEAD")
@@ -123,7 +123,7 @@ suite("defaultRoutes [HTTP]", () => {
         const res = await fetch(`${base}/missing`, {
             headers: { accept: "application/json" },
         })
-        const body = (await res.json()) as { statusCode: number; error: string }
+        const body = await readJson(res, isErrorBody)
         equal(res.status, 404)
         equal(res.statusText, "Not Found")
         match(res.headers.get("content-type") ?? "", /application\/json/)
@@ -201,7 +201,7 @@ suite("defaultRoutes [HTTP]", () => {
         const res = await fetch(`${base}/api/`, {
             headers: { accept: "application/json" },
         })
-        const body = (await res.json()) as { message: string }
+        const body = await readJson(res, isMessageBody)
         equal(res.status, 200)
         match(res.headers.get("content-type") ?? "", /application\/json/)
         ok(typeof body.message === "string")

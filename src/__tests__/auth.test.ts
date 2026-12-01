@@ -5,7 +5,7 @@ import type { FastifyInstance } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
 import { createAuthPreHandler } from "../hooks/authPreHandler.ts"
-import { startServer } from "./helpers.ts"
+import { isErrorBody, isMessageBody, readJson, startServer } from "./helpers.ts"
 
 suite("auth [HTTP] with authPaths=['/api/**'] and mock verifyToken", () => {
     const testLogger = getDummyLogger()
@@ -49,11 +49,7 @@ suite("auth [HTTP] with authPaths=['/api/**'] and mock verifyToken", () => {
         const res = await fetch(`${base}/api/`, {
             headers: { accept: "application/json" },
         })
-        const body = (await res.json()) as {
-            statusCode: number
-            error: string
-            message: string
-        }
+        const body = await readJson(res, isErrorBody)
         equal(res.status, 401)
         equal(res.headers.get("www-authenticate"), 'Bearer realm="api"')
         match(res.headers.get("content-type") ?? "", /application\/json/)
@@ -103,7 +99,7 @@ suite("auth [HTTP] with authPaths=['/api/**'] and mock verifyToken", () => {
                 authorization: "Bearer test-token",
             },
         })
-        const body = (await res.json()) as { message: string }
+        const body = await readJson(res, isMessageBody)
         equal(res.status, 200)
         match(res.headers.get("content-type") ?? "", /application\/json/)
         ok(typeof body.message === "string")
@@ -237,7 +233,7 @@ suite("auth [HTTP] with no authPaths (auth disabled)", () => {
         const res = await fetch(`${base}/api/`, {
             headers: { accept: "application/json" },
         })
-        const body = (await res.json()) as { message: string }
+        const body = await readJson(res, isMessageBody)
         equal(res.status, 200)
         ok(typeof body.message === "string")
     })

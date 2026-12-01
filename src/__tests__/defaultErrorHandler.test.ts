@@ -5,7 +5,12 @@ import FastifyAccepts from "@fastify/accepts"
 import { tooManyRequests, unauthorized } from "@hapi/boom"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import type { FSTPlugin } from "../types.ts"
-import { startServer } from "./helpers.ts"
+import {
+    type ErrorBody,
+    isErrorBody,
+    readJson,
+    startServer,
+} from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // Status codes of non-Boom errors
@@ -116,8 +121,6 @@ const routes = new Map<string, RouteOptions>([
     ],
 ])
 
-type ErrorBody = { statusCode: number; error: string; message: string }
-
 suite("defaultErrorHandler [HTTP]", () => {
     let base: string
     let server: FastifyInstance
@@ -143,7 +146,7 @@ suite("defaultErrorHandler [HTTP]", () => {
             ...init,
             headers: { accept: "application/json", ...init.headers },
         })
-        return { status: res.status, body: (await res.json()) as ErrorBody }
+        return { status: res.status, body: await readJson(res, isErrorBody) }
     }
 
     test("an invalid JSON body → 400 Bad Request, not 500", async () => {

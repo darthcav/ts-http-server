@@ -255,6 +255,9 @@ Bootstrap from the package instead of a CDN.
   the listen-failure test holds `8888`
 - `defaultRoutes.test.ts` is split into `defaultRoutes.test.ts` (routes, negotiation, 405s),
   `health.test.ts` (`/health`), and `auth.test.ts` (the auth `preHandler`)
+- Tests read JSON bodies through `readJson(res, guard)`, which checks them with type guards
+  (`isErrorBody`, `isMessageBody`, `isHealthBody`, built from `@darthcav/ts-utils/core` guards),
+  instead of casting `res.json()`
 - Type-level assertions use `Assert` and `Equal` from `@darthcav/ts-utils/type-testing` instead of
   `asserttt`
 - New `defaultErrorHandler` and `staticFiles` suites, and tests for the Boom messages, the Keycloak

@@ -1,10 +1,14 @@
 import { equal, match, ok } from "node:assert/strict"
 import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
+import { isString } from "@darthcav/ts-utils/core"
 import type { FastifyInstance } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
-import { startServer } from "./helpers.ts"
+import { readJson, shape, startServer } from "./helpers.ts"
+
+/** The fields of the OpenAPI document the tests read. */
+const isOpenApiBody = shape<{ openapi: string }>({ openapi: isString })
 
 // ---------------------------------------------------------------------------
 // Swagger UI asset serving suite
@@ -67,7 +71,7 @@ suite("Swagger UI [HTTP]", () => {
 
     test("serves the OpenAPI document as JSON", async () => {
         const res = await fetch(`${base}/docs/json`)
-        const body = (await res.json()) as { openapi?: string }
+        const body = await readJson(res, isOpenApiBody)
         equal(res.status, 200)
         ok(typeof body.openapi === "string")
     })

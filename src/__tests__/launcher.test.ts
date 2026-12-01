@@ -3,12 +3,16 @@ import { createServer } from "node:net"
 import process from "node:process"
 import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
+import { isBoolean } from "@darthcav/ts-utils/core"
 import FastifyAccepts from "@fastify/accepts"
 import FastifyHelmet from "@fastify/helmet"
 import { badRequest, internal } from "@hapi/boom"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import type { FSTPlugin } from "../types.ts"
-import { listen, startServer } from "./helpers.ts"
+import { isErrorBody, listen, readJson, shape, startServer } from "./helpers.ts"
+
+/** The JSON body of the test routes. */
+const isOkBody = shape<{ ok: boolean }>({ ok: isBoolean })
 
 // ---------------------------------------------------------------------------
 // Minimal test logger (no real I/O)
@@ -137,7 +141,7 @@ suite("launcher [HTTP]", () => {
     test("GET / → 200 JSON", async () => {
         const res = await fetch(`${base}/`)
         equal(res.status, 200)
-        const body = (await res.json()) as { ok: boolean }
+        const body = await readJson(res, isOkBody)
         equal(body.ok, true)
     })
 
@@ -156,7 +160,7 @@ suite("launcher [HTTP]", () => {
             res.headers.get("content-type"),
             "application/json; charset=utf-8",
         )
-        const body = (await res.json()) as { statusCode: number }
+        const body = await readJson(res, isErrorBody)
         ok(body.statusCode)
         equal(body.statusCode, 404)
     })
@@ -181,10 +185,7 @@ suite("launcher [HTTP]", () => {
             headers: { accept: "application/json" },
         })
         equal(res.status, 500)
-        const body = (await res.json()) as {
-            statusCode: number
-            message: string
-        }
+        const body = await readJson(res, isErrorBody)
         equal(body.statusCode, 500)
         equal(body.message, "Internal Server Error")
         // The thrown error's message must never reach the client.
@@ -206,11 +207,7 @@ suite("launcher [HTTP]", () => {
             headers: { accept: "application/json" },
         })
         equal(res.status, 500)
-        const body = (await res.json()) as {
-            statusCode: number
-            error: string
-            message: string
-        }
+        const body = await readJson(res, isErrorBody)
         equal(body.statusCode, 500)
         equal(body.error, "Internal Server Error")
         equal(body.message, "An internal server error occurred")
@@ -234,11 +231,7 @@ suite("launcher [HTTP]", () => {
             headers: { accept: "application/json" },
         })
         equal(res.status, 400)
-        const body = (await res.json()) as {
-            statusCode: number
-            error: string
-            message: string
-        }
+        const body = await readJson(res, isErrorBody)
         equal(body.statusCode, 400)
         equal(body.error, "Bad Request")
         equal(body.message, "Missing field: name")
@@ -249,7 +242,7 @@ suite("launcher [HTTP]", () => {
             headers: { accept: "application/json" },
         })
         equal(res.status, 500)
-        const body = (await res.json()) as { message: string }
+        const body = await readJson(res, isErrorBody)
         equal(body.message, "Internal Server Error")
         ok(!JSON.stringify(body).includes("out-of-range status code"))
     })
@@ -259,7 +252,7 @@ suite("launcher [HTTP]", () => {
             headers: { accept: "application/json" },
         })
         equal(res.status, 503)
-        const body = (await res.json()) as { message: string }
+        const body = await readJson(res, isErrorBody)
         // Message is genericised to the status reason phrase, not the thrown text.
         equal(body.message, "Service Unavailable")
         ok(!JSON.stringify(body).includes("valid 5xx status code"))

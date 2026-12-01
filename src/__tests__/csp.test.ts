@@ -4,7 +4,7 @@ import { getDummyLogger } from "@darthcav/ts-utils"
 import type { FastifyInstance } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
-import { listen, withNodeEnv } from "./helpers.ts"
+import { startServer, withNodeEnv } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // Content-Security-Policy scoping suite
@@ -21,20 +21,19 @@ suite("Content-Security-Policy [HTTP]", () => {
         pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
     }
 
-    const port = 19009
-    const base = `http://localhost:${port}`
+    let base: string
     let server: FastifyInstance
 
     before(async () => {
         // docs: true so the /docs routes are registered whatever NODE_ENV is
         // (production would otherwise disable them).
         const plugins = defaultPlugins({ locals, docs: true })
-        server = await listen({
+        ;({ server, base } = await startServer({
             logger: testLogger,
-            locals: { ...locals, port },
+            locals,
             plugins,
             routes: defaultRoutes(),
-        })
+        }))
     })
 
     after(async () => {
@@ -86,9 +85,8 @@ suite("Content-Security-Policy upgrade-insecure-requests [HTTP]", () => {
         const plugins = await withNodeEnv(nodeEnv, () =>
             defaultPlugins({ locals }),
         )
-        const server = await listen({
-            logger: getDummyLogger(),
-            locals: { ...locals, port: 0 },
+        const { server } = await startServer({
+            locals,
             plugins,
             routes: defaultRoutes(),
         })

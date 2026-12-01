@@ -4,11 +4,10 @@ import zlib from "node:zlib"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
-import { listen } from "./helpers.ts"
+import { startServer } from "./helpers.ts"
 
 suite("request decompression [HTTP]", () => {
-    const port = 19015
-    const base = `http://localhost:${port}`
+    let base: string
     let server: FastifyInstance
     // @fastify/compress takes the zlib factories when it registers, so they
     // are mocked (calling through) before the server starts.
@@ -24,15 +23,14 @@ suite("request decompression [HTTP]", () => {
         }) satisfies RouteOptions
 
     before(async () => {
-        server = await listen({
+        ;({ server, base } = await startServer({
             logger: getDummyLogger(),
-            locals: { port },
             plugins: defaultPlugins({ locals: {}, docs: false }),
             routes: new Map([
                 ["OPT_IN", echo("/opt-in", {})],
                 ["DEFAULT", echo("/default")],
             ]),
-        })
+        }))
     })
 
     after(async () => {

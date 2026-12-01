@@ -5,7 +5,7 @@ import FastifyAccepts from "@fastify/accepts"
 import { tooManyRequests, unauthorized } from "@hapi/boom"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import type { FSTPlugin } from "../types.ts"
-import { listen } from "./helpers.ts"
+import { startServer } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // Status codes of non-Boom errors
@@ -119,17 +119,15 @@ const routes = new Map<string, RouteOptions>([
 type ErrorBody = { statusCode: number; error: string; message: string }
 
 suite("defaultErrorHandler [HTTP]", () => {
-    const port = 19013
-    const base = `http://localhost:${port}`
+    let base: string
     let server: FastifyInstance
 
     before(async () => {
-        server = await listen({
+        ;({ server, base } = await startServer({
             logger: getDummyLogger(),
-            locals: { port },
             plugins,
             routes,
-        })
+        }))
     })
 
     after(async () => {

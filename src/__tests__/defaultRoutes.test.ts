@@ -9,7 +9,7 @@ import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
 import { createAuthPreHandler } from "../hooks/authPreHandler.ts"
 import type { HealthCheckResult } from "../types.ts"
-import { listen, withNodeEnv } from "./helpers.ts"
+import { startServer, withNodeEnv } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // HTTP server suite
@@ -44,18 +44,18 @@ suite("defaultRoutes [HTTP]", () => {
     }
     const routes = new Map([...defaultRoutes(), ...errorRoute()])
 
-    const port = 19002
-    const base = `http://localhost:${port}`
+    let port: number
+    let base: string
     let server: FastifyInstance
 
     before(async () => {
         const plugins = defaultPlugins({ locals })
-        server = await listen({
+        ;({ server, base, port } = await startServer({
             logger: testLogger,
-            locals: { ...locals, port },
+            locals,
             plugins,
             routes,
-        })
+        }))
     })
 
     after(async () => {
@@ -351,9 +351,7 @@ suite("defaultRoutes [HTTP]", () => {
     })
 
     test("GET /api/ leaves the package name out of the message without one", async () => {
-        const app = await listen({
-            logger: getDummyLogger(),
-            locals: { port: 0 },
+        const { server: app } = await startServer({
             plugins: defaultPlugins({ locals: {} }),
             routes: defaultRoutes(),
         })
@@ -384,9 +382,8 @@ suite("defaultRoutes [HTTP]", () => {
             [await withNodeEnv("", () => defaultRoutes()), "development"],
         ]
         for (const [routes, expected] of cases) {
-            const app = await listen({
-                logger: getDummyLogger(),
-                locals: { ...locals, port: 0 },
+            const { server: app } = await startServer({
+                locals,
                 plugins: defaultPlugins({ locals }),
                 routes,
             })
@@ -443,8 +440,7 @@ suite("defaultRoutes [HTTP] with authPaths=['/api/**'] and mock verifyToken", ()
         },
     }
 
-    const port = 19004
-    const base = `http://localhost:${port}`
+    let base: string
     let server: FastifyInstance
 
     before(async () => {
@@ -454,9 +450,9 @@ suite("defaultRoutes [HTTP] with authPaths=['/api/**'] and mock verifyToken", ()
             authorizationHeader: string | undefined,
         ): Promise<boolean> => authorizationHeader === "Bearer test-token"
 
-        server = await listen({
+        ;({ server, base } = await startServer({
             logger: testLogger,
-            locals: { ...locals, port, authPaths: ["/api/**"] },
+            locals: { ...locals, authPaths: ["/api/**"] },
             plugins,
             routes: defaultRoutes().set("DOT_SEGMENT", {
                 method: "GET",
@@ -464,7 +460,7 @@ suite("defaultRoutes [HTTP] with authPaths=['/api/**'] and mock verifyToken", ()
                 handler: async () => ({ reached: true }),
             }),
             verifyToken,
-        })
+        }))
     })
 
     after(async () => {
@@ -587,23 +583,21 @@ suite("defaultRoutes [HTTP] with authPaths and custom authRealm", () => {
         },
     }
 
-    const port = 19006
-    const base = `http://localhost:${port}`
+    let base: string
     let server: FastifyInstance
 
     before(async () => {
         const plugins = defaultPlugins({ locals })
-        server = await listen({
+        ;({ server, base } = await startServer({
             logger: testLogger,
             locals: {
                 ...locals,
-                port,
                 authPaths: ["/api/**"],
                 authRealm: 'my "quoted" \\ realm',
             },
             plugins,
             routes: defaultRoutes(),
-        })
+        }))
     })
 
     after(async () => {
@@ -640,8 +634,7 @@ suite("defaultRoutes [HTTP] with no authPaths (auth disabled)", () => {
         pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
     }
 
-    const port = 19005
-    const base = `http://localhost:${port}`
+    let base: string
     let server: FastifyInstance
 
     before(async () => {
@@ -649,13 +642,13 @@ suite("defaultRoutes [HTTP] with no authPaths (auth disabled)", () => {
         // verifyToken always returns false — but authPaths is unset so it is never called
         const verifyToken = async (): Promise<boolean> => false
 
-        server = await listen({
+        ;({ server, base } = await startServer({
             logger: testLogger,
-            locals: { ...locals, port },
+            locals,
             plugins,
             routes: defaultRoutes(),
             verifyToken,
-        })
+        }))
     })
 
     after(async () => {
@@ -693,8 +686,7 @@ suite("defaultRoutes [HTTP] /health with dependency checks", () => {
         pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
     }
 
-    const port = 19007
-    const base = `http://localhost:${port}`
+    let base: string
     let server: FastifyInstance
 
     before(async () => {
@@ -763,12 +755,12 @@ suite("defaultRoutes [HTTP] /health with dependency checks", () => {
             ],
             reset: true,
         })
-        server = await listen({
+        ;({ server, base } = await startServer({
             logger: getLogger(["test-app"]),
-            locals: { ...locals, port },
+            locals,
             plugins,
             routes,
-        })
+        }))
     })
 
     after(async () => {
@@ -889,8 +881,7 @@ suite("defaultRoutes [HTTP] /health with only passing/warning checks", () => {
         pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
     }
 
-    const port = 19008
-    const base = `http://localhost:${port}`
+    let base: string
     let server: FastifyInstance
 
     before(async () => {
@@ -900,12 +891,12 @@ suite("defaultRoutes [HTTP] /health with only passing/warning checks", () => {
                 { name: "disk:utilization", run: () => ({ status: "warn" }) },
             ],
         })
-        server = await listen({
+        ;({ server, base } = await startServer({
             logger: testLogger,
-            locals: { ...locals, port },
+            locals,
             plugins,
             routes,
-        })
+        }))
     })
 
     after(async () => {

@@ -33,8 +33,7 @@ suite("launcher [HTTP] with decorators and done callback", () => {
         ],
     ])
 
-    const port = 19003
-    const base = `http://localhost:${port}`
+    let base: string
     let server: FastifyInstance
     let doneWasCalled = false
 
@@ -45,12 +44,16 @@ suite("launcher [HTTP] with decorators and done callback", () => {
             await new Promise<void>((resolve) => {
                 server = launcher({
                     logger: testLogger,
-                    locals: { port },
+                    locals: { port: 0 },
                     plugins,
                     routes,
                     decorators: new Map([["myDecorator", true]]),
                     done: () => {
                         doneWasCalled = true
+                        const address = server.server.address()
+                        if (address !== null && typeof address === "object") {
+                            base = `http://localhost:${address.port}`
+                        }
                         resolve()
                     },
                 })

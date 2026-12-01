@@ -272,9 +272,10 @@ The rules below must not change by accident:
 - Test files go in `src/__tests__/` with the `*.test.ts` suffix and are named after the module or
   feature they cover (e.g. `launcher.test.ts`, `defaultErrorHandler.test.ts`,
   `staticFiles.test.ts`).
-- HTTP suites start real servers on fixed ports, one per suite, from `19001` upwards (`19010` is the
-  mock JWKS server of `keycloak.test.ts`); give a new suite the next free port. The listen-failure
-  test in `launcher.test.ts` holds the default port `8888`.
+- HTTP suites start real servers with `startServer()` from `src/__tests__/helpers.ts`: it listens on
+  port `0`, so the system picks a free port, and returns `{ server, port, base }`. Don't hard-code
+  ports; other servers a test needs (e.g. the mock JWKS server of `keycloak.test.ts`) listen on `0`
+  too. Only the listen-failure test in `launcher.test.ts` holds a fixed port, the default `8888`.
 - Shared test helpers live in `src/__tests__/helpers.ts`; reuse them instead of redefining them per
   file: `listen()` starts a server and resolves once it listens (never sleep instead), and
   `withNodeEnv()` runs a function with `NODE_ENV` set or unset, then restores it.

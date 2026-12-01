@@ -12,17 +12,13 @@ import { createKeycloakVerifier, keycloakRealmUrl } from "../auth/keycloak.ts"
 // ---------------------------------------------------------------------------
 
 suite("createKeycloakVerifier", () => {
-    const mockPort = 19010
-    const mockBaseUrl = `http://localhost:${mockPort}`
     const testRealm = "test-realm"
-    const issuer = `${mockBaseUrl}/realms/${testRealm}`
     const prefixedRealm = "prefixed-realm"
     const brokenRealm = "broken-realm"
-    const config = {
-        url: mockBaseUrl,
-        realm: testRealm,
-        clientId: "test-client",
-    }
+    // Set once the mock JWKS server listens on the port the system picks.
+    let mockBaseUrl: string
+    let issuer: string
+    let config: { url: string; realm: string; clientId: string }
 
     let privateKey!: CryptoKey
     let jwksServer!: Server
@@ -61,8 +57,12 @@ suite("createKeycloakVerifier", () => {
             }
         })
         await new Promise<void>((resolve) => {
-            jwksServer.listen(mockPort, resolve)
+            jwksServer.listen(0, "localhost", resolve)
         })
+        const { port } = jwksServer.address() as AddressInfo
+        mockBaseUrl = `http://localhost:${port}`
+        issuer = `${mockBaseUrl}/realms/${testRealm}`
+        config = { url: mockBaseUrl, realm: testRealm, clientId: "test-client" }
         await configure({
             sinks: {
                 memory: (record: LogRecord) => {

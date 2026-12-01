@@ -250,6 +250,9 @@ Bootstrap from the package instead of a CDN.
 - The HTTP suites wait for the server to listen through a `listen()` helper instead of fixed sleeps,
   so the suite runs in about a second instead of ten. The Swagger UI suite moved off port 19010,
   which the Keycloak mock JWKS server also binds
+- The HTTP suites and the mock JWKS server listen on port `0`, through a `startServer()` helper that
+  returns the server and its base URL, instead of fixed ports from a registry in `AGENTS.md`; only
+  the listen-failure test holds `8888`
 - Type-level assertions use `Assert` and `Equal` from `@darthcav/ts-utils/type-testing` instead of
   `asserttt`
 - New `defaultErrorHandler` and `staticFiles` suites, and tests for the Boom messages, the Keycloak

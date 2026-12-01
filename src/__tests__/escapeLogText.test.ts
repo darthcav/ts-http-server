@@ -12,7 +12,7 @@ import {
 import type { FastifyInstance, RouteOptions } from "fastify"
 import escapeLogText from "../escapeLogText.ts"
 import type { FSTPlugin } from "../types.ts"
-import { listen } from "./helpers.ts"
+import { startServer } from "./helpers.ts"
 
 /** A backslash, to spell out the escapes the function writes. */
 const BS = "\\"
@@ -43,8 +43,8 @@ suite("escapeLogText", () => {
 // ---------------------------------------------------------------------------
 
 suite("log lines with client input [HTTP]", () => {
-    const port = 19016
-    const base = `http://localhost:${port}`
+    let port: number
+    let base: string
     const formatter = getTextFormatter()
     const lines: string[] = []
     let server: FastifyInstance
@@ -94,14 +94,13 @@ suite("log lines with client input [HTTP]", () => {
             ],
             reset: true,
         })
-        server = await listen({
+        ;({ server, base, port } = await startServer({
             logger: getLogger(["test-app"]),
-            locals: { port },
             plugins: new Map<string, FSTPlugin>([
                 ["@fastify/accepts", { plugin: FastifyAccepts }],
             ]),
             routes,
-        })
+        }))
     })
 
     after(async () => {

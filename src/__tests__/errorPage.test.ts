@@ -7,23 +7,23 @@ import { configure, getLogger, type LogRecord, reset } from "@logtape/logtape"
 import type { FastifyInstance } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
-import { listen } from "./helpers.ts"
+import { startServer } from "./helpers.ts"
 
 /** Text that would reveal the server's files or the template engine. */
 const INTERNALS = /ejs|ENOENT|src[\\/]views|Cannot read properties/
 
 suite("error page without locals.pkg [HTTP]", () => {
-    const port = 19017
+    let base: string
     let server: FastifyInstance
 
     before(async () => {
-        const locals = { port }
-        server = await listen({
+        const locals = {}
+        ;({ server, base } = await startServer({
             logger: getLogger(["test-app"]),
             locals,
             plugins: defaultPlugins({ locals, docs: false }),
             routes: defaultRoutes(),
-        })
+        }))
     })
 
     after(async () => {
@@ -31,7 +31,7 @@ suite("error page without locals.pkg [HTTP]", () => {
     })
 
     test("GET /missing (text/html) → 404 HTML error page", async () => {
-        const res = await fetch(`http://localhost:${port}/missing`, {
+        const res = await fetch(`${base}/missing`, {
             headers: { accept: "text/html" },
         })
         const body = await res.text()
@@ -43,7 +43,7 @@ suite("error page without locals.pkg [HTTP]", () => {
 })
 
 suite("error page that fails to render [HTTP]", () => {
-    const port = 19018
+    let base: string
     const records: LogRecord[] = []
     let server: FastifyInstance
     let baseDir: string
@@ -70,13 +70,13 @@ suite("error page that fails to render [HTTP]", () => {
             ],
             reset: true,
         })
-        const locals = { port, pkg: { name: "app" } }
-        server = await listen({
+        const locals = { pkg: { name: "app" } }
+        ;({ server, base } = await startServer({
             logger: getLogger(["test-app"]),
             locals,
             plugins: defaultPlugins({ locals, baseDir, docs: false }),
             routes: defaultRoutes(),
-        })
+        }))
     })
 
     after(async () => {
@@ -86,7 +86,7 @@ suite("error page that fails to render [HTTP]", () => {
     })
 
     test("GET /missing (text/html) → 404 plain text, without internals", async () => {
-        const res = await fetch(`http://localhost:${port}/missing`, {
+        const res = await fetch(`${base}/missing`, {
             headers: { accept: "text/html" },
         })
         const body = await res.text()

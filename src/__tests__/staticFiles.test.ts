@@ -6,7 +6,7 @@ import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import type { FastifyInstance } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
-import { listen } from "./helpers.ts"
+import { startServer } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // Static files suite
@@ -22,8 +22,7 @@ suite("@fastify/static [HTTP]", () => {
         pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
     }
 
-    const port = 19012
-    const base = `http://localhost:${port}`
+    let base: string
     let baseDir: string
     let server: FastifyInstance
 
@@ -35,12 +34,12 @@ suite("@fastify/static [HTTP]", () => {
         writeFileSync(join(publicDir, ".env"), "SECRET=1")
         writeFileSync(join(publicDir, ".well-known", "security.txt"), "x")
 
-        server = await listen({
+        ;({ server, base } = await startServer({
             logger: testLogger,
-            locals: { ...locals, port },
+            locals,
             plugins: defaultPlugins({ locals, baseDir, docs: false }),
             routes: new Map(),
-        })
+        }))
     })
 
     after(async () => {

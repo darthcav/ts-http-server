@@ -4,7 +4,7 @@ import { getDummyLogger } from "@darthcav/ts-utils"
 import type { FastifyInstance } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
-import { listen } from "./helpers.ts"
+import { startServer } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // Swagger UI asset serving suite
@@ -22,20 +22,19 @@ suite("Swagger UI [HTTP]", () => {
         pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
     }
 
-    const port = 19011
-    const base = `http://localhost:${port}`
+    let base: string
     let server: FastifyInstance
 
     before(async () => {
         // docs: true so the /docs routes are registered whatever NODE_ENV is
         // (production would otherwise disable them).
         const plugins = defaultPlugins({ locals, docs: true })
-        server = await listen({
+        ;({ server, base } = await startServer({
             logger: testLogger,
-            locals: { ...locals, port },
+            locals,
             plugins,
             routes: defaultRoutes(),
-        })
+        }))
     })
 
     after(async () => {

@@ -1,7 +1,9 @@
 import { env } from "node:process"
+import { getDummyLogger } from "@darthcav/ts-utils"
+import type { Logger } from "@logtape/logtape"
 import type { FastifyInstance } from "fastify"
 import launcher from "../launcher.ts"
-import type { LauncherOptions } from "../types.ts"
+import type { LauncherLocals, LauncherOptions } from "../types.ts"
 
 /**
  * Starts a server with {@link launcher} and resolves once it is listening,
@@ -18,6 +20,35 @@ export function listen(
     return new Promise((resolve) => {
         const fastify = launcher({ ...options, done: () => resolve(fastify) })
     })
+}
+
+/**
+ * Starts a server with {@link launcher} on a port the system picks (`0`),
+ * so suites need no port registry and can run in parallel.
+ *
+ * @param options - The launcher options, without `done`; `locals.port` is
+ *   ignored, and `logger` defaults to a dummy logger.
+ * @returns The listening Fastify instance, its port, and its base URL
+ *   (`http://localhost:<port>`, without a trailing slash).
+ */
+export async function startServer(
+    options: Omit<LauncherOptions, "done" | "logger" | "locals"> & {
+        logger?: Logger
+        locals?: LauncherLocals
+    },
+): Promise<{ server: FastifyInstance; port: number; base: string }> {
+    const { logger = getDummyLogger(), locals, ...rest } = options
+    const server = await listen({
+        ...rest,
+        logger,
+        locals: { ...locals, port: 0 },
+    })
+    const address = server.server.address()
+    if (address === null || typeof address === "string") {
+        throw new Error(`Unexpected server address: ${address}`)
+    }
+    const { port } = address
+    return { server, port, base: `http://localhost:${port}` }
 }
 
 /**

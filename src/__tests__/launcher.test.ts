@@ -8,7 +8,7 @@ import FastifyHelmet from "@fastify/helmet"
 import { badRequest, internal } from "@hapi/boom"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import type { FSTPlugin } from "../types.ts"
-import { listen } from "./helpers.ts"
+import { listen, startServer } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // Minimal test logger (no real I/O)
@@ -109,17 +109,15 @@ const routes = new Map<string, RouteOptions>([
 // ---------------------------------------------------------------------------
 
 suite("launcher [HTTP]", () => {
-    const port = 19001
-    const base = `http://localhost:${port}`
-    let server: import("fastify").FastifyInstance
+    let base: string
+    let server: FastifyInstance
 
     before(async () => {
-        server = await listen({
+        ;({ server, base } = await startServer({
             logger: testLogger,
-            locals: { port },
             plugins,
             routes,
-        })
+        }))
     })
 
     after(async () => {
@@ -273,8 +271,7 @@ suite("launcher [HTTP]", () => {
 // ---------------------------------------------------------------------------
 
 suite("launcher plugin onRoute hooks [HTTP]", () => {
-    const port = 19014
-    const base = `http://localhost:${port}`
+    let base: string
     let server: FastifyInstance
 
     // Stands in for onRoute-based plugins such as rate limiters: it tags
@@ -291,9 +288,9 @@ suite("launcher plugin onRoute hooks [HTTP]", () => {
     })
 
     before(async () => {
-        server = await listen({
+        ;({ server, base } = await startServer({
             logger: testLogger,
-            locals: { port, maxConnections: 100 },
+            locals: { maxConnections: 100 },
             plugins: new Map<string, FSTPlugin>([
                 ["@fastify/accepts", { plugin: FastifyAccepts }],
                 ["@fastify/helmet", { plugin: FastifyHelmet }],
@@ -310,7 +307,7 @@ suite("launcher plugin onRoute hooks [HTTP]", () => {
                     },
                 ],
             ]),
-        })
+        }))
     })
 
     after(async () => {
@@ -346,16 +343,15 @@ suite("launcher plugin onRoute hooks [HTTP]", () => {
 // ---------------------------------------------------------------------------
 
 suite("launcher empty host [HTTP]", () => {
-    const port = 19019
     let server: FastifyInstance
 
     before(async () => {
-        server = await listen({
+        ;({ server } = await startServer({
             logger: testLogger,
-            locals: { host: "", port },
+            locals: { host: "" },
             plugins,
             routes,
-        })
+        }))
     })
 
     after(async () => {

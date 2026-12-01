@@ -1,0 +1,88 @@
+import { deepEqual, equal, match, ok } from "node:assert/strict"
+import { suite, test } from "node:test"
+import { getDummyLogger } from "@darthcav/ts-utils"
+import pkg from "../../package.json" with { type: "json" }
+import { createAppOptions } from "../app.ts"
+import type { AppConfig } from "../config.ts"
+import { isHealthBody, readJson, startServer } from "./helpers.ts"
+
+// ---------------------------------------------------------------------------
+// The wiring of src/start.ts, which coverage leaves out
+// ---------------------------------------------------------------------------
+
+const minimal: AppConfig = {
+    host: "localhost",
+    port: 8888,
+    nodeEnv: "staging",
+    warnings: [],
+}
+
+const full: AppConfig = {
+    ...minimal,
+    authPaths: ["/api/**"],
+    authRealm: "my-realm",
+    keycloakAuth: {
+        url: "https://keycloak.example",
+        realm: "my-realm",
+        clientId: "my-client",
+    },
+    trustProxy: "10.0.0.0/8",
+    docs: true,
+}
+
+suite("createAppOptions", () => {
+    test("builds the locals, plugins and routes of a minimal configuration", () => {
+        const logger = getDummyLogger()
+        const options = createAppOptions(minimal, logger)
+
+        equal(options.logger, logger)
+        deepEqual(options.locals, { pkg, host: "localhost", port: 8888 })
+        ok(options.plugins.has("@fastify/static"))
+        ok(options.routes.has("HEALTH"))
+        equal(options.opts, undefined)
+        equal(options.verifyToken, undefined)
+    })
+
+    test("passes the auth, Keycloak, proxy and docs settings on", () => {
+        const options = createAppOptions(full, getDummyLogger())
+
+        deepEqual(options.locals, {
+            pkg,
+            host: "localhost",
+            port: 8888,
+            authPaths: ["/api/**"],
+            authRealm: "my-realm",
+        })
+        deepEqual(options.opts, { trustProxy: "10.0.0.0/8" })
+        equal(typeof options.verifyToken, "function")
+        // docs: true adds Swagger whatever NODE_ENV is.
+        ok(options.plugins.has("@fastify/swagger"))
+    })
+
+    test("logs each configuration warning", (t) => {
+        const logger = getDummyLogger()
+        const warn = t.mock.method(logger, "warn")
+        createAppOptions({ ...minimal, warnings: ["one", "two"] }, logger)
+
+        // Tagged template calls: the warning is the first substitution.
+        deepEqual(
+            warn.mock.calls.map((call) => {
+                const args: readonly unknown[] = call.arguments
+                return args[1]
+            }),
+            ["one", "two"],
+        )
+    })
+
+    test("serves /health with the configured NODE_ENV", async (t) => {
+        const { server, base } = await startServer(
+            createAppOptions(minimal, getDummyLogger()),
+        )
+        t.after(() => server.close())
+
+        const res = await fetch(`${base}/health`)
+        const body = await readJson(res, isHealthBody)
+        equal(body.environment.nodeEnv, "staging")
+        match(res.headers.get("content-type") ?? "", /json/)
+    })
+})

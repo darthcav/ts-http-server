@@ -254,6 +254,9 @@ Bootstrap from the package instead of a CDN.
 - `launcher`: the default `verifyToken` is a named `denyAllTokens` function, `decorators` is typed
   as a `ReadonlyMap` and iterated without the `instanceof Map` check, and the host and port defaults
   are written in the `listen` call
+- `src/start.ts` only reads the environment and runs the launcher in `main()`; the launcher options
+  (locals, plugins, routes, `trustProxy`, the Keycloak verifier, and the configuration warnings) are
+  built by `createAppOptions(config, logger)` in the new `src/app.ts`, which is not exported
 
 ### Tests
 
@@ -271,8 +274,11 @@ Bootstrap from the package instead of a CDN.
 - The main `@fastify/static` instance gets the path traversal tests the Swagger UI suite has. Both
   send the paths through a `getRaw()` helper, because `fetch` resolved `..` and `%2e%2e` before
   sending, so two of the three Swagger UI cases never reached the server
-- Type-level assertions use `Assert` and `Equal` from `@darthcav/ts-utils/type-testing` instead of
-  `asserttt`
+- New `app` suite for `createAppOptions()`, an `index` suite that lists the runtime exports of
+  `src/index.ts`, and a `modules` suite that imports every module under `src/` except `start.ts`:
+  Node's coverage only reports loaded modules, so `src/index.ts` was missing from the report, and a
+  module no test imported would not have failed the 100% threshold- Type-level assertions use
+  `Assert` and `Equal` from `@darthcav/ts-utils/type-testing` instead of `asserttt`
 - New `defaultErrorHandler` and `staticFiles` suites, and tests for the Boom messages, the Keycloak
   path prefix, the Swagger UI layout, the default asset folders, `NODE_ENV` in `/health` and in the
   docs default, health checks rejecting with a non-Error, 404s under a protected glob, and the

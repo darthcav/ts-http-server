@@ -364,6 +364,7 @@ so they are **disabled by default when `NODE_ENV=production`** and enabled other
 src/
   index.ts          # Library entry point
   start.ts          # Application entry point
+  app.ts            # Launcher options of the application, used by start.ts
   config.ts         # Environment variable parser used by start.ts
   escapeLogText.ts  # Escapes client and error text in log messages
   launcher.ts       # Application launcher (returns FastifyInstance)

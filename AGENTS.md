@@ -46,13 +46,16 @@ rules in this file take precedence for anything specific to this repository.
   (`preHandler`, `onResponse`) and `createAuthPreHandler`; `src/handlers/` the 405 handler factory;
   `src/auth/keycloak.ts` `createKeycloakVerifier`; `src/types.ts` the shared types.
 - `src/start.ts` is the application entry point (`npm start` and the Docker image): it reads the
-  environment with `readConfig(env)` from `src/config.ts` and runs the launcher inside `main()` from
-  `@darthcav/ts-utils`. `src/config.ts` is pure: it neither reads `process.env` nor logs, and
-  returns `warnings` for the caller to log. Values that would make the server listen or verify
-  tokens other than intended throw, so the server fails closed: a malformed `API_AUTH_PATHS` glob, a
-  port that is not an integer from 1 to 65535, a `KEYCLOAK_URL` that is not `http:`/`https:`, and a
-  `KEYCLOAK_REALM` with `/`, `\`, `?` or `#`. Neither module, nor `keycloakRealmUrl` in
-  `src/auth/keycloak.ts`, is re-exported from `src/index.ts`.
+  environment with `readConfig(env)` from `src/config.ts`, builds the launcher options with
+  `createAppOptions(config, logger)` from `src/app.ts`, and runs the launcher inside `main()` from
+  `@darthcav/ts-utils`. Keep `src/start.ts` to that: wiring belongs in `src/app.ts`, which is
+  tested, while `src/start.ts` is not. `src/config.ts` is pure: it neither reads `process.env` nor
+  logs, and returns `warnings` for the caller to log. Values that would make the server listen or
+  verify tokens other than intended throw, so the server fails closed: a malformed `API_AUTH_PATHS`
+  glob, a port that is not an integer from 1 to 65535, a `KEYCLOAK_URL` that is not
+  `http:`/`https:`, and a `KEYCLOAK_REALM` with `/`, `\`, `?` or `#`. None of `src/config.ts`,
+  `src/app.ts`, or `keycloakRealmUrl` in `src/auth/keycloak.ts` is re-exported from `src/index.ts`;
+  `src/__tests__/index.test.ts` lists the runtime exports, so update it with the public API.
 - Runtime assets live in `src/`: EJS views in `src/views/` (`layout.ejs` wraps `index.ejs` and
   `_error.ejs`), static files in `src/public/` (with the vendored Bootstrap CSS), and the OpenAPI
   document in `src/openapi/`. The package publishes `dist/` and `src/` (excluding `src/__tests__`),
@@ -137,7 +140,9 @@ since they use `src/` directly; CI runs the check too (`tests.yml` and `publish.
 - **Run the checks**: `npm run lint`, `npm run typecheck`, `npm run doc`, and
   `npm run test:coverage`. The coverage run executes the whole test suite and fails below 100% line,
   branch, and function coverage of `src/` (excluding `src/__tests__`), so every new path needs a
-  test.
+  test. Node only reports the modules a test loads, so `src/__tests__/modules.test.ts` imports every
+  module under `src/` except `src/start.ts` (importing it would start the server and exit): a module
+  no other test covers fails the run.
 - **Update tests** — if the change adds, removes, or modifies user-visible features, add or update
   tests in `src/__tests__/` to cover the new behavior.
 - **Update documentation** — for the same kind of change, update `README.md` (feature descriptions,

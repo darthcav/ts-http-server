@@ -33,6 +33,15 @@ Bootstrap from the package instead of a CDN.
   broke such a glob into pieces that matched no route, leaving the routes public without a warning.
   The server now refuses to start when an entry does not start with `/` or `**`, or has unbalanced
   braces
+- Log messages with client or error text are escaped
+  (`ts-http-server/defaults/defaultErrorHandler/unsanitized-error-log-lines`,
+  `ts-http-server/hooks/onResponse/log-template-and-ip-not-neutralized`). `defaultErrorHandler`
+  logged error messages and stacks as is, so a newline in a validation error path or in an error
+  message forged extra log records. The access log replaced control characters but passed `{`, `}`
+  and `%` through, which LogTape read as template and printf syntax, so a client could hide or
+  rewrite parts of its own record. Control characters are now shown as escapes (`\r\n` instead of
+  `�`), `{`, `}` and `%` are logged literally, the quotes in `Referer` and `User-Agent` are escaped,
+  and a `request.ip` that is not a valid IP address is logged as `-`
 - `defaultErrorHandler`: Boom 500 errors no longer expose their message. The handler copied
   `error.message` into Boom's payload, undoing Boom's generic `An internal server error occurred`.
   The payload is now sent as is, and Boom 5xx errors are logged with their real message and stack

@@ -193,7 +193,11 @@ The rules below must not change by accident:
   request logging is disabled through a `LogController` (not the deprecated top-level
   `disableRequestLogging`), so the `preHandler` and `onResponse` hooks are the access log. They log
   through `request.log`/`reply.log` to keep the request correlation, fall back to `-` for a missing
-  `referer` or `user-agent`, and replace control characters in logged header values (CWE-117).
+  `referer` or `user-agent`, and log `-` for a `request.ip` that is not a valid IP address.
+- Log messages built from client or error text (the access log, `defaultErrorHandler`) pass that
+  text through `escapeLogText()` (`src/escapeLogText.ts`, not exported): it escapes control
+  characters and doubles `{`, `}` and `%`, which the `@logtape/fastify` adapter and LogTape would
+  otherwise read as printf and template syntax (CWE-117).
 - `defaultErrorHandler()`:
     - Boom errors answer with Boom's own payload; never copy `error.message` into it, since Boom
       replaces the message of 500 errors with a generic one.

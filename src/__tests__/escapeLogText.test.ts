@@ -1,0 +1,169 @@
+import { equal } from "node:assert/strict"
+import { request } from "node:http"
+import { after, before, suite, test } from "node:test"
+import FastifyAccepts from "@fastify/accepts"
+import {
+    configure,
+    getLogger,
+    getTextFormatter,
+    type LogRecord,
+    reset,
+} from "@logtape/logtape"
+import type { FastifyInstance, RouteOptions } from "fastify"
+import escapeLogText from "../escapeLogText.ts"
+import type { FSTPlugin } from "../types.ts"
+import { listen } from "./helpers.ts"
+
+/** A backslash, to spell out the escapes the function writes. */
+const BS = "\\"
+
+suite("escapeLogText", () => {
+    test("escapes CR, LF, other control characters and ANSI sequences", () => {
+        equal(
+            escapeLogText("a\r\nb\x00c\x1b[31md\x85"),
+            `a${BS}r${BS}nb${BS}x00c${BS}x1b[31md${BS}x85`,
+        )
+    })
+
+    test("escapes the Unicode line and paragraph separators", () => {
+        equal(escapeLogText("a\u{2028}b\u{2029}c"), `a${BS}u2028b${BS}u2029c`)
+    })
+
+    test("doubles braces and percent signs", () => {
+        equal(escapeLogText("/x{y}%s%%"), "/x{{y}}%%s%%%%")
+    })
+
+    test("leaves ordinary text and tabs alone", () => {
+        equal(escapeLogText("GET /a?b=c\td"), "GET /a?b=c\td")
+    })
+})
+
+// ---------------------------------------------------------------------------
+// The log lines as LogTape renders them, through the Fastify adapter
+// ---------------------------------------------------------------------------
+
+suite("log lines with client input [HTTP]", () => {
+    const port = 19016
+    const base = `http://localhost:${port}`
+    const formatter = getTextFormatter()
+    const lines: string[] = []
+    let server: FastifyInstance
+
+    const routes = new Map<string, RouteOptions>([
+        [
+            "SETTINGS",
+            {
+                method: "POST",
+                url: "/settings",
+                schema: {
+                    body: {
+                        type: "object",
+                        additionalProperties: { type: "string" },
+                    },
+                },
+                handler: async () => ({ ok: true }),
+            },
+        ],
+        [
+            "ITEM",
+            {
+                method: "GET",
+                url: "/items/:id",
+                handler: async (request) => {
+                    const { id } = request.params as { id: string }
+                    throw new Error(`Item ${id} not found`)
+                },
+            },
+        ],
+    ])
+
+    before(async () => {
+        await configure({
+            sinks: {
+                memory: (record: LogRecord) => {
+                    lines.push(formatter(record))
+                },
+            },
+            loggers: [
+                { category: [], sinks: ["memory"], lowestLevel: "debug" },
+                {
+                    category: ["logtape", "meta"],
+                    sinks: [],
+                    parentSinks: "override",
+                },
+            ],
+            reset: true,
+        })
+        server = await listen({
+            logger: getLogger(["test-app"]),
+            locals: { port },
+            plugins: new Map<string, FSTPlugin>([
+                ["@fastify/accepts", { plugin: FastifyAccepts }],
+            ]),
+            routes,
+        })
+    })
+
+    after(async () => {
+        await server.close()
+        await reset()
+    })
+
+    /** The rendered records that mention `marker`. */
+    const linesWith = (marker: string): string[] =>
+        lines.filter((line) => line.includes(marker))
+
+    test("a client error message cannot add a log record", async () => {
+        const res = await fetch(`${base}/settings`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            // An object, which AJV cannot coerce to the string the schema wants.
+            body: JSON.stringify({ "x\nFORGED-A {reqId}": {} }),
+        })
+        equal(res.status, 400)
+        const [line, ...rest] = linesWith("FORGED-A")
+        equal(rest.length, 0)
+        // One physical line, with the client's text rendered literally.
+        equal(line?.trimEnd().split("\n").length, 1)
+        equal(line?.includes(`x${BS}nFORGED-A {reqId}`), true)
+    })
+
+    test("a server error message cannot add a log record", async () => {
+        const res = await fetch(`${base}/items/abc%0AFORGED-B%7Bx%7D`)
+        equal(res.status, 500)
+        const [line, ...rest] = linesWith("Unhandled error: Error: Item")
+        equal(rest.length, 0)
+        equal(line?.trimEnd().split("\n").length, 1)
+        equal(line?.includes(`Item abc${BS}nFORGED-B{x} not found`), true)
+    })
+
+    test("the access log renders the URL, Referer and User-Agent literally", async () => {
+        // node:http sends the braces as is, where fetch would encode them.
+        const status = await new Promise<number | undefined>((resolve) => {
+            request(
+                {
+                    port,
+                    path: "/x{y}%25s",
+                    headers: {
+                        referer: "https://ref.example/{{x}}%%41",
+                        "user-agent": `probe {*} {reqId} %s "q" ${BS} ACCESS`,
+                    },
+                },
+                (res) => {
+                    res.resume()
+                    res.on("end", () => resolve(res.statusCode))
+                },
+            ).end()
+        })
+        equal(status, 404)
+        const [line, ...rest] = linesWith("ACCESS")
+        equal(rest.length, 0)
+        equal(line?.includes("-- GET /x{y}%25s HTTP/1.1 404 "), true)
+        equal(
+            line?.includes(
+                `"https://ref.example/{{x}}%%41" "probe {*} {reqId} %s ${BS}"q${BS}" ${BS}${BS} ACCESS"`,
+            ),
+            true,
+        )
+    })
+})

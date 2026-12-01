@@ -17,7 +17,8 @@ A TypeScript wrapper HTTP server for Node.js >= 26 based upon [Fastify](https://
 - Error responses never expose internal error messages: Boom errors keep their client-facing
   payload, and any other error answers with its status reason phrase only (e.g. `400 Bad Request`
   for an invalid JSON body)
-- Access logging via `onResponse` hook — `info` for 2xx/3xx, `error` for 4xx/5xx
+- Access logging via `onResponse` hook — `info` for 2xx/3xx, `error` for 4xx/5xx; client-supplied
+  text (URL, `Referer`, `User-Agent`, error messages) is logged literally, on one line
 - Default plugin set: accepts, CORS, compression, ETag, Helmet CSP, EJS views, static files,
   Swagger, and Swagger UI
 - Static files served from `src/public/`, except dotfiles and hidden directories (e.g. `.env`,
@@ -319,6 +320,7 @@ src/
   index.ts          # Library entry point
   start.ts          # Application entry point
   config.ts         # Environment variable parser used by start.ts
+  escapeLogText.ts  # Escapes client and error text in log messages
   launcher.ts       # Application launcher (returns FastifyInstance)
   types.ts          # Shared type definitions
   auth/             # Authentication utilities

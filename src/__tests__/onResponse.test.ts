@@ -76,8 +76,11 @@ suite("onResponse access logging", () => {
         // Exactly one log line: no embedded newline/carriage return survives.
         doesNotMatch(line, /[\r\n]/)
         equal(line.split("\n").length, 1)
-        // The control bytes are replaced by the Unicode replacement character.
-        match(line, /�/)
+        // The control bytes are escaped, so the line shows what was sent.
+        match(
+            line,
+            /"https:\/\/evil\\r\\n127\.0\.0\.1 -- GET \/admin" "ua\\nINJECTED"/,
+        )
     })
 
     test("sanitizes control characters in the request URL", async () => {
@@ -88,7 +91,18 @@ suite("onResponse access logging", () => {
         )
         const line = captured[0]?.line ?? ""
         doesNotMatch(line, /[\r\n]/)
-        match(line, /\/path��fake-line/)
+        match(line, /\/path\\r\\nfake-line/)
+    })
+
+    test("logs the address only when request.ip is a valid IP", async () => {
+        const captured: Captured[] = []
+        await onResponse(makeRequest({ ip: "::1" }), makeReply(200, captured))
+        await onResponse(
+            makeRequest({ ip: "10.9.9.9 -- GET /admin" }),
+            makeReply(200, captured),
+        )
+        match(captured[0]?.line ?? "", /^::1 -- GET \/ /)
+        match(captured[1]?.line ?? "", /^- -- GET \/ /)
     })
 
     test("renders a dash when Referer and User-Agent are absent", async () => {

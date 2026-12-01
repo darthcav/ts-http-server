@@ -1,6 +1,7 @@
 import { STATUS_CODES } from "node:http"
 import { isBoom } from "@hapi/boom"
 import type { FastifyError, FastifyReply, FastifyRequest } from "fastify"
+import escapeLogText from "../escapeLogText.ts"
 
 /** Returns `code` when it is an HTTP error status (4xx or 5xx). */
 function errorStatus(code: number | undefined): number | undefined {
@@ -50,7 +51,8 @@ async function sendError(
  * already set on the reply, else 500. The client receives only the HTTP status
  * reason phrase (e.g. `"Bad Request"`), never the error's message or stack;
  * the real error is logged (5xx via `request.log.error` with its stack, 4xx
- * via `request.log.info`).
+ * via `request.log.info`), escaped with `escapeLogText()` since it can
+ * carry client input.
  *
  * @param error - The Fastify or Boom error that triggered the handler.
  * @param request - The Fastify request associated with the error.
@@ -68,7 +70,9 @@ export default async function defaultErrorHandler(
         // undo Boom's generic message for 500 errors.
         const { statusCode, payload } = error.output
         if (error.isServer) {
-            request.log.error(`Server error: ${error.stack ?? error.message}`)
+            request.log.error(
+                `Server error: ${escapeLogText(error.stack ?? error.message)}`,
+            )
         }
         reply.status(statusCode)
         return sendError(
@@ -88,9 +92,11 @@ export default async function defaultErrorHandler(
     reply.status(status)
 
     if (status >= 500) {
-        request.log.error(`Unhandled error: ${error.stack ?? error.message}`)
+        request.log.error(
+            `Unhandled error: ${escapeLogText(error.stack ?? error.message)}`,
+        )
     } else {
-        request.log.info(`Client error: ${error.message}`)
+        request.log.info(`Client error: ${escapeLogText(error.message)}`)
     }
 
     const safeMessage =

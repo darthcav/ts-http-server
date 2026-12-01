@@ -1,4 +1,5 @@
 import type { FastifyReply, FastifyRequest } from "fastify"
+import escapeLogText from "../escapeLogText.ts"
 
 /**
  * Browser-initiated probe paths answered with an empty `204 No Content` instead
@@ -22,6 +23,8 @@ const NO_CONTENT_PATHS = new Set([
  * fastify.addHook("preHandler", preHandler)
  * ```
  *
+ * The URL and the address are escaped with `escapeLogText()`.
+ *
  * Uses `request.log.debug` so each log record is automatically correlated with
  * the request ID assigned by Fastify.
  *
@@ -37,7 +40,7 @@ export default async function preHandler(
     reply: FastifyReply,
 ): Promise<void> {
     request.log.debug(
-        `Incoming request [${request.id}]: ${request.method} ${request.url} HTTP/${request.raw.httpVersion} from ${request.ip}`,
+        `Incoming request [${request.id}]: ${request.method} ${escapeLogText(request.url)} HTTP/${request.raw.httpVersion} from ${escapeLogText(request.ip)}`,
     )
 
     if (NO_CONTENT_PATHS.has(request.url)) {

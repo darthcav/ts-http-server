@@ -40,10 +40,13 @@ suite("request decompression [HTTP]", () => {
         mock.restoreAll()
     })
 
+    // The responses stay uncompressed: fetch would decompress them with the
+    // same zlib factories in this process, and count as server calls.
     const post = (path: string, encoding: string, body: Buffer) =>
         fetch(`${base}${path}`, {
             method: "POST",
             headers: {
+                "accept-encoding": "identity",
                 "content-type": "application/json",
                 "content-encoding": encoding,
             },
@@ -91,6 +94,7 @@ suite("request decompression [HTTP]", () => {
         const res = await fetch(`${base}/any/path`, {
             method: "OPTIONS",
             headers: {
+                "accept-encoding": "identity",
                 "content-type": "application/json",
                 "content-encoding": "br",
             },

@@ -5,52 +5,49 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
 
 suite("createMethodNotAllowedHandler", () => {
-    // Minimal reply stub recording the last `Allow` header value.
-    function makeReply(): { reply: FastifyReply; allow: () => string } {
-        let allow = ""
-        const reply = {
-            header: (name: string, value: string) => {
-                if (name === "allow") {
-                    allow = value
-                }
-                return reply
+    // Fastify route handlers carry a `this: FastifyInstance` context; the
+    // handler uses neither it nor its arguments, so bare stubs suffice.
+    const server = {} as FastifyInstance
+    const request = {} as FastifyRequest
+    const reply = {} as FastifyReply
+
+    /** Calls the handler and returns the Boom error it throws. */
+    async function thrown(allowedMethods: string[]): Promise<Boom> {
+        const handler = createMethodNotAllowedHandler(allowedMethods)
+        let error: Boom | undefined
+        await rejects(
+            async () => handler.call(server, request, reply),
+            (e: Boom) => {
+                error = e
+                return true
             },
-        } as unknown as FastifyReply
-        return { reply, allow: () => allow }
+        )
+        return error as Boom
     }
 
-    const request = {} as FastifyRequest
-    // Fastify route handlers carry a `this: FastifyInstance` context; the
-    // handler does not use it, so a bare stub suffices for invocation.
-    const server = {} as FastifyInstance
+    test("throws a Boom 405 error", async () => {
+        const error = await thrown(["GET", "HEAD"])
+        equal(error.isBoom, true)
+        equal(error.output.statusCode, 405)
+    })
 
-    test("joins the allowed methods into the Allow header", async () => {
-        const { reply, allow } = makeReply()
-        const handler = createMethodNotAllowedHandler(["GET", "HEAD", "POST"])
-
-        await rejects(async () => handler.call(server, request, reply))
-        equal(allow(), "GET, HEAD, POST")
+    test("joins the allowed methods into the Allow header of the error", async () => {
+        const error = await thrown(["GET", "HEAD", "POST"])
+        equal(error.output.headers["Allow"], "GET, HEAD, POST")
     })
 
     test("emits a single method without a separator", async () => {
-        const { reply, allow } = makeReply()
-        const handler = createMethodNotAllowedHandler(["GET"])
-
-        await rejects(async () => handler.call(server, request, reply))
-        equal(allow(), "GET")
+        const error = await thrown(["GET"])
+        equal(error.output.headers["Allow"], "GET")
     })
 
-    test("throws a Boom 405 error", async () => {
-        const { reply } = makeReply()
-        const handler = createMethodNotAllowedHandler(["GET", "HEAD"])
-
+    test("keeps the methods it was created with", async () => {
+        const methods = ["GET"]
+        const handler = createMethodNotAllowedHandler(methods)
+        methods.push("POST")
         await rejects(
             async () => handler.call(server, request, reply),
-            (error: Boom) => {
-                equal(error.isBoom, true)
-                equal(error.output.statusCode, 405)
-                return true
-            },
+            (e: Boom) => e.output.headers["Allow"] === "GET",
         )
     })
 })

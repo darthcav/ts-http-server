@@ -31,7 +31,7 @@ export function createAuthPreHandler(
     const isProtected = picomatch(authPaths, { dot: true })
     return async function authPreHandler(
         request: FastifyRequest,
-        reply: FastifyReply,
+        _reply: FastifyReply,
     ): Promise<void> {
         if (!isProtected(request.routeOptions.url ?? "")) {
             return
@@ -40,8 +40,9 @@ export function createAuthPreHandler(
             request.headers.authorization,
         )
         if (!isAuthorized) {
-            reply.header("www-authenticate", `Bearer realm="${realm}"`)
-            throw unauthorized("Missing or invalid bearer token")
+            const error = unauthorized("Missing or invalid bearer token")
+            error.output.headers["WWW-Authenticate"] = `Bearer realm="${realm}"`
+            throw error
         }
     }
 }

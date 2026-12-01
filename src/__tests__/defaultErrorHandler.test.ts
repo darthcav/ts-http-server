@@ -1,7 +1,8 @@
-import { equal, ok } from "node:assert/strict"
+import { equal, match, ok } from "node:assert/strict"
 import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import FastifyAccepts from "@fastify/accepts"
+import { tooManyRequests, unauthorized } from "@hapi/boom"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import type { FSTPlugin } from "../types.ts"
 import { listen } from "./helpers.ts"
@@ -46,6 +47,28 @@ const routes = new Map<string, RouteOptions>([
             url: "/error-599",
             handler: async () =>
                 errorWithStatus(599, "network connect timeout error"),
+        },
+    ],
+    [
+        "BOOM_RETRY_AFTER",
+        {
+            method: "GET",
+            url: "/boom-retry-after",
+            handler: async () => {
+                const error = tooManyRequests()
+                error.output.headers["Retry-After"] = "30"
+                throw error
+            },
+        },
+    ],
+    [
+        "BOOM_CHALLENGE",
+        {
+            method: "GET",
+            url: "/boom-challenge",
+            handler: async () => {
+                throw unauthorized(null, "Basic", { realm: "files" })
+            },
         },
     ],
     [
@@ -128,6 +151,39 @@ suite("defaultErrorHandler [HTTP]", () => {
         equal(status, 599)
         equal(body.message, "Internal Server Error")
         ok(!JSON.stringify(body).includes("connect timeout"))
+    })
+
+    test("sends the headers of a Boom error", async () => {
+        const res = await fetch(`${base}/boom-retry-after`, {
+            headers: { accept: "application/json" },
+        })
+        equal(res.status, 429)
+        equal(res.headers.get("retry-after"), "30")
+    })
+
+    test("sends the WWW-Authenticate challenge of a Boom 401", async () => {
+        const res = await fetch(`${base}/boom-challenge`, {
+            headers: { accept: "text/plain" },
+        })
+        equal(res.status, 401)
+        equal(res.headers.get("www-authenticate"), 'Basic realm="files"')
+    })
+
+    test("sends the Boom headers with an HTML error too", async () => {
+        const res = await fetch(`${base}/boom-retry-after`, {
+            headers: { accept: "text/html" },
+        })
+        equal(res.status, 429)
+        equal(res.headers.get("retry-after"), "30")
+    })
+
+    test("an HTML request without @fastify/view → plain text", async () => {
+        const res = await fetch(`${base}/missing`, {
+            headers: { accept: "text/html" },
+        })
+        equal(res.status, 404)
+        match(res.headers.get("content-type") ?? "", /^text\/plain/)
+        equal(await res.text(), "Not Found :: Not Found")
     })
 
     test("an error without a stack → 500", async () => {

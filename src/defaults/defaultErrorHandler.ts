@@ -54,7 +54,8 @@ async function sendError(
  * - `application/json` — JSON payload.
  * - Otherwise — plain-text.
  *
- * Boom errors answer with the status and payload of `error.output`. Boom
+ * Boom errors answer with the status, headers, and payload of `error.output`
+ * (e.g. `WWW-Authenticate`, `Allow`, or `Retry-After`). Boom
  * itself replaces the message of `500` errors with a generic one; Boom server
  * (5xx) errors are logged via `request.log.error` with their real message and
  * stack. Use Boom errors for intentional, client-facing messages.
@@ -81,13 +82,13 @@ export default async function defaultErrorHandler(
     if (isBoom(error)) {
         // Send Boom's payload as is: copying `error.message` into it would
         // undo Boom's generic message for 500 errors.
-        const { statusCode, payload } = error.output
+        const { statusCode, headers, payload } = error.output
         if (error.isServer) {
             request.log.error(
                 `Server error: ${escapeLogText(error.stack ?? error.message)}`,
             )
         }
-        reply.status(statusCode)
+        reply.status(statusCode).headers(headers)
         return sendError(
             reply,
             request,

@@ -207,8 +207,10 @@ The rules below must not change by accident:
   characters and doubles `{`, `}` and `%`, which the `@logtape/fastify` adapter and LogTape would
   otherwise read as printf and template syntax (CWE-117).
 - `defaultErrorHandler()`:
-    - Boom errors answer with Boom's own payload; never copy `error.message` into it, since Boom
-      replaces the message of 500 errors with a generic one.
+    - Boom errors answer with Boom's own payload and headers (`error.output.headers`, e.g.
+      `WWW-Authenticate`, `Allow`, `Retry-After`); never copy `error.message` into the payload,
+      since Boom replaces the message of 500 errors with a generic one. Set response headers of an
+      error on the Boom error, not on the reply.
     - Other errors never expose their message or stack. The status is the error's own 4xx/5xx
       `statusCode` (set on Fastify's errors), else a 4xx/5xx status already set on the reply, else
       500; the body carries only the status reason phrase.

@@ -92,6 +92,10 @@ Bootstrap from the package instead of a CDN.
   replaces it. The image sets `HOST=0.0.0.0`, so `docker run -p` works without `-e HOST`, has a
   `HEALTHCHECK` on `/health`, copies the app with `COPY --chown` instead of a second `chown -R`
   layer, and no longer ships `.env.example`
+- `defaultErrorHandler` sends the headers of Boom errors (`error.output.headers`). They were
+  dropped, so a Boom `401` lost its `WWW-Authenticate` challenge and a `429` its `Retry-After`.
+  `createMethodNotAllowedHandler` and the auth `preHandler` now set `Allow` and `WWW-Authenticate`
+  on the Boom error instead of on the reply
 - `defaultErrorHandler`: Boom 500 errors no longer expose their message. The handler copied
   `error.message` into Boom's payload, undoing Boom's generic `An internal server error occurred`.
   The payload is now sent as is, and Boom 5xx errors are logged with their real message and stack

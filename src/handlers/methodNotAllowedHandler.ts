@@ -17,15 +17,14 @@ import type { RouteOptions } from "fastify"
  *
  * @param allowedMethods - The HTTP methods permitted on the route, joined into
  *   the `Allow` response header (e.g. `["GET", "HEAD"]`).
- * @returns A Fastify route handler that sets the `Allow` header and throws a
- *   Boom `405` error.
+ * @returns A Fastify route handler that throws a Boom `405` error carrying
+ *   the `Allow` header, which {@link defaultErrorHandler} sends.
  */
 export function createMethodNotAllowedHandler(
     allowedMethods: string[],
 ): RouteOptions["handler"] {
-    const allow = allowedMethods.join(", ")
-    return async (_request, reply) => {
-        reply.header("allow", allow)
-        throw methodNotAllowed()
+    const allow = [...allowedMethods]
+    return async () => {
+        throw methodNotAllowed(undefined, undefined, allow)
     }
 }

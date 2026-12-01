@@ -291,23 +291,28 @@ npm run doc
 `npm start` and the Docker image read these environment variables, listed in `.env.example`
 (`npm start` also loads `.env.local` when it exists):
 
-| Variable                | Default     | Description                                                                                                                                                                                                                              |
-| ----------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `HOST`                  | `localhost` | Bind address (use `0.0.0.0` in containers)                                                                                                                                                                                               |
-| `CONTAINER_EXPOSE_PORT` | `8888`      | Port the server listens on                                                                                                                                                                                                               |
-| `TRUST_PROXY`           | `false`     | `true`/`false`, or a comma-separated IP/CIDR allowlist                                                                                                                                                                                   |
-| `ENABLE_DOCS`           | unset       | `true`/`false` to force Swagger UI (`/docs`) on/off; see note below                                                                                                                                                                      |
-| `API_AUTH_PATHS`        | unset       | Comma-separated picomatch globs for protected routes (e.g. `/api/**`, `/{api,docs}/**`); the commas inside `{}` belong to the glob. An entry that does not start with `/` or `**`, or has unbalanced braces, stops the server at startup |
-| `KEYCLOAK_URL`          | unset       | Keycloak server base URL                                                                                                                                                                                                                 |
-| `KEYCLOAK_REALM`        | unset       | Keycloak realm name; also used as the `WWW-Authenticate` realm label                                                                                                                                                                     |
-| `KEYCLOAK_CLIENT_ID`    | unset       | Client ID registered in the realm; verified as the token `aud` claim                                                                                                                                                                     |
-| `NODE_ENV`              | unset       | `production` turns the docs off by default; reported by `/health`                                                                                                                                                                        |
+| Variable                | Default     | Description                                                                           |
+| ----------------------- | ----------- | ------------------------------------------------------------------------------------- |
+| `HOST`                  | `localhost` | Bind address (use `0.0.0.0` in containers)                                            |
+| `CONTAINER_EXPOSE_PORT` | `8888`      | Port the server listens on                                                            |
+| `TRUST_PROXY`           | `false`     | `true`/`false`, or a comma-separated IP/CIDR allowlist                                |
+| `ENABLE_DOCS`           | unset       | `true`/`false` to force Swagger UI (`/docs`) on/off; see note below                   |
+| `API_AUTH_PATHS`        | unset       | Comma-separated picomatch globs for protected routes (e.g. `/api/**`); see note below |
+| `KEYCLOAK_URL`          | unset       | Keycloak server base URL                                                              |
+| `KEYCLOAK_REALM`        | unset       | Keycloak realm name; also used as the `WWW-Authenticate` realm label                  |
+| `KEYCLOAK_CLIENT_ID`    | unset       | Client ID registered in the realm; verified as the token `aud` claim                  |
+| `NODE_ENV`              | unset       | `production` turns the docs off by default; reported by `/health`                     |
 
 Proxy trust is **disabled by default** so `X-Forwarded-For` (and therefore `request.ip`, used in
 access logs) cannot be spoofed. Enable `TRUST_PROXY` only behind a trusted reverse proxy, preferably
 with an explicit IP/CIDR allowlist rather than `true`. A hop count (e.g. `TRUST_PROXY=1`) is
 rejected with a warning and leaves proxy trust disabled, since it cannot validate the immediate
 peer.
+
+`API_AUTH_PATHS` keeps the commas of a picomatch brace list inside its glob:
+`/api/**,/{health,docs}` holds two globs. The server refuses to start when an entry does not start
+with `/` or `**`, or has unbalanced braces, since such a glob would match no route and leave it
+public.
 
 Swagger UI (`/docs`) and the OpenAPI document publish the full endpoint map without authentication,
 so they are **disabled by default when `NODE_ENV=production`** and enabled otherwise. Set

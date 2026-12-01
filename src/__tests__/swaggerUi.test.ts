@@ -5,7 +5,7 @@ import { isString } from "@darthcav/ts-utils/core"
 import type { FastifyInstance } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
-import { readJson, shape, startServer } from "./helpers.ts"
+import { getRaw, readJson, shape, startServer } from "./helpers.ts"
 
 /** The fields of the OpenAPI document the tests read. */
 const isOpenApiBody = shape<{ openapi: string }>({ openapi: isString })
@@ -27,13 +27,14 @@ suite("Swagger UI [HTTP]", () => {
     }
 
     let base: string
+    let port: number
     let server: FastifyInstance
 
     before(async () => {
         // docs: true so the /docs routes are registered whatever NODE_ENV is
         // (production would otherwise disable them).
         const plugins = defaultPlugins({ locals, docs: true })
-        ;({ server, base } = await startServer({
+        ;({ server, port, base } = await startServer({
             logger: testLogger,
             locals,
             plugins,
@@ -79,6 +80,7 @@ suite("Swagger UI [HTTP]", () => {
     test("rejects path traversal out of the Swagger UI asset directory", async () => {
         // Both the plain and the percent-encoded form must be refused; the
         // latter is the non-canonical variant behind GHSA-83w8-p2f5-377r.
+        // Sent unchanged: fetch would resolve the first two to /package.json.
         const paths = [
             "/docs/static/../../package.json",
             "/docs/static/%2e%2e/%2e%2e/package.json",
@@ -86,12 +88,8 @@ suite("Swagger UI [HTTP]", () => {
         ]
 
         for (const path of paths) {
-            const res = await fetch(`${base}${path}`, { redirect: "manual" })
-            const body = await res.text()
-            ok(
-                res.status >= 400,
-                `${path} should not be served (${res.status})`,
-            )
+            const { status, body } = await getRaw(port, path)
+            ok(status >= 400, `${path} should not be served (${status})`)
             ok(!body.includes('"@darthcav/ts-http-server"'))
         }
     })

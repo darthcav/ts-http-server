@@ -25,13 +25,13 @@ suite("vendored Bootstrap", () => {
     for (const [file, source] of [
         ["bootstrap.min.css", "bootstrap/dist/css/bootstrap.min.css"],
         ["LICENSE", "bootstrap/LICENSE"],
-    ]) {
+    ] as const) {
         test(`${file} matches the installed bootstrap package`, () => {
             const installed = readFileSync(
-                fileURLToPath(import.meta.resolve(source ?? "")),
+                fileURLToPath(import.meta.resolve(source)),
             )
             ok(
-                readFileSync(join(vendorDir, file ?? "")).equals(installed),
+                readFileSync(join(vendorDir, file)).equals(installed),
                 `src/public/vendor/bootstrap/${file} differs from ${source}: run \`npm run vendor\``,
             )
         })

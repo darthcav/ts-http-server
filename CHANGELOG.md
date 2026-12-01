@@ -258,6 +258,9 @@ Bootstrap from the package instead of a CDN.
 - Tests read JSON bodies through `readJson(res, guard)`, which checks them with type guards
   (`isErrorBody`, `isMessageBody`, `isHealthBody`, built from `@darthcav/ts-utils/core` guards),
   instead of casting `res.json()`
+- The main `@fastify/static` instance gets the path traversal tests the Swagger UI suite has. Both
+  send the paths through a `getRaw()` helper, because `fetch` resolved `..` and `%2e%2e` before
+  sending, so two of the three Swagger UI cases never reached the server
 - Type-level assertions use `Assert` and `Equal` from `@darthcav/ts-utils/type-testing` instead of
   `asserttt`
 - New `defaultErrorHandler` and `staticFiles` suites, and tests for the Boom messages, the Keycloak

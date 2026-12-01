@@ -1,3 +1,4 @@
+import { request } from "node:http"
 import { env } from "node:process"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import {
@@ -255,4 +256,34 @@ export function portOf(server: {
         throw new Error(`Unexpected server address: ${address}`)
     }
     return address.port
+}
+
+/**
+ * Sends `GET <path>` to `localhost:<port>` with the path exactly as given.
+ * `fetch` resolves `..` and `%2e%2e` segments before it sends a request,
+ * so path traversal tests need this instead.
+ *
+ * @param port - The port the server listens on.
+ * @param path - The request target, sent unchanged.
+ * @returns The status code and the body as text.
+ */
+export function getRaw(
+    port: number,
+    path: string,
+): Promise<{ status: number; body: string }> {
+    return new Promise((resolve, reject) => {
+        request({ host: "localhost", port, path }, (res) => {
+            let body = ""
+            res.setEncoding("utf8")
+            res.on("data", (chunk: string) => {
+                body += chunk
+            })
+            res.on("end", () =>
+                resolve({ status: Number(res.statusCode), body }),
+            )
+            res.on("error", reject)
+        })
+            .on("error", reject)
+            .end()
+    })
 }

@@ -58,6 +58,10 @@ Bootstrap from the package instead of a CDN.
   README showed served `/docs`, the OpenAPI document (with the Keycloak discovery URL), and the
   runtime paths of the home page to anonymous clients. Set `ENABLE_DOCS=true` or another `NODE_ENV`
   to opt back in
+- `createKeycloakVerifier()` accepts access tokens only
+  (`ts-http-server/auth/keycloak-verifier-no-token-type-or-exp-binding`). It accepted any RS256
+  token of the realm whose audience was the client, including ID tokens, logout tokens, and tokens
+  without `exp`. Tokens now need `exp` and `iat`, and Keycloak's `typ` claim must be `Bearer`
 - `defaultErrorHandler`: Boom 500 errors no longer expose their message. The handler copied
   `error.message` into Boom's payload, undoing Boom's generic `An internal server error occurred`.
   The payload is now sent as is, and Boom 5xx errors are logged with their real message and stack

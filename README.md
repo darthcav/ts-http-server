@@ -210,8 +210,10 @@ To protect routes with Keycloak JWT authentication, create a verifier with `crea
 and list the protected routes in `locals.authPaths` as
 [picomatch](https://github.com/micromatch/picomatch) glob patterns. The verifier checks bearer
 tokens against the realm's JWKS endpoint, caches the public keys, and refetches them when the realm
-rotates its keys. The bundled server (`npm start` or the Docker image) does this from the
-`API_AUTH_PATHS` and `KEYCLOAK_*` variables (see [Configuration](#configuration)).
+rotates its keys. It accepts access tokens only (Keycloak's `typ` claim `Bearer`, with `exp` and
+`iat`): ID and logout tokens issued to the same client are rejected. The bundled server (`npm start`
+or the Docker image) does this from the `API_AUTH_PATHS` and `KEYCLOAK_*` variables (see
+[Configuration](#configuration)).
 
 ```ts
 import { createKeycloakVerifier, type KeycloakAuthConfig } from "@darthcav/ts-http-server"

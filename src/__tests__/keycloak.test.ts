@@ -60,9 +60,9 @@ suite("createKeycloakVerifier", () => {
         })
     })
 
-    /** Creates a valid JWT signed with the test key. */
+    /** Creates a valid access token signed with the test key. */
     async function validToken(): Promise<string> {
-        return new SignJWT({})
+        return new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer(issuer)
             .setAudience(config.clientId)
@@ -133,6 +133,59 @@ suite("createKeycloakVerifier", () => {
         equal(await verify(`Bearer ${token}`), false)
     })
 
+    test("returns false for an ID token of the same client", async () => {
+        const verify = createKeycloakVerifier(config)
+        const token = await new SignJWT({ typ: "ID" })
+            .setProtectedHeader({ alg: "RS256", kid: "test-key-1", typ: "JWT" })
+            .setIssuer(issuer)
+            .setAudience(config.clientId)
+            .setIssuedAt()
+            .setExpirationTime("1h")
+            .sign(privateKey)
+        equal(await verify(`Bearer ${token}`), false)
+    })
+
+    test("returns false for a logout token without exp", async () => {
+        const verify = createKeycloakVerifier(config)
+        const token = await new SignJWT({ typ: "Logout" })
+            .setProtectedHeader({ alg: "RS256", kid: "test-key-1", typ: "JWT" })
+            .setIssuer(issuer)
+            .setAudience(config.clientId)
+            .setIssuedAt()
+            .sign(privateKey)
+        equal(await verify(`Bearer ${token}`), false)
+    })
+
+    test("returns false for an access token without exp or iat", async () => {
+        const verify = createKeycloakVerifier(config)
+        const noExp = await new SignJWT({ typ: "Bearer" })
+            .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
+            .setIssuer(issuer)
+            .setAudience(config.clientId)
+            .setIssuedAt()
+            .sign(privateKey)
+        const noIat = await new SignJWT({ typ: "Bearer" })
+            .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
+            .setIssuer(issuer)
+            .setAudience(config.clientId)
+            .setExpirationTime("1h")
+            .sign(privateKey)
+        equal(await verify(`Bearer ${noExp}`), false)
+        equal(await verify(`Bearer ${noIat}`), false)
+    })
+
+    test("returns false for a token without a typ claim", async () => {
+        const verify = createKeycloakVerifier(config)
+        const token = await new SignJWT({})
+            .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
+            .setIssuer(issuer)
+            .setAudience(config.clientId)
+            .setIssuedAt()
+            .setExpirationTime("1h")
+            .sign(privateKey)
+        equal(await verify(`Bearer ${token}`), false)
+    })
+
     test("returns false for a malformed token string", async () => {
         const verify = createKeycloakVerifier(config)
         equal(await verify("Bearer not-a-real-jwt"), false)
@@ -144,7 +197,7 @@ suite("createKeycloakVerifier", () => {
             url: `${mockBaseUrl}/auth/`,
             realm: prefixedRealm,
         })
-        const token = await new SignJWT({})
+        const token = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer(`${mockBaseUrl}/auth/realms/${prefixedRealm}`)
             .setAudience(config.clientId)

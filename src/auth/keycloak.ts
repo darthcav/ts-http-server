@@ -26,8 +26,11 @@ export function keycloakRealmUrl(
  * The verifier extracts the bearer token from the `Authorization` header,
  * verifies the JWT signature against the realm's public keys, and validates
  * the issuer and audience (`config.clientId`) claims, restricting the accepted
- * signature algorithm to `RS256`. Any verification failure returns `false`
- * without throwing.
+ * signature algorithm to `RS256`. It accepts access tokens only: the token
+ * must carry `exp` and `iat`, and Keycloak's `typ` claim must be `Bearer`,
+ * so ID tokens (`typ: "ID"`) and logout tokens (`typ: "Logout"`, without
+ * `exp`) of the same realm and client are rejected. Any verification failure
+ * returns `false` without throwing.
  *
  * @param config - Keycloak realm and client configuration.
  * @returns An async {@link TokenVerifier} that returns `true` if the bearer
@@ -49,12 +52,15 @@ export function createKeycloakVerifier(
         }
         const token = authorizationHeader.slice(7)
         try {
-            await jwtVerify(token, JWKS, {
+            const { payload } = await jwtVerify(token, JWKS, {
                 issuer,
                 audience: config.clientId,
                 algorithms: ["RS256"],
+                requiredClaims: ["exp", "iat"],
             })
-            return true
+            // Keycloak sets the JWT header typ to "JWT" for every token type;
+            // the payload typ tells access tokens apart.
+            return payload["typ"] === "Bearer"
         } catch {
             return false
         }

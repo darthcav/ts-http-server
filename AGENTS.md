@@ -236,9 +236,10 @@ The rules below must not change by accident:
   are compiled with `dot: true`, since route patterns are URLs, not file names: `*` and `**` match
   segments that start with a dot. A rejected token answers 401 with
   `WWW-Authenticate: Bearer realm="<realm>"`.
-- `createKeycloakVerifier()`: the realm URL keeps any path prefix of the Keycloak URL (e.g. `/auth`)
-  for the JWKS endpoint and the expected issuer; `defaultPlugins()` derives the OpenID Connect
-  discovery URL from the same `keycloakRealmUrl()`.
+- `createKeycloakVerifier()`: it accepts access tokens only (`requiredClaims` `exp` and `iat`,
+  payload `typ` `Bearer`; the header `typ` is `JWT` for every Keycloak token). The realm URL keeps
+  any path prefix of the Keycloak URL (e.g. `/auth`) for the JWKS endpoint and the expected issuer;
+  `defaultPlugins()` derives the OpenID Connect discovery URL from the same `keycloakRealmUrl()`.
 - `src/start.ts`: shutdown goes through the `shutdown` option of `main()`, which closes the server
   once, flushes the logs, then exits; don't add `process.on("SIGINT" | "SIGTERM")` handlers next to
   it.

@@ -1,53 +1,67 @@
-import { equal, rejects } from "node:assert/strict"
-import { suite, test } from "node:test"
-import type { Boom } from "@hapi/boom"
-import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
+import { deepEqual, equal } from "node:assert/strict"
+import { after, before, suite, test } from "node:test"
+import FastifyAccepts from "@fastify/accepts"
+import type { FastifyInstance, RouteOptions } from "fastify"
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
+import type { FSTPlugin } from "../types.ts"
+import { isErrorBody, readJson, startServer } from "./helpers.ts"
 
-suite("createMethodNotAllowedHandler", () => {
-    // Fastify route handlers carry a `this: FastifyInstance` context; the
-    // handler uses neither it nor its arguments, so bare stubs suffice.
-    const server = {} as FastifyInstance
-    const request = {} as FastifyRequest
-    const reply = {} as FastifyReply
+suite("createMethodNotAllowedHandler [HTTP]", () => {
+    // Changed after the handler is created: the handler keeps its own copy.
+    const methods = ["GET", "HEAD", "POST"]
+    let server: FastifyInstance
 
-    /** Calls the handler and returns the Boom error it throws. */
-    async function thrown(allowedMethods: string[]): Promise<Boom> {
-        const handler = createMethodNotAllowedHandler(allowedMethods)
-        let error: Boom | undefined
-        await rejects(
-            async () => handler.call(server, request, reply),
-            (e: Boom) => {
-                error = e
-                return true
-            },
-        )
-        return error as Boom
-    }
-
-    test("throws a Boom 405 error", async () => {
-        const error = await thrown(["GET", "HEAD"])
-        equal(error.isBoom, true)
-        equal(error.output.statusCode, 405)
+    before(async () => {
+        const routes = new Map<string, RouteOptions>([
+            [
+                "THREE",
+                {
+                    method: "DELETE",
+                    url: "/three",
+                    handler: createMethodNotAllowedHandler(methods),
+                },
+            ],
+            [
+                "ONE",
+                {
+                    method: "DELETE",
+                    url: "/one",
+                    handler: createMethodNotAllowedHandler(["GET"]),
+                },
+            ],
+        ])
+        methods.push("PUT")
+        ;({ server } = await startServer({
+            plugins: new Map<string, FSTPlugin>([
+                ["@fastify/accepts", { plugin: FastifyAccepts }],
+            ]),
+            routes,
+        }))
     })
 
-    test("joins the allowed methods into the Allow header of the error", async () => {
-        const error = await thrown(["GET", "HEAD", "POST"])
-        equal(error.output.headers["Allow"], "GET, HEAD, POST")
+    after(async () => {
+        await server.close()
+    })
+
+    test("answers 405 with the Allow header and Boom's payload", async () => {
+        const res = await server.inject({
+            method: "DELETE",
+            url: "/three",
+            headers: { accept: "application/json" },
+        })
+        equal(res.statusCode, 405)
+        // The methods it was created with, not the ones added later.
+        equal(res.headers["allow"], "GET, HEAD, POST")
+        deepEqual(await readJson(res, isErrorBody), {
+            statusCode: 405,
+            error: "Method Not Allowed",
+            message: "Method Not Allowed",
+        })
     })
 
     test("emits a single method without a separator", async () => {
-        const error = await thrown(["GET"])
-        equal(error.output.headers["Allow"], "GET")
-    })
-
-    test("keeps the methods it was created with", async () => {
-        const methods = ["GET"]
-        const handler = createMethodNotAllowedHandler(methods)
-        methods.push("POST")
-        await rejects(
-            async () => handler.call(server, request, reply),
-            (e: Boom) => e.output.headers["Allow"] === "GET",
-        )
+        const res = await server.inject({ method: "DELETE", url: "/one" })
+        equal(res.statusCode, 405)
+        equal(res.headers["allow"], "GET")
     })
 })

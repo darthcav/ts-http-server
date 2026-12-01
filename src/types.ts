@@ -54,7 +54,10 @@ export type TokenVerifier = (
 export type LauncherLocals = {
     /** Package metadata (e.g. contents of `package.json`). */
     pkg?: Record<string, unknown>
-    /** Hostname the server binds to. Defaults to `localhost`. */
+    /**
+     * Hostname the server binds to. Defaults to `localhost`, also when empty:
+     * an empty host would bind every interface.
+     */
     host?: string
     /** Port the server listens on. Defaults to `8888`. */
     port?: number

@@ -37,7 +37,10 @@ export type AppConfig = {
      * unset, leaving the decision to `defaultPlugins` (off in production).
      */
     docs?: boolean
-    /** Bind address, from `HOST`. Defaults to `localhost`. */
+    /**
+     * Bind address, from `HOST`, trimmed. Defaults to `localhost`, also for an
+     * empty value, which would otherwise bind every interface.
+     */
     host: string
     /** Listen port, from `CONTAINER_EXPOSE_PORT`. Defaults to `8888`. */
     port: number
@@ -166,7 +169,7 @@ export function readConfig(env: Record<string, string | undefined>): AppConfig {
         ...(keycloakRealm ? { authRealm: keycloakRealm } : {}),
         ...(trustProxy !== undefined ? { trustProxy } : {}),
         ...(docs !== undefined ? { docs } : {}),
-        host: env["HOST"] ?? "localhost",
+        host: env["HOST"]?.trim() || "localhost",
         port: Number(env["CONTAINER_EXPOSE_PORT"]) || 8888,
         warnings,
     }

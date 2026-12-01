@@ -76,6 +76,9 @@ Bootstrap from the package instead of a CDN.
   (`ts-http-server/release/ghcr-push-outside-npm-environment-gate`). It ran right after `verify`,
   outside the `npm` environment's approval, so a `v*` tag push repointed the GHCR image tags without
   that approval. The image is now pushed after the npm package is published
+- An empty `HOST` (e.g. `HOST=` in an env file) binds `localhost` instead of every interface.
+  `readConfig()` trims `HOST` and `launcher()` treats an empty `locals.host` as unset: Node listens
+  on `::` for an empty host, which exposed the server on the network
 - `defaultErrorHandler`: Boom 500 errors no longer expose their message. The handler copied
   `error.message` into Boom's payload, undoing Boom's generic `An internal server error occurred`.
   The payload is now sent as is, and Boom 5xx errors are logged with their real message and stack

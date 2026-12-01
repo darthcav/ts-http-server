@@ -23,7 +23,8 @@ import type { LauncherOptions } from "./types.ts"
  * 4. Sets a `notFound` handler (throws Boom 404) and {@link defaultErrorHandler}.
  * 5. Registers the {@link createAuthPreHandler} hook when `locals.authPaths`
  *    is non-empty, then the {@link preHandler} and {@link onResponse} hooks.
- * 6. Listens on `locals.host` (default `localhost`) and `locals.port`
+ * 6. Listens on `locals.host` (default `localhost`, also for an empty string,
+ *    which would bind every interface) and `locals.port`
  *    (default `8888`), then calls `done`. If `listen` fails, it logs the
  *    error and exits the process with status `1`.
  *
@@ -41,7 +42,8 @@ export default function launcher({
     opts,
     done,
 }: LauncherOptions): FastifyInstance {
-    const host = locals.host ?? "localhost"
+    // `||`, not `??`: an empty host makes Node listen on every interface.
+    const host = locals.host || "localhost"
     const port = locals.port ?? 8888
 
     const fastify = Fastify({

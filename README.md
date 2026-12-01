@@ -299,7 +299,7 @@ npm run doc
 
 | Variable                | Default                                  | Description                                                                                                    |
 | ----------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `HOST`                  | `localhost`                              | Bind address (use `0.0.0.0` in containers)                                                                     |
+| `HOST`                  | `localhost`                              | Bind address (use `0.0.0.0` in containers); an empty value means `localhost`                                   |
 | `CONTAINER_EXPOSE_PORT` | `8888`                                   | Port the server listens on                                                                                     |
 | `TRUST_PROXY`           | `false`                                  | `true`/`false`, or a comma-separated IP/CIDR allowlist                                                         |
 | `ENABLE_DOCS`           | unset                                    | `true`/`false` to force Swagger UI (`/docs`) on/off; see note below                                            |

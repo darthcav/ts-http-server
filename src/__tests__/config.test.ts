@@ -188,6 +188,15 @@ suite("readConfig — host and port", () => {
         equal(config.port, 3000)
     })
 
+    test("defaults an empty or whitespace-only HOST to localhost", () => {
+        equal(readConfig({ HOST: "" }).host, "localhost")
+        equal(readConfig({ HOST: "   " }).host, "localhost")
+    })
+
+    test("trims HOST", () => {
+        equal(readConfig({ HOST: " 0.0.0.0 " }).host, "0.0.0.0")
+    })
+
     test("falls back to 8888 for a non-numeric or zero port", () => {
         equal(readConfig({ CONTAINER_EXPOSE_PORT: "abc" }).port, 8888)
         equal(readConfig({ CONTAINER_EXPOSE_PORT: "0" }).port, 8888)

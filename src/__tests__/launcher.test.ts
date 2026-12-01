@@ -342,6 +342,37 @@ suite("launcher plugin onRoute hooks [HTTP]", () => {
 })
 
 // ---------------------------------------------------------------------------
+// Empty host suite
+// ---------------------------------------------------------------------------
+
+suite("launcher empty host [HTTP]", () => {
+    const port = 19019
+    let server: FastifyInstance
+
+    before(async () => {
+        server = await listen({
+            logger: testLogger,
+            locals: { host: "", port },
+            plugins,
+            routes,
+        })
+    })
+
+    after(async () => {
+        await server.close()
+    })
+
+    test("listens on localhost, not on every interface", () => {
+        const address = server.server.address()
+        ok(address !== null && typeof address === "object")
+        ok(
+            ["127.0.0.1", "::1"].includes(address.address),
+            `bound to ${address.address}`,
+        )
+    })
+})
+
+// ---------------------------------------------------------------------------
 // Listen failure suite
 // ---------------------------------------------------------------------------
 

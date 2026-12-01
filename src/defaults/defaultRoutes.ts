@@ -1,6 +1,7 @@
 import process from "node:process"
 import { notAcceptable } from "@hapi/boom"
-import type { RouteOptions } from "fastify"
+import type { FastifyBaseLogger, RouteOptions } from "fastify"
+import escapeLogText from "../escapeLogText.ts"
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
 import type {
     DefaultRoutesOptions,
@@ -24,11 +25,15 @@ function worstStatus(a: HealthStatus, b: HealthStatus): HealthStatus {
  * Runs all dependency health checks concurrently and aggregates them into the
  * IETF `checks` object plus an overall status.
  *
- * Each check runs in isolation: a thrown error becomes a `fail` result with the
- * error message (or the stringified non-Error value) in `output`. The `time`
- * field is stamped on every result.
+ * Each check runs in isolation: a thrown error becomes a `fail` result with
+ * the generic `output` `Check failed`, since its message can name internal
+ * hosts or users, and is logged through `log`. The `time` field is stamped on
+ * every result.
  */
-async function evaluateChecks(healthChecks: readonly HealthCheck[]): Promise<{
+async function evaluateChecks(
+    healthChecks: readonly HealthCheck[],
+    log: FastifyBaseLogger,
+): Promise<{
     status: HealthStatus
     checks: Record<string, HealthCheckResult[]>
 }> {
@@ -38,16 +43,16 @@ async function evaluateChecks(healthChecks: readonly HealthCheck[]): Promise<{
             try {
                 return [hc.name, { ...(await hc.run()), time }]
             } catch (error) {
+                const detail =
+                    error instanceof Error
+                        ? (error.stack ?? error.message)
+                        : String(error)
+                log.error(
+                    `Health check ${escapeLogText(hc.name)} failed: ${escapeLogText(detail)}`,
+                )
                 return [
                     hc.name,
-                    {
-                        status: "fail",
-                        output:
-                            error instanceof Error
-                                ? error.message
-                                : String(error),
-                        time,
-                    },
+                    { status: "fail", output: "Check failed", time },
                 ]
             }
         }),
@@ -76,7 +81,8 @@ async function evaluateChecks(healthChecks: readonly HealthCheck[]): Promise<{
  * - `GET /health` — a health report (`application/health+json`, per the
  *   IETF "Health Check Response Format for HTTP APIs" draft). Evaluates any
  *   `opts.healthChecks` and responds `200` when the overall status is
- *   `pass`/`warn`, or `503` when it is `fail`.
+ *   `pass`/`warn`, or `503` when it is `fail`. A check that throws is
+ *   reported as `fail` with the `output` `Check failed`; its error is logged.
  * - `DELETE|PATCH|POST|PUT|OPTIONS /health` — 405 Method Not Allowed.
  *
  * Authentication is not part of the routes: {@link launcher} adds the
@@ -139,7 +145,10 @@ export default function defaultRoutes(
         handler: async (request, reply) => {
             const { pkg } = request.server.locals
             const memory = process.memoryUsage()
-            const { status, checks } = await evaluateChecks(healthChecks)
+            const { status, checks } = await evaluateChecks(
+                healthChecks,
+                request.log,
+            )
             return reply
                 .type("application/health+json")
                 .code(status === "fail" ? 503 : 200)

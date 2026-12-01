@@ -3,6 +3,7 @@ import { request as httpRequest } from "node:http"
 import process from "node:process"
 import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
+import { configure, getLogger, type LogRecord, reset } from "@logtape/logtape"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
@@ -524,7 +525,7 @@ suite("defaultRoutes [HTTP] with no authPaths (auth disabled)", () => {
 // ---------------------------------------------------------------------------
 
 suite("defaultRoutes [HTTP] /health with dependency checks", () => {
-    const testLogger = getDummyLogger()
+    const records: LogRecord[] = []
 
     const locals = {
         pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
@@ -565,10 +566,38 @@ suite("defaultRoutes [HTTP] /health with dependency checks", () => {
                     name: "queue:availability",
                     run: () => Promise.reject("timed out"),
                 },
+                {
+                    name: "mail:availability",
+                    run: () => {
+                        const error = new Error("smtp down")
+                        delete error.stack
+                        throw error
+                    },
+                },
+                {
+                    name: "search:availability",
+                    run: () => ({ status: "fail", output: "Index rebuilding" }),
+                },
             ],
         })
+        await configure({
+            sinks: {
+                memory: (record: LogRecord) => {
+                    records.push(record)
+                },
+            },
+            loggers: [
+                { category: [], sinks: ["memory"], lowestLevel: "error" },
+                {
+                    category: ["logtape", "meta"],
+                    sinks: [],
+                    parentSinks: "override",
+                },
+            ],
+            reset: true,
+        })
         server = await listen({
-            logger: testLogger,
+            logger: getLogger(["test-app"]),
             locals: { ...locals, port },
             plugins,
             routes,
@@ -577,6 +606,7 @@ suite("defaultRoutes [HTTP] /health with dependency checks", () => {
 
     after(async () => {
         await server.close()
+        await reset()
     })
 
     test("GET /health → 503 when a check fails, aggregating all checks", async () => {
@@ -615,15 +645,42 @@ suite("defaultRoutes [HTTP] /health with dependency checks", () => {
         equal(disk?.status, "warn")
         equal(disk?.observedValue, 91)
 
-        // A thrown check is reported as fail with the error message in output
+        // A thrown check is reported as fail with a generic output: its
+        // message can name internal hosts or users.
         const cache = body.checks["cache:availability"]?.[0]
         equal(cache?.status, "fail")
-        equal(cache?.output, "connection refused")
+        equal(cache?.output, "Check failed")
 
-        // A check rejecting with a non-Error is reported with its string form
+        // So is a check rejecting with a non-Error value
         const queue = body.checks["queue:availability"]?.[0]
         equal(queue?.status, "fail")
-        equal(queue?.output, "timed out")
+        equal(queue?.output, "Check failed")
+
+        // A check returning its own fail output keeps it
+        const search = body.checks["search:availability"]?.[0]
+        equal(search?.status, "fail")
+        equal(search?.output, "Index rebuilding")
+    })
+
+    test("GET /health logs the errors of the checks that throw", async () => {
+        records.length = 0
+        await (await fetch(`${base}/health`)).text()
+        const messages = records
+            .map((record) => record.message.join(""))
+            .filter((message) => message.startsWith("Health check"))
+        equal(messages.length, 3)
+        ok(
+            messages.some((m) =>
+                m.startsWith(
+                    "Health check cache:availability failed: Error: connection refused",
+                ),
+            ),
+        )
+        ok(
+            messages.includes(
+                "Health check queue:availability failed: timed out",
+            ),
+        )
     })
 })
 

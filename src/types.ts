@@ -131,7 +131,10 @@ export type HealthCheckResult = {
     observedValue?: unknown
     /** Unit of `observedValue`, e.g. `ms`, `s`, `%`. */
     observedUnit?: string
-    /** Free-form output, typically an error message when `status` is `fail`. */
+    /**
+     * Free-form output, sent to every client of `/health`: keep internal
+     * details (hosts, users, connection strings) out of it.
+     */
     output?: string
     /**
      * ISO 8601 time the check was evaluated; set by the `/health` handler,
@@ -144,7 +147,10 @@ export type HealthCheckResult = {
  * A named dependency health check evaluated by the default `/health` route.
  *
  * Checks run concurrently on every request. A check that throws is reported as
- * `fail` with the error message in `output`. The overall service `status` is
+ * `fail` with the generic `output` `Check failed`, and its error is logged
+ * through the request logger: error messages often name internal hosts, ports
+ * or users, and `/health` is usually public. Return `{ status: "fail", output }`
+ * to give clients a message of your own. The overall service `status` is
  * the worst of all check statuses (`fail` > `warn` > `pass`).
  */
 export type HealthCheck = {

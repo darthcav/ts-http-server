@@ -42,6 +42,11 @@ Bootstrap from the package instead of a CDN.
   rewrite parts of its own record. Control characters are now shown as escapes (`\r\n` instead of
   `�`), `{`, `}` and `%` are logged literally, the quotes in `Referer` and `User-Agent` are escaped,
   and a `request.ip` that is not a valid IP address is logged as `-`
+- `/health` no longer returns the error message of a health check that throws
+  (`ts-http-server/defaults/defaultRoutes/health-check-error-output-disclosure`). Driver errors such
+  as `connect ECONNREFUSED 10.20.30.40:6379` reached anonymous clients and were not logged. Such a
+  check is now reported with the `output` `Check failed`, and its error is logged through the
+  request logger; a check that returns `{ status: "fail", output }` keeps its own text
 - `defaultErrorHandler`: Boom 500 errors no longer expose their message. The handler copied
   `error.message` into Boom's payload, undoing Boom's generic `An internal server error occurred`.
   The payload is now sent as is, and Boom 5xx errors are logged with their real message and stack

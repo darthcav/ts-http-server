@@ -165,8 +165,10 @@ runtime `environment` and `memory` information.
 
 To monitor dependencies, pass `healthChecks` to `defaultRoutes`. Each check is an object with a
 `name` (conventionally `componentName:measurementName`) and a `run` function returning a
-`HealthCheckResult`; checks run concurrently on every request and a check that throws is reported as
-`fail`:
+`HealthCheckResult`; checks run concurrently on every request. A check that throws is reported as
+`fail` with the generic `output` `"Check failed"`, and its error is logged on the server: error
+messages often name internal hosts, ports, or users, and `/health` is usually public. To give
+clients a message of your own, return `{ status: "fail", output: "…" }`:
 
 ```ts
 import { defaultRoutes, type HealthCheck } from "@darthcav/ts-http-server"

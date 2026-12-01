@@ -1,4 +1,4 @@
-import { equal, match, ok } from "node:assert/strict"
+import { deepEqual, equal, match, ok } from "node:assert/strict"
 import { request as httpRequest } from "node:http"
 import process from "node:process"
 import { after, before, suite, test } from "node:test"
@@ -333,7 +333,11 @@ suite("defaultRoutes [HTTP] with authPaths=['/api/**'] and mock verifyToken", ()
             logger: testLogger,
             locals: { ...locals, port, authPaths: ["/api/**"] },
             plugins,
-            routes: defaultRoutes(),
+            routes: defaultRoutes().set("DOT_SEGMENT", {
+                method: "GET",
+                url: "/api/.well-known/thing",
+                handler: async () => ({ reached: true }),
+            }),
             verifyToken,
         })
     })
@@ -389,6 +393,22 @@ suite("defaultRoutes [HTTP] with authPaths=['/api/**'] and mock verifyToken", ()
         })
         equal(res.status, 405)
         equal(res.headers.get("allow"), "GET, HEAD")
+    })
+
+    test("GET /api/.well-known/thing without Authorization → 401 (dot segment)", async () => {
+        const res = await fetch(`${base}/api/.well-known/thing`, {
+            headers: { accept: "application/json" },
+        })
+        await res.text()
+        equal(res.status, 401)
+    })
+
+    test("GET /api/.well-known/thing with valid Authorization → 200", async () => {
+        const res = await fetch(`${base}/api/.well-known/thing`, {
+            headers: { authorization: "Bearer test-token" },
+        })
+        deepEqual(await res.json(), { reached: true })
+        equal(res.status, 200)
     })
 
     test("GET /api/missing without Authorization → 404 (no route to protect)", async () => {

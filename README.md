@@ -232,7 +232,8 @@ const fastify = launcher({ logger, locals, plugins, routes, verifyToken })
 ```
 
 When `locals.authPaths` is set, every request to a route whose URL pattern (e.g. `/api/users/:id`,
-not the request path) matches one of the globs must carry `Authorization: Bearer <token>`. Requests
+not the request path) matches one of the globs must carry `Authorization: Bearer <token>`. Wildcards
+match segments that start with a dot as well: `/api/**` protects `/api/.well-known/jwks`. Requests
 that match no route get a `404` without a token check. Missing or invalid tokens receive
 `401 Unauthorized` with a `WWW-Authenticate: Bearer realm="<authRealm>"` challenge (defaults to
 `"api"` when `authRealm` is not set). When `authPaths` is `undefined` (the default), all routes are

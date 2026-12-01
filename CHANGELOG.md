@@ -24,6 +24,10 @@ Bootstrap from the package instead of a CDN.
   (`ts-http-server/launcher/routes-map-registered-before-plugin-onroute-hooks`). The routes were
   added before any plugin loaded, so `onRoute`-based controls (a per-route `helmet` option, rate
   limiting, per-route `compress`/`decompress`) silently skipped them
+- `createAuthPreHandler()`: `authPaths` wildcards now match route segments that start with a dot
+  (`ts-http-server/auth/authpaths-glob-skips-dot-segment-routes`). picomatch applied its dotfile
+  rule to the route patterns, so with `/api/**` a route such as `/api/.well-known/x` answered
+  without a token
 - `defaultErrorHandler`: Boom 500 errors no longer expose their message. The handler copied
   `error.message` into Boom's payload, undoing Boom's generic `An internal server error occurred`.
   The payload is now sent as is, and Boom 5xx errors are logged with their real message and stack

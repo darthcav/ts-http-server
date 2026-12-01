@@ -225,8 +225,10 @@ The rules below must not change by accident:
       aligned with the routes (methods, status codes), the runtime auth behavior, and the error
       body: the `Error` schema is Boom's payload (`statusCode`, `error`, `message`).
 - `createAuthPreHandler()`: matches the route pattern (`request.routeOptions.url`), not the request
-  path, against the picomatch globs, so requests without a route (404s) are not checked. A rejected
-  token answers 401 with `WWW-Authenticate: Bearer realm="<realm>"`.
+  path, against the picomatch globs, so requests without a route (404s) are not checked. The globs
+  are compiled with `dot: true`, since route patterns are URLs, not file names: `*` and `**` match
+  segments that start with a dot. A rejected token answers 401 with
+  `WWW-Authenticate: Bearer realm="<realm>"`.
 - `createKeycloakVerifier()`: the realm URL keeps any path prefix of the Keycloak URL (e.g. `/auth`)
   for the JWKS endpoint and the expected issuer; `defaultPlugins()` derives the OpenID Connect
   discovery URL from the same `keycloakRealmUrl()`.

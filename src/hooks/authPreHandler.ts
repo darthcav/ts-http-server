@@ -9,7 +9,9 @@ import picomatch from "picomatch"
  *
  * It tests the route pattern (`request.routeOptions.url`, e.g.
  * `/api/users/:id`), not the request path, so requests that match no route
- * get their 404 without a token check. On a protected route, it passes the
+ * get their 404 without a token check. Wildcards also match segments that
+ * start with a dot (picomatch's `dot` option), so `/api/**` protects
+ * `/api/.well-known/x` too. On a protected route, it passes the
  * `Authorization` header to the `verifyToken` decorator; when that returns
  * `false`, it throws a Boom 401 and sets
  * `WWW-Authenticate: Bearer realm="<realm>"`.
@@ -24,7 +26,9 @@ export function createAuthPreHandler(
     authPaths: string[],
     realm = "api",
 ): (request: FastifyRequest, reply: FastifyReply) => Promise<void> {
-    const isProtected = picomatch(authPaths)
+    // Route patterns are URLs, not file names: a segment starting with "."
+    // (e.g. /api/.well-known/x) must match "*" and "**" like any other.
+    const isProtected = picomatch(authPaths, { dot: true })
     return async function authPreHandler(
         request: FastifyRequest,
         reply: FastifyReply,

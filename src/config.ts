@@ -1,3 +1,4 @@
+import { compact } from "./compact.ts"
 import type { KeycloakAuthConfig } from "./types.ts"
 
 /**
@@ -182,12 +183,11 @@ function readKeycloak(
         )
     }
 
-    return {
-        ...(url && realm && clientId
-            ? { keycloakAuth: { url, realm, clientId } }
-            : {}),
-        ...(realm ? { authRealm: realm } : {}),
-    }
+    return compact({
+        keycloakAuth:
+            url && realm && clientId ? { url, realm, clientId } : undefined,
+        authRealm: realm || undefined,
+    })
 }
 
 /**
@@ -299,11 +299,7 @@ export function readConfig(env: Record<string, string | undefined>): AppConfig {
     }
 
     return {
-        ...(authPaths ? { authPaths } : {}),
-        ...(keycloakAuth ? { keycloakAuth } : {}),
-        ...(authRealm ? { authRealm } : {}),
-        ...(trustProxy !== undefined ? { trustProxy } : {}),
-        ...(docs !== undefined ? { docs } : {}),
+        ...compact({ authPaths, keycloakAuth, authRealm, trustProxy, docs }),
         host: readHost(env),
         port: readPort(env),
         nodeEnv: env["NODE_ENV"]?.trim() || "development",

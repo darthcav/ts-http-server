@@ -257,6 +257,8 @@ Bootstrap from the package instead of a CDN.
 - `src/start.ts` only reads the environment and runs the launcher in `main()`; the launcher options
   (locals, plugins, routes, `trustProxy`, the Keycloak verifier, and the configuration warnings) are
   built by `createAppOptions(config, logger)` in the new `src/app.ts`, which is not exported
+- `readConfig()` and `createAppOptions()` drop `undefined` options with an internal `compact()`
+  helper instead of `...(x ? { key: x } : {})` spreads
 
 ### Tests
 

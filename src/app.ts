@@ -1,6 +1,7 @@
 import type { Logger } from "@logtape/logtape"
 import pkg from "../package.json" with { type: "json" }
 import { createKeycloakVerifier } from "./auth/keycloak.ts"
+import { compact } from "./compact.ts"
 import type { AppConfig } from "./config.ts"
 import defaultPlugins from "./defaults/defaultPlugins.ts"
 import defaultRoutes from "./defaults/defaultRoutes.ts"
@@ -29,34 +30,25 @@ export function createAppOptions(
         logger.warn`Configuration warning: ${warning}`
     }
 
-    const locals = {
+    const { authPaths, authRealm, keycloakAuth, docs, trustProxy } = config
+    const locals = compact({
         pkg,
         host: config.host,
         port: config.port,
-        ...(config.authPaths ? { authPaths: config.authPaths } : {}),
-        ...(config.authRealm ? { authRealm: config.authRealm } : {}),
-    }
-    const plugins = defaultPlugins({
-        locals,
-        ...(config.keycloakAuth ? { keycloakAuth: config.keycloakAuth } : {}),
-        ...(config.docs !== undefined ? { docs: config.docs } : {}),
+        authPaths,
+        authRealm,
     })
-    const routes = defaultRoutes({ nodeEnv: config.nodeEnv })
 
-    return {
+    return compact({
         logger,
         locals,
-        plugins,
-        routes,
-        ...(config.trustProxy !== undefined
-            ? { opts: { trustProxy: config.trustProxy } }
-            : {}),
-        ...(config.keycloakAuth
-            ? {
-                  verifyToken: createKeycloakVerifier(config.keycloakAuth, {
-                      logger: logger.getChild("keycloak"),
-                  }),
-              }
-            : {}),
-    }
+        plugins: defaultPlugins(compact({ locals, keycloakAuth, docs })),
+        routes: defaultRoutes({ nodeEnv: config.nodeEnv }),
+        opts: trustProxy === undefined ? undefined : { trustProxy },
+        verifyToken:
+            keycloakAuth &&
+            createKeycloakVerifier(keycloakAuth, {
+                logger: logger.getChild("keycloak"),
+            }),
+    })
 }

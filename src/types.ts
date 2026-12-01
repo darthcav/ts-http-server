@@ -205,6 +205,13 @@ export type DefaultRoutesOptions = {
      * integer from 1 to 2147483647.
      */
     healthCheckTimeout?: number
+    /**
+     * The `environment.nodeEnv` of the `/health` report. Defaults to
+     * `NODE_ENV` when {@link defaultRoutes} is called (`development` when
+     * unset or empty), so the report shows the environment the server
+     * started with.
+     */
+    nodeEnv?: string
 }
 
 /**

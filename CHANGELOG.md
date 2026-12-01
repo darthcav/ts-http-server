@@ -155,6 +155,10 @@ Bootstrap from the package instead of a CDN.
   (status 130/143) instead of exiting with 0; as PID 1 in a container, it still exits with 0
 - `defaultErrorHandler`: non-Boom 4xx errors are logged at `info` level; 5xx errors are still logged
   at `error` level with their stack
+- `/health` reports the `NODE_ENV` of startup instead of reading `process.env` on every request:
+  `defaultRoutes()` takes it from the new `nodeEnv` option, or from `NODE_ENV` when it is called (an
+  empty value now reports `development` too). `readConfig()` returns `nodeEnv`, and `npm start`
+  passes it
 - `npm start` and the test scripts load `.env.local` only when it exists (`--env-file-if-exists`),
   so the file is optional
 - `npm run test:coverage` and `npm run test:coverage:lcov` leave `src/__tests__` out of the report

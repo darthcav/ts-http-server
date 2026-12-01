@@ -316,18 +316,33 @@ suite("defaultRoutes [HTTP]", () => {
         ok(typeof body.memory.rss === "number")
     })
 
-    test("GET /health reports NODE_ENV, defaulting to development", async () => {
-        for (const [nodeEnv, expected] of [
-            ["production", "production"],
-            [undefined, "development"],
-        ] as const) {
-            const body = await withNodeEnv(nodeEnv, async () => {
-                const res = await fetch(`${base}/health`)
-                return (await res.json()) as {
-                    environment: { nodeEnv: string }
-                }
+    test("GET /health reports the nodeEnv option, else NODE_ENV when the routes were made", async () => {
+        const cases: [Map<string, RouteOptions>, string][] = [
+            [defaultRoutes({ nodeEnv: "staging" }), "staging"],
+            [
+                await withNodeEnv("production", () => defaultRoutes()),
+                "production",
+            ],
+            [
+                await withNodeEnv(undefined, () => defaultRoutes()),
+                "development",
+            ],
+            [await withNodeEnv("", () => defaultRoutes()), "development"],
+        ]
+        for (const [routes, expected] of cases) {
+            const app = await listen({
+                logger: getDummyLogger(),
+                locals: { ...locals, port: 0 },
+                plugins: defaultPlugins({ locals }),
+                routes,
             })
-            equal(body.environment.nodeEnv, expected)
+            try {
+                const res = await app.inject({ url: "/health" })
+                const body = res.json() as { environment: { nodeEnv: string } }
+                equal(body.environment.nodeEnv, expected)
+            } finally {
+                await app.close()
+            }
         }
     })
 

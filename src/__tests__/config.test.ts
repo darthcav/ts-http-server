@@ -351,3 +351,14 @@ suite("readConfig — purity", () => {
         equal(second.warnings.length, 1)
     })
 })
+
+suite("readConfig — NODE_ENV", () => {
+    test("reads NODE_ENV, trimmed", () => {
+        equal(readConfig({ NODE_ENV: " production " }).nodeEnv, "production")
+    })
+
+    test("defaults to development when unset or empty", () => {
+        equal(readConfig({}).nodeEnv, "development")
+        equal(readConfig({ NODE_ENV: "  " }).nodeEnv, "development")
+    })
+})

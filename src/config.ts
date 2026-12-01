@@ -49,6 +49,11 @@ export type AppConfig = {
      */
     port: number
     /**
+     * Runtime environment, from `NODE_ENV`, trimmed. Defaults to
+     * `development` when unset or empty.
+     */
+    nodeEnv: string
+    /**
      * Human-readable warnings about rejected or ignored values, to be logged by
      * the caller. Empty when the environment is fully understood.
      */
@@ -301,6 +306,7 @@ export function readConfig(env: Record<string, string | undefined>): AppConfig {
         ...(docs !== undefined ? { docs } : {}),
         host: readHost(env),
         port: readPort(env),
+        nodeEnv: env["NODE_ENV"]?.trim() || "development",
         warnings,
     }
 }

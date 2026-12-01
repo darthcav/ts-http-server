@@ -201,6 +201,7 @@ export default function defaultRoutes(
     opts?: DefaultRoutesOptions,
 ): Map<string, RouteOptions> {
     const healthChecks = opts?.healthChecks ?? []
+    const nodeEnv = opts?.nodeEnv ?? (process.env["NODE_ENV"] || "development")
     const healthCheckTimeout =
         opts?.healthCheckTimeout ?? DEFAULT_HEALTH_CHECK_TIMEOUT
     if (
@@ -253,7 +254,7 @@ export default function defaultRoutes(
                     platform: process.platform,
                     arch: process.arch,
                     pid: process.pid,
-                    nodeEnv: process.env["NODE_ENV"] ?? "development",
+                    nodeEnv,
                 },
                 ...(memory ? { memory } : {}),
             })

@@ -35,7 +35,7 @@ main(pkg.name, logger, {
                 : {}),
             ...(config.docs !== undefined ? { docs: config.docs } : {}),
         })
-        const routes = defaultRoutes()
+        const routes = defaultRoutes({ nodeEnv: config.nodeEnv })
 
         fastify = launcher({
             logger,

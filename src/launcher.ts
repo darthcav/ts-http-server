@@ -1,4 +1,3 @@
-import process from "node:process"
 import { notFound } from "@hapi/boom"
 import Fastify, { type FastifyInstance } from "fastify"
 import defaultErrorHandler from "./defaults/defaultErrorHandler.ts"
@@ -28,8 +27,9 @@ const denyAllTokens: TokenVerifier = async () => false
  *    is non-empty, then the {@link preHandler} and {@link onResponse} hooks.
  * 6. Listens on `locals.host` (default `localhost`, also for an empty string,
  *    which would bind every interface) and `locals.port`
- *    (default `8888`), then calls `done`. If `listen` fails, it logs the
- *    error and exits the process with status `1`.
+ *    (default `8888`), then calls `done`. If `listen` fails, it calls
+ *    `done(error)`, or logs the error when `done` is omitted; it never
+ *    exits the process.
  *
  * @param opts - Options object configuring the server; see {@link LauncherOptions} for details.
  * @returns The `FastifyInstance`, right away, before it listens (e.g. to
@@ -96,11 +96,13 @@ export default function launcher({
     fastify.listen(
         { host: locals.host || "localhost", port: locals.port ?? 8888 },
         (error) => {
-            if (error) {
-                logger.error`${error.message}`
-                process.exit(1)
+            if (!error) {
+                done?.()
+            } else if (done) {
+                done(error)
+            } else {
+                logger.error`Server failed to listen: ${error.message}`
             }
-            done?.()
         },
     )
 

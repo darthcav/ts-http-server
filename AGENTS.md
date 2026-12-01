@@ -193,7 +193,9 @@ The rules below must not change by accident:
     - It caps the server's connections at `locals.maxConnections` (default `10000`), so idle sockets
       cannot use up the file descriptors.
     - It returns the instance before the server listens: wait for the `done` callback (as the
-      `listen()` test helper does) before sending requests. A failing `listen` logs the error and
+      `listen()` test helper does) before sending requests. A failing `listen` goes to
+      `done(error)`, or is logged when there is no `done`; the launcher never exits the process.
+      `src/start.ts` turns the error into a rejected launcher promise, so `main()` shuts down and
       exits with status `1`.
 - `defaultFastifyOptions()`: proxy trust is off by default (`trustProxy: false`), and
   `requestTimeout` is 120 s (Fastify's `0` would turn off Node's limit, so stalled requests would

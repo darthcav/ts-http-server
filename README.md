@@ -61,13 +61,22 @@ const logger = await getConsoleLogger(pkg.name, "info")
 let fastify: FastifyInstance | undefined
 
 main(pkg.name, logger, {
-    launcher: () => {
-        const locals = { pkg }
-        const plugins = defaultPlugins({ locals })
-        const routes = defaultRoutes()
+    // Resolves once the server listens; a listen error (e.g. EADDRINUSE)
+    // rejects it, so main() logs it, shuts down, and exits with status 1.
+    launcher: () =>
+        new Promise<void>((resolve, reject) => {
+            const locals = { pkg }
+            const plugins = defaultPlugins({ locals })
+            const routes = defaultRoutes()
 
-        fastify = launcher({ logger, locals, plugins, routes })
-    },
+            fastify = launcher({
+                logger,
+                locals,
+                plugins,
+                routes,
+                done: (error) => (error ? reject(error) : resolve()),
+            })
+        }),
     // Runs once on SIGINT/SIGTERM or a fatal error, before main() flushes the
     // logs and exits.
     shutdown: async () => {

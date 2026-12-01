@@ -129,8 +129,13 @@ export type LauncherOptions = {
     verifyToken?: TokenVerifier
     /** Optional Fastify server options (merged over {@link defaultFastifyOptions}). */
     opts?: FastifyServerOptions
-    /** Optional callback invoked once the server is listening. */
-    done?: () => void
+    /**
+     * Optional callback invoked once the server is listening, or with the
+     * error when `listen` fails (e.g. `EADDRINUSE`). The launcher neither
+     * logs that error nor exits the process when `done` is given; without
+     * `done`, it logs the error at `error` level.
+     */
+    done?: (error?: Error) => void
 }
 
 /**

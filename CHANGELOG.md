@@ -12,6 +12,13 @@ the updated dependencies (`@darthcav/ts-utils` 1.x, `@fastify/static` 11, Fastif
 removed plugin options), bug fixes found while reviewing the code, and redesigned views that load
 Bootstrap from the package instead of a CDN.
 
+### Breaking changes
+
+- `launcher` no longer exits the process when `listen` fails: it calls `done(error)`, or logs the
+  error when `done` is omitted. `done` now takes an optional `Error`. Callers that relied on the
+  exit should reject their `main()` launcher from `done`, as `src/start.ts` and the README example
+  do, so `main()` shuts down and exits with status `1`
+
 ### Security
 
 - `@fastify/compress` no longer decompresses request bodies on every route

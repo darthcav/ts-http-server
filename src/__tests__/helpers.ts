@@ -16,8 +16,7 @@ import type { LauncherLocals, LauncherOptions } from "../types.ts"
 /**
  * Starts a server with {@link launcher} and resolves once it is listening,
  * through the launcher's `done` callback, instead of sleeping for a guessed
- * delay. A failing `listen` exits the process (see {@link launcher}), so the
- * promise never stays pending for that reason.
+ * delay. It rejects with the error when `listen` fails.
  *
  * @param options - The launcher options, without `done`.
  * @returns The listening Fastify instance.
@@ -25,8 +24,11 @@ import type { LauncherLocals, LauncherOptions } from "../types.ts"
 export function listen(
     options: Omit<LauncherOptions, "done">,
 ): Promise<FastifyInstance> {
-    return new Promise((resolve) => {
-        const fastify = launcher({ ...options, done: () => resolve(fastify) })
+    return new Promise((resolve, reject) => {
+        const fastify = launcher({
+            ...options,
+            done: (error) => (error ? reject(error) : resolve(fastify)),
+        })
     })
 }
 

@@ -1,6 +1,5 @@
-import { deepEqual, equal, match, ok } from "node:assert/strict"
-import { createServer } from "node:net"
-import process from "node:process"
+import { equal, match, ok } from "node:assert/strict"
+import { createServer, type Server } from "node:net"
 import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import { isBoolean } from "@darthcav/ts-utils/core"
@@ -8,8 +7,9 @@ import FastifyAccepts from "@fastify/accepts"
 import FastifyHelmet from "@fastify/helmet"
 import { badRequest, internal } from "@hapi/boom"
 import type { FastifyInstance, RouteOptions } from "fastify"
+import launcher from "../launcher.ts"
 import type { FSTPlugin } from "../types.ts"
-import { isErrorBody, listen, readJson, shape, startServer } from "./helpers.ts"
+import { isErrorBody, portOf, readJson, shape, startServer } from "./helpers.ts"
 
 /** The JSON body of the test routes. */
 const isOkBody = shape<{ ok: boolean }>({ ok: isBoolean })
@@ -365,36 +365,65 @@ suite("launcher empty host [HTTP]", () => {
 // Listen failure suite
 // ---------------------------------------------------------------------------
 
+/** Listens on `port` of 127.0.0.1, or gives up when it is already taken. */
+async function holdPort(port: number): Promise<Server> {
+    const blocker = createServer()
+    await new Promise<void>((resolve) => {
+        blocker.once("error", () => resolve())
+        blocker.listen(port, "127.0.0.1", () => resolve())
+    })
+    return blocker
+}
+
 suite("launcher listen failure", () => {
-    test("logs the error and exits with 1 when the default port 8888 is taken", async (t) => {
+    test("passes the error to done, without logging, when the default port 8888 is taken", async (t) => {
         // Hold port 8888, unless another process already does: either way the
         // launcher, which listens on 8888 when locals has no port, cannot.
-        const blocker = createServer()
-        await new Promise<void>((resolve) => {
-            blocker.once("error", () => resolve())
-            blocker.listen(8888, "127.0.0.1", () => resolve())
-        })
+        const blocker = await holdPort(8888)
         t.after(() => blocker.close(() => undefined))
 
-        const exit = t.mock.method(process, "exit", () => undefined as never)
         const logger = getDummyLogger()
         const logError = t.mock.method(logger, "error")
 
-        // The mocked exit returns, so the launcher goes on to call `done`.
-        const server = await listen({
+        const { server, error } = await new Promise<{
+            server: FastifyInstance
+            error: Error | undefined
+        }>((resolve) => {
+            const server = launcher({
+                logger,
+                locals: { host: "127.0.0.1" },
+                plugins: new Map(),
+                routes: new Map(),
+                done: (error) => resolve({ server, error }),
+            })
+        })
+        t.after(() => server.close())
+
+        match(error?.message ?? "", /EADDRINUSE.*8888/)
+        equal(logError.mock.callCount(), 0)
+    })
+
+    test("logs the error when done is omitted", async (t) => {
+        const blocker = await holdPort(0)
+        t.after(() => blocker.close(() => undefined))
+
+        const logger = getDummyLogger()
+        const logged = new Promise<readonly unknown[]>((resolve) => {
+            t.mock.method(logger, "error", (...args: unknown[]) =>
+                resolve(args),
+            )
+        })
+
+        const server = launcher({
             logger,
-            locals: { host: "127.0.0.1" },
+            locals: { host: "127.0.0.1", port: portOf(blocker) },
             plugins: new Map(),
             routes: new Map(),
         })
         t.after(() => server.close())
 
-        deepEqual(
-            exit.mock.calls.map((call) => call.arguments),
-            [[1]],
-        )
         // A tagged template call: the message is the first substitution.
-        const args: readonly unknown[] = logError.mock.calls[0]?.arguments ?? []
-        match(String(args[1]), /EADDRINUSE.*8888/)
+        const args = await logged
+        match(String(args[1]), /EADDRINUSE/)
     })
 })

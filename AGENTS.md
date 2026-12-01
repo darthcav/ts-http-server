@@ -48,8 +48,10 @@ rules in this file take precedence for anything specific to this repository.
 - `src/start.ts` is the application entry point (`npm start` and the Docker image): it reads the
   environment with `readConfig(env)` from `src/config.ts` and runs the launcher inside `main()` from
   `@darthcav/ts-utils`. `src/config.ts` is pure: it neither reads `process.env` nor logs, and
-  returns `warnings` for the caller to log, except for a malformed `API_AUTH_PATHS` glob, which
-  throws so the server fails closed. Neither module, nor `keycloakRealmUrl` in
+  returns `warnings` for the caller to log. Values that would make the server listen or verify
+  tokens other than intended throw, so the server fails closed: a malformed `API_AUTH_PATHS` glob, a
+  port that is not an integer from 1 to 65535, a `KEYCLOAK_URL` that is not `http:`/`https:`, and a
+  `KEYCLOAK_REALM` with `/`, `\`, `?` or `#`. Neither module, nor `keycloakRealmUrl` in
   `src/auth/keycloak.ts`, is re-exported from `src/index.ts`.
 - Runtime assets live in `src/`: EJS views in `src/views/` (`layout.ejs` wraps `index.ejs` and
   `_error.ejs`), static files in `src/public/` (with the vendored Bootstrap CSS), and the OpenAPI

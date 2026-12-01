@@ -84,8 +84,37 @@ suite("readConfig — ENABLE_DOCS", () => {
         equal(readConfig({ ENABLE_DOCS: "false" }).docs, false)
     })
 
-    test("omits docs for an unrecognised value", () => {
-        equal("docs" in readConfig({ ENABLE_DOCS: "yes" }), false)
+    test("accepts any letter case and surrounding whitespace", () => {
+        for (const [value, docs] of [
+            ["TRUE", true],
+            [" True ", true],
+            ["FALSE", false],
+            ["False", false],
+        ] as const) {
+            const config = readConfig({ ENABLE_DOCS: value })
+            equal(config.docs, docs, value)
+            deepEqual(config.warnings, [])
+        }
+    })
+
+    test("omits docs without a warning for an empty value", () => {
+        const config = readConfig({ ENABLE_DOCS: " " })
+        equal("docs" in config, false)
+        deepEqual(config.warnings, [])
+    })
+
+    test("omits docs and warns for an unrecognised value", () => {
+        for (const value of ["yes", "1", "on", "no"]) {
+            const config = readConfig({ ENABLE_DOCS: value })
+            equal("docs" in config, false)
+            equal(config.warnings.length, 1)
+            match(
+                String(config.warnings[0]),
+                new RegExp(
+                    `^ENABLE_DOCS must be true or false.*Received: ${value}$`,
+                ),
+            )
+        }
     })
 })
 
@@ -114,6 +143,27 @@ suite("readConfig — API_AUTH_PATHS", () => {
         )
     })
 
+    test("warns when no complete Keycloak configuration verifies the tokens", () => {
+        const config = readConfig({ API_AUTH_PATHS: "/api/**" })
+        deepEqual(config.warnings, [
+            "API_AUTH_PATHS is set without a complete Keycloak configuration, so every protected route answers 401",
+        ])
+    })
+
+    test("does not warn with a complete Keycloak configuration", () => {
+        const config = readConfig({
+            API_AUTH_PATHS: "/api/**",
+            KEYCLOAK_URL: "https://auth.example.com",
+            KEYCLOAK_REALM: "myrealm",
+            KEYCLOAK_CLIENT_ID: "myclient",
+        })
+        deepEqual(config.warnings, [])
+    })
+
+    test("does not warn when every entry is empty", () => {
+        deepEqual(readConfig({ API_AUTH_PATHS: " , " }).warnings, [])
+    })
+
     test("throws on an entry that can never match a route", () => {
         for (const glob of ["api/**", "/{api/", "/api}/{x", "health}"]) {
             throws(
@@ -132,18 +182,68 @@ suite("readConfig — Keycloak", () => {
     }
 
     test("builds the config only when all three variables are present", () => {
-        deepEqual(readConfig(full).keycloakAuth, {
+        const config = readConfig(full)
+        deepEqual(config.keycloakAuth, {
             url: "https://auth.example.com",
             realm: "myrealm",
             clientId: "myclient",
         })
+        deepEqual(config.warnings, [])
     })
 
-    test("omits keycloakAuth when any variable is missing", () => {
+    test("omits keycloakAuth and warns when any variable is missing", () => {
         for (const key of Object.keys(full)) {
-            const partial = { ...full, [key]: "" }
-            equal("keycloakAuth" in readConfig(partial), false)
+            const config = readConfig({ ...full, [key]: " " })
+            equal("keycloakAuth" in config, false)
+            deepEqual(config.warnings, [
+                `The Keycloak configuration is incomplete, so bearer tokens are not verified. Missing: ${key}`,
+            ])
         }
+    })
+
+    test("names every missing variable", () => {
+        match(
+            String(readConfig({ KEYCLOAK_CLIENT_ID: "c" }).warnings[0]),
+            /Missing: KEYCLOAK_URL, KEYCLOAK_REALM$/,
+        )
+    })
+
+    test("throws when KEYCLOAK_URL is not an http: or https: URL", () => {
+        for (const url of [
+            "auth.example.com",
+            "not a url",
+            "ftp://auth.example.com",
+            "file:///etc/passwd",
+        ]) {
+            throws(
+                () => readConfig({ ...full, KEYCLOAK_URL: url }),
+                new RegExp(
+                    `^Error: KEYCLOAK_URL is not an http: or https: URL: ${RegExp.escape(url)}$`,
+                ),
+                url,
+            )
+        }
+    })
+
+    test("throws when KEYCLOAK_REALM would change the URL structure", () => {
+        for (const realm of ["a/b", "a\\b", "a?b", "a#b", "../master"]) {
+            throws(
+                () => readConfig({ ...full, KEYCLOAK_REALM: realm }),
+                /^Error: KEYCLOAK_REALM must not contain/,
+                realm,
+            )
+        }
+    })
+
+    test("warns about an http: KEYCLOAK_URL in production only", () => {
+        const http = { ...full, KEYCLOAK_URL: "http://auth.example.com" }
+        deepEqual(readConfig(http).warnings, [])
+        deepEqual(readConfig({ ...http, NODE_ENV: "development" }).warnings, [])
+        deepEqual(readConfig({ ...full, NODE_ENV: "production" }).warnings, [])
+        const config = readConfig({ ...http, NODE_ENV: "production" })
+        equal(config.keycloakAuth?.url, "http://auth.example.com")
+        equal(config.warnings.length, 1)
+        match(String(config.warnings[0]), /http: with NODE_ENV=production/)
     })
 
     test("trims surrounding whitespace on each value", () => {
@@ -165,6 +265,7 @@ suite("readConfig — Keycloak", () => {
         const config = readConfig({ KEYCLOAK_REALM: "myrealm" })
         equal(config.authRealm, "myrealm")
         equal("keycloakAuth" in config, false)
+        equal(config.warnings.length, 1)
     })
 
     test("omits authRealm when KEYCLOAK_REALM is unset", () => {
@@ -197,9 +298,41 @@ suite("readConfig — host and port", () => {
         equal(readConfig({ HOST: " 0.0.0.0 " }).host, "0.0.0.0")
     })
 
-    test("falls back to 8888 for a non-numeric or zero port", () => {
-        equal(readConfig({ CONTAINER_EXPOSE_PORT: "abc" }).port, 8888)
-        equal(readConfig({ CONTAINER_EXPOSE_PORT: "0" }).port, 8888)
+    test("defaults an empty or whitespace-only port to 8888", () => {
+        equal(readConfig({ CONTAINER_EXPOSE_PORT: "" }).port, 8888)
+        equal(readConfig({ CONTAINER_EXPOSE_PORT: "  " }).port, 8888)
+    })
+
+    test("accepts integers from 1 to 65535", () => {
+        for (const [value, port] of [
+            ["1", 1],
+            ["65535", 65_535],
+            [" 3000 ", 3000],
+        ] as const) {
+            equal(readConfig({ CONTAINER_EXPOSE_PORT: value }).port, port)
+        }
+    })
+
+    test("throws for a port that is not an integer from 1 to 65535", () => {
+        for (const value of [
+            "abc",
+            "0",
+            "-1",
+            "8888.5",
+            "65536",
+            "70000",
+            "0x1f",
+            "1e3",
+            "+80",
+        ]) {
+            throws(
+                () => readConfig({ CONTAINER_EXPOSE_PORT: value }),
+                new RegExp(
+                    `^Error: CONTAINER_EXPOSE_PORT must be an integer from 1 to 65535: ${RegExp.escape(value)}$`,
+                ),
+                value,
+            )
+        }
     })
 })
 

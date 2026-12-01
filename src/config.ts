@@ -33,8 +33,9 @@ export type AppConfig = {
      */
     trustProxy?: boolean | string
     /**
-     * Explicit Swagger UI (`/docs`) toggle, from `ENABLE_DOCS`. Omitted when
-     * unset, leaving the decision to `defaultPlugins` (off in production).
+     * Explicit Swagger UI (`/docs`) toggle, from `ENABLE_DOCS` (`true` or
+     * `false`, in any letter case). Omitted when unset or not recognized,
+     * leaving the decision to `defaultPlugins` (off in production).
      */
     docs?: boolean
     /**
@@ -42,7 +43,10 @@ export type AppConfig = {
      * empty value, which would otherwise bind every interface.
      */
     host: string
-    /** Listen port, from `CONTAINER_EXPOSE_PORT`. Defaults to `8888`. */
+    /**
+     * Listen port, from `CONTAINER_EXPOSE_PORT`: an integer from 1 to 65535.
+     * Defaults to `8888` when unset or empty.
+     */
     port: number
     /**
      * Human-readable warnings about rejected or ignored values, to be logged by
@@ -122,15 +126,57 @@ function readAuthPaths(env: Env): string[] | undefined {
     return authPaths.length > 0 ? authPaths : undefined
 }
 
+/** The Keycloak variables, in the order the warnings name them. */
+const KEYCLOAK_VARIABLES = [
+    "KEYCLOAK_URL",
+    "KEYCLOAK_REALM",
+    "KEYCLOAK_CLIENT_ID",
+] as const
+
 /**
  * Reads `KEYCLOAK_URL`, `KEYCLOAK_REALM`, and `KEYCLOAK_CLIENT_ID`: the
  * Keycloak configuration when all three are set, and the realm on its own as
- * the `WWW-Authenticate` realm label.
+ * the `WWW-Authenticate` realm label. Warns when only some of them are set,
+ * and when the URL uses `http:` in production.
+ *
+ * @throws {Error} When `KEYCLOAK_URL` is not an `http:` or `https:` URL,
+ *   or `KEYCLOAK_REALM` holds a character that changes the URL structure
+ *   (`/`, `\\`, `?`, `#`): the JWKS URL and the expected issuer are built
+ *   from both.
  */
-function readKeycloak(env: Env): Pick<AppConfig, "keycloakAuth" | "authRealm"> {
+function readKeycloak(
+    env: Env,
+    warnings: string[],
+): Pick<AppConfig, "keycloakAuth" | "authRealm"> {
     const url = env["KEYCLOAK_URL"]?.trim()
     const realm = env["KEYCLOAK_REALM"]?.trim()
     const clientId = env["KEYCLOAK_CLIENT_ID"]?.trim()
+
+    if (url) {
+        const protocol = URL.parse(url)?.protocol
+        if (protocol !== "http:" && protocol !== "https:") {
+            throw new Error(
+                `KEYCLOAK_URL is not an http: or https: URL: ${url}`,
+            )
+        }
+        if (protocol === "http:" && env["NODE_ENV"] === "production") {
+            warnings.push(
+                `KEYCLOAK_URL uses http: with NODE_ENV=production, so the realm's signing keys are fetched without TLS: ${url}`,
+            )
+        }
+    }
+    if (realm && /[/\\?#]/.test(realm)) {
+        throw new Error(
+            `KEYCLOAK_REALM must not contain "/", "\\", "?" or "#": ${realm}`,
+        )
+    }
+    const missing = KEYCLOAK_VARIABLES.filter((name) => !env[name]?.trim())
+    if (missing.length > 0 && missing.length < KEYCLOAK_VARIABLES.length) {
+        warnings.push(
+            `The Keycloak configuration is incomplete, so bearer tokens are not verified. Missing: ${missing.join(", ")}`,
+        )
+    }
+
     return {
         ...(url && realm && clientId
             ? { keycloakAuth: { url, realm, clientId } }
@@ -165,10 +211,26 @@ function readTrustProxy(
     return value
 }
 
-/** Reads `ENABLE_DOCS`: `true`, `false`, or `undefined` when unset. */
-function readDocs(env: Env): boolean | undefined {
+/**
+ * Reads `ENABLE_DOCS`, in any letter case: `true`, `false`, or `undefined`
+ * when unset or empty. Any other value is ignored with a warning.
+ */
+function readDocs(env: Env, warnings: string[]): boolean | undefined {
     const value = env["ENABLE_DOCS"]?.trim()
-    return value === "true" ? true : value === "false" ? false : undefined
+    if (!value) {
+        return undefined
+    }
+    switch (value.toLowerCase()) {
+        case "true":
+            return true
+        case "false":
+            return false
+        default:
+            warnings.push(
+                `ENABLE_DOCS must be true or false; it is ignored. Received: ${value}`,
+            )
+            return undefined
+    }
 }
 
 /**
@@ -179,9 +241,23 @@ function readHost(env: Env): string {
     return env["HOST"]?.trim() || "localhost"
 }
 
-/** Reads `CONTAINER_EXPOSE_PORT`, defaulting to `8888`. */
+/**
+ * Reads `CONTAINER_EXPOSE_PORT`, defaulting to `8888` when unset or empty.
+ *
+ * @throws {Error} When the value is not an integer from 1 to 65535.
+ */
 function readPort(env: Env): number {
-    return Number(env["CONTAINER_EXPOSE_PORT"]) || 8888
+    const value = env["CONTAINER_EXPOSE_PORT"]?.trim()
+    if (!value) {
+        return 8888
+    }
+    const port = Number(value)
+    if (!/^\d+$/.test(value) || port < 1 || port > 65_535) {
+        throw new Error(
+            `CONTAINER_EXPOSE_PORT must be an integer from 1 to 65535: ${value}`,
+        )
+    }
+    return port
 }
 
 /**
@@ -189,22 +265,33 @@ function readPort(env: Env): number {
  * application entry point (`src/start.ts`).
  *
  * Pure and side-effect free: it neither reads `process.env` itself nor logs.
- * Invalid values are reported through {@link AppConfig.warnings} so the caller
- * decides how to surface them, except a malformed `API_AUTH_PATHS` entry,
- * which throws: a glob that can never match would leave the routes it was
- * meant to protect public.
+ * Values that would make the server listen or verify tokens other than
+ * intended throw, so the server fails closed at startup. Other doubtful values
+ * are reported through {@link AppConfig.warnings}, for the caller to log: an
+ * `ENABLE_DOCS` other than `true`/`false`, a `TRUST_PROXY` hop count, an
+ * incomplete Keycloak configuration, `API_AUTH_PATHS` without a complete one
+ * (every protected route then answers 401), and an `http:` `KEYCLOAK_URL`
+ * when `NODE_ENV` is `production`.
  *
  * @param env - Environment variables to read, typically `process.env`.
  * @returns The parsed configuration.
  * @throws {Error} When an `API_AUTH_PATHS` entry does not start with `/`
- *   or `**`, or has unbalanced braces.
+ *   or `**`, or has unbalanced braces (it could never match a route, leaving
+ *   it public); when `CONTAINER_EXPOSE_PORT` is not an integer from 1 to
+ *   65535; when `KEYCLOAK_URL` is not an `http:` or `https:` URL; or when
+ *   `KEYCLOAK_REALM` contains `/`, `\\`, `?` or `#`.
  */
 export function readConfig(env: Record<string, string | undefined>): AppConfig {
     const warnings: string[] = []
     const authPaths = readAuthPaths(env)
-    const { keycloakAuth, authRealm } = readKeycloak(env)
+    const { keycloakAuth, authRealm } = readKeycloak(env, warnings)
     const trustProxy = readTrustProxy(env, warnings)
-    const docs = readDocs(env)
+    const docs = readDocs(env, warnings)
+    if (authPaths && !keycloakAuth) {
+        warnings.push(
+            "API_AUTH_PATHS is set without a complete Keycloak configuration, so every protected route answers 401",
+        )
+    }
 
     return {
         ...(authPaths ? { authPaths } : {}),

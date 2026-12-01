@@ -79,6 +79,14 @@ Bootstrap from the package instead of a CDN.
 - An empty `HOST` (e.g. `HOST=` in an env file) binds `localhost` instead of every interface.
   `readConfig()` trims `HOST` and `launcher()` treats an empty `locals.host` as unset: Node listens
   on `::` for an empty host, which exposed the server on the network
+- `readConfig()` validates the environment instead of accepting bad values silently. The server
+  refuses to start when `CONTAINER_EXPOSE_PORT` is not an integer from 1 to 65535 (`8888.5`,
+  `70000`, `0x1f` or `abc` were accepted or replaced by `8888`), when `KEYCLOAK_URL` is not an
+  `http:` or `https:` URL, or when `KEYCLOAK_REALM` contains `/`, `\`, `?` or `#`, which changed the
+  JWKS URL and the expected issuer. It warns when `ENABLE_DOCS` is neither `true` nor `false` (now
+  accepted in any letter case), when only some `KEYCLOAK_*` variables are set, when `API_AUTH_PATHS`
+  is set without a complete Keycloak configuration (every protected route answered `401` without a
+  word), and when `KEYCLOAK_URL` uses `http:` with `NODE_ENV=production`
 - `defaultErrorHandler`: Boom 500 errors no longer expose their message. The handler copied
   `error.message` into Boom's payload, undoing Boom's generic `An internal server error occurred`.
   The payload is now sent as is, and Boom 5xx errors are logged with their real message and stack

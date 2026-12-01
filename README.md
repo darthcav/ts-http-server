@@ -300,11 +300,11 @@ npm run doc
 | Variable                | Default                                  | Description                                                                                                    |
 | ----------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `HOST`                  | `localhost`                              | Bind address (use `0.0.0.0` in containers); an empty value means `localhost`                                   |
-| `CONTAINER_EXPOSE_PORT` | `8888`                                   | Port the server listens on                                                                                     |
+| `CONTAINER_EXPOSE_PORT` | `8888`                                   | Port the server listens on, an integer from 1 to 65535                                                         |
 | `TRUST_PROXY`           | `false`                                  | `true`/`false`, or a comma-separated IP/CIDR allowlist                                                         |
-| `ENABLE_DOCS`           | unset                                    | `true`/`false` to force Swagger UI (`/docs`) on/off; see note below                                            |
+| `ENABLE_DOCS`           | unset                                    | `true`/`false` (any letter case) to force Swagger UI (`/docs`) on/off; see note below                          |
 | `API_AUTH_PATHS`        | unset                                    | Comma-separated picomatch globs for protected routes (e.g. `/api/**`); see note below                          |
-| `KEYCLOAK_URL`          | unset                                    | Keycloak server base URL                                                                                       |
+| `KEYCLOAK_URL`          | unset                                    | Keycloak server base URL (`http:` or `https:`)                                                                 |
 | `KEYCLOAK_REALM`        | unset                                    | Keycloak realm name; also used as the `WWW-Authenticate` realm label                                           |
 | `KEYCLOAK_CLIENT_ID`    | unset                                    | Client ID registered in the realm; verified as the token `aud` claim                                           |
 | `NODE_ENV`              | unset (`production` in the Docker image) | `production` turns the docs off by default and hides the runtime paths of the home page; reported by `/health` |
@@ -319,6 +319,13 @@ peer.
 `/api/**,/{health,docs}` holds two globs. The server refuses to start when an entry does not start
 with `/` or `**`, or has unbalanced braces, since such a glob would match no route and leave it
 public.
+
+The server also refuses to start when `CONTAINER_EXPOSE_PORT` is not an integer from 1 to 65535,
+when `KEYCLOAK_URL` is not an `http:` or `https:` URL, or when `KEYCLOAK_REALM` contains `/`, `\`,
+`?`, or `#`. It starts, but logs a configuration warning, when `ENABLE_DOCS` is neither `true` nor
+`false` (the value is ignored), when only some of the three `KEYCLOAK_*` variables are set (tokens
+are not verified), when `API_AUTH_PATHS` is set without a complete Keycloak configuration (every
+protected route answers `401`), and when `KEYCLOAK_URL` uses `http:` with `NODE_ENV=production`.
 
 Swagger UI (`/docs`) and the OpenAPI document publish the full endpoint map without authentication,
 so they are **disabled by default when `NODE_ENV=production`** and enabled otherwise. Set

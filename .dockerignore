@@ -12,7 +12,6 @@
 # Environment variable files
 .env
 .env.*
-!.env.example
 
 # Test files
 src/**/*.test.ts

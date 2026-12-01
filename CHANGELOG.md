@@ -87,6 +87,11 @@ Bootstrap from the package instead of a CDN.
   accepted in any letter case), when only some `KEYCLOAK_*` variables are set, when `API_AUTH_PATHS`
   is set without a complete Keycloak configuration (every protected route answered `401` without a
   word), and when `KEYCLOAK_URL` uses `http:` with `NODE_ENV=production`
+- Docker image: the base image is pinned by digest (`node:26-alpine@sha256:…`), and Dependabot
+  updates the digest (`docker` ecosystem, monthly, Node.js majors excluded); `BUILD_IMAGE` still
+  replaces it. The image sets `HOST=0.0.0.0`, so `docker run -p` works without `-e HOST`, has a
+  `HEALTHCHECK` on `/health`, copies the app with `COPY --chown` instead of a second `chown -R`
+  layer, and no longer ships `.env.example`
 - `defaultErrorHandler`: Boom 500 errors no longer expose their message. The handler copied
   `error.message` into Boom's payload, undoing Boom's generic `An internal server error occurred`.
   The payload is now sent as is, and Boom 5xx errors are logged with their real message and stack

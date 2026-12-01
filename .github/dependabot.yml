@@ -25,3 +25,15 @@ updates:
       github-actions:
         patterns:
           - "*"
+
+  # The base image of the Dockerfile, pinned by digest. Node.js major updates
+  # change the supported runtime (engines, CI), so they are made by hand.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+    target-branch: dev
+    ignore:
+      - dependency-name: node
+        update-types:
+          - version-update:semver-major

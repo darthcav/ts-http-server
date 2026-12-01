@@ -228,7 +228,9 @@ The rules below must not change by accident:
     - The global Helmet CSP stays strict: scripts, styles, and fonts from the server only (no CDN,
       no `'unsafe-inline'`), since the views load nothing from other origins and have no inline
       styles or scripts. Swagger UI gets its own CSP through the swagger-ui `staticCSP` option,
-      scoped to `/docs`.
+      scoped to `/docs`. `upgrade-insecure-requests` (a Helmet default) stays only when `NODE_ENV`
+      is `production`, which is expected to run behind TLS; elsewhere it would break the page assets
+      over plain HTTP.
     - The views get `pkg`, the `docs` flag, and `production` as their default context (`index.ejs`
       links to `/docs/` only when `docs` is on, and shows the Node.js binary path and the working
       directory only when `production` is off), and render inside `layout.ejs` when the views folder

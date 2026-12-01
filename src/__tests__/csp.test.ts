@@ -4,7 +4,7 @@ import { getDummyLogger } from "@darthcav/ts-utils"
 import type { FastifyInstance } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
-import { listen } from "./helpers.ts"
+import { listen, withNodeEnv } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // Content-Security-Policy scoping suite
@@ -73,5 +73,45 @@ suite("Content-Security-Policy [HTTP]", () => {
         match(csp, /script-src 'self'/)
         doesNotMatch(csp, /'unsafe-inline'/)
         ok(body.includes("swagger-ui"))
+    })
+})
+
+suite("Content-Security-Policy upgrade-insecure-requests [HTTP]", () => {
+    const locals = {
+        pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
+    }
+
+    /** Returns the CSP of the home page with the plugins made under `nodeEnv`. */
+    async function homeCsp(nodeEnv: string | undefined): Promise<string> {
+        const plugins = await withNodeEnv(nodeEnv, () =>
+            defaultPlugins({ locals }),
+        )
+        const server = await listen({
+            logger: getDummyLogger(),
+            locals: { ...locals, port: 0 },
+            plugins,
+            routes: defaultRoutes(),
+        })
+        try {
+            const res = await server.inject({ url: "/" })
+            return String(res.headers["content-security-policy"] ?? "")
+        } finally {
+            await server.close()
+        }
+    }
+
+    test("is kept in production", async () => {
+        match(
+            await homeCsp("production"),
+            /(^|;)upgrade-insecure-requests(;|$)/,
+        )
+    })
+
+    test("is left out outside production", async () => {
+        for (const nodeEnv of [undefined, "development", "test"]) {
+            const csp = await homeCsp(nodeEnv)
+            match(csp, /(^|;)script-src 'self'(;|$)/)
+            doesNotMatch(csp, /upgrade-insecure-requests/, String(nodeEnv))
+        }
     })
 })

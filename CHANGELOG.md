@@ -120,6 +120,9 @@ Bootstrap from the package instead of a CDN.
   (`?token=…`, `?email=…`). The `onResponse` and `preHandler` hooks log the request path, with a
   non-empty query shown as `?…`, and `Referer` as the origin and path of its URL (without
   credentials, query, or fragment)
+- The global CSP sends `upgrade-insecure-requests` only when `NODE_ENV` is `production`. Over plain
+  HTTP from a LAN address (a usual development setup), browsers upgraded the page's own CSS and
+  JavaScript requests to HTTPS, so the pages loaded without styles and scripts
 - `/health` no longer waits for a hanging health check. Each check has
   `DefaultRoutesOptions.healthCheckTimeout` milliseconds (default `5000`) to finish; a check still
   running then is reported as `fail` with the `output` `Check timed out`, and logged. A check that

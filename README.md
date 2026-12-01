@@ -313,17 +313,17 @@ npm run doc
 `npm start` and the Docker image read these environment variables, listed in `.env.example`
 (`npm start` also loads `.env.local` when it exists):
 
-| Variable                | Default                                     | Description                                                                                                    |
-| ----------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `HOST`                  | `localhost` (`0.0.0.0` in the Docker image) | Bind address; an empty value means `localhost`                                                                 |
-| `CONTAINER_EXPOSE_PORT` | `8888`                                      | Port the server listens on, an integer from 1 to 65535                                                         |
-| `TRUST_PROXY`           | `false`                                     | `true`/`false`, or a comma-separated IP/CIDR allowlist                                                         |
-| `ENABLE_DOCS`           | unset                                       | `true`/`false` (any letter case) to force Swagger UI (`/docs`) on/off; see note below                          |
-| `API_AUTH_PATHS`        | unset                                       | Comma-separated picomatch globs for protected routes (e.g. `/api/**`); see note below                          |
-| `KEYCLOAK_URL`          | unset                                       | Keycloak server base URL (`http:` or `https:`)                                                                 |
-| `KEYCLOAK_REALM`        | unset                                       | Keycloak realm name; also used as the `WWW-Authenticate` realm label                                           |
-| `KEYCLOAK_CLIENT_ID`    | unset                                       | Client ID registered in the realm; verified as the token `aud` claim                                           |
-| `NODE_ENV`              | unset (`production` in the Docker image)    | `production` turns the docs off by default and hides the runtime paths of the home page; reported by `/health` |
+| Variable                | Default                                     | Description                                                                                                                                                                                    |
+| ----------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HOST`                  | `localhost` (`0.0.0.0` in the Docker image) | Bind address; an empty value means `localhost`                                                                                                                                                 |
+| `CONTAINER_EXPOSE_PORT` | `8888`                                      | Port the server listens on, an integer from 1 to 65535                                                                                                                                         |
+| `TRUST_PROXY`           | `false`                                     | `true`/`false`, or a comma-separated IP/CIDR allowlist                                                                                                                                         |
+| `ENABLE_DOCS`           | unset                                       | `true`/`false` (any letter case) to force Swagger UI (`/docs`) on/off; see note below                                                                                                          |
+| `API_AUTH_PATHS`        | unset                                       | Comma-separated picomatch globs for protected routes (e.g. `/api/**`); see note below                                                                                                          |
+| `KEYCLOAK_URL`          | unset                                       | Keycloak server base URL (`http:` or `https:`)                                                                                                                                                 |
+| `KEYCLOAK_REALM`        | unset                                       | Keycloak realm name; also used as the `WWW-Authenticate` realm label                                                                                                                           |
+| `KEYCLOAK_CLIENT_ID`    | unset                                       | Client ID registered in the realm; verified as the token `aud` claim                                                                                                                           |
+| `NODE_ENV`              | unset (`production` in the Docker image)    | `production` turns the docs off by default and hides the runtime paths of the home page, and keeps `upgrade-insecure-requests` in the CSP (serve production over HTTPS); reported by `/health` |
 
 Proxy trust is **disabled by default** so `X-Forwarded-For` (and therefore `request.ip`, used in
 access logs) cannot be spoofed. Enable `TRUST_PROXY` only behind a trusted reverse proxy, preferably

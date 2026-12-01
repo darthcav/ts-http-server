@@ -108,7 +108,8 @@ function configureApiDocumentAuth(
  * `decompress: {}`), `@fastify/cors` (same-origin
  * only unless `opts.cors` says otherwise), `@fastify/etag`,
  * `@fastify/helmet` (a strict global CSP: scripts, styles, and fonts from
- * the server only), `@fastify/view` (EJS views from `src/views/`, rendered inside
+ * the server only; `upgrade-insecure-requests` only when `NODE_ENV` is
+ * `production`), `@fastify/view` (EJS views from `src/views/`, rendered inside
  * `layout.ejs` when the folder has one), `@fastify/static` (`src/public/`,
  * without dotfiles), and,
  * when `opts.docs` is enabled, `@fastify/swagger` and `@fastify/swagger-ui`
@@ -172,6 +173,11 @@ export default function defaultPlugins(
                     fontSrc: ["'self'"],
                     scriptSrc: ["'self'"],
                     styleSrc: ["'self'"],
+                    // Outside production the server usually runs over plain
+                    // HTTP (e.g. on a LAN address), where browsers would
+                    // upgrade the page's own CSS and JS requests to HTTPS
+                    // and fail to load them.
+                    ...(production ? {} : { upgradeInsecureRequests: null }),
                 },
             },
             hsts: {

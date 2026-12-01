@@ -1,11 +1,34 @@
 import { STATUS_CODES } from "node:http"
 import { isBoom } from "@hapi/boom"
-import type { FastifyError, FastifyReply, FastifyRequest } from "fastify"
+import type { FastifyReply, FastifyRequest } from "fastify"
 import escapeLogText from "../escapeLogText.ts"
 
 /** Returns `code` when it is an HTTP error status (4xx or 5xx). */
-function errorStatus(code: number | undefined): number | undefined {
-    return code !== undefined && code >= 400 && code <= 599 ? code : undefined
+function errorStatus(code: unknown): number | undefined {
+    return typeof code === "number" && code >= 400 && code <= 599
+        ? code
+        : undefined
+}
+
+/**
+ * Returns the thrown value as an `Error`, with the `statusCode` that
+ * Fastify's errors carry. JavaScript can throw any value: a string or a
+ * number becomes an `Error` without a stack, since a stack would point here
+ * rather than to the `throw`.
+ */
+function toError(thrown: unknown): Error & { statusCode?: unknown } {
+    if (thrown instanceof Error) {
+        return thrown
+    }
+    let text: string
+    try {
+        text = String(thrown)
+    } catch {
+        text = Object.prototype.toString.call(thrown)
+    }
+    const error = new Error(`Non-error value thrown: ${text}`)
+    delete error.stack
+    return error
 }
 
 async function sendError(
@@ -66,18 +89,21 @@ async function sendError(
  * reason phrase (e.g. `"Bad Request"`), never the error's message or stack;
  * the real error is logged (5xx via `request.log.error` with its stack, 4xx
  * via `request.log.info`), escaped with `escapeLogText()` since it can
- * carry client input.
+ * carry client input. A thrown value that is not an `Error` (e.g. a string)
+ * answers 500 the same way, and is logged as `Non-error value thrown: …`.
  *
- * @param error - The Fastify or Boom error that triggered the handler.
+ * @param thrown - What the route or hook threw: usually a Boom or Fastify
+ *   error, but JavaScript can throw any value.
  * @param request - The Fastify request associated with the error.
  * @param reply - The Fastify reply used to send the error response.
  */
 export default async function defaultErrorHandler(
-    error: FastifyError,
+    thrown: unknown,
     request: FastifyRequest,
     reply: FastifyReply,
 ): Promise<void> {
     const accept = request.accepts()
+    const error = toError(thrown)
 
     if (isBoom(error)) {
         // Send Boom's payload as is: copying `error.message` into it would

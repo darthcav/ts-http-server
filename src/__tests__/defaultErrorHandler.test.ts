@@ -72,6 +72,37 @@ const routes = new Map<string, RouteOptions>([
         },
     ],
     [
+        "THROW_STRING",
+        {
+            method: "GET",
+            url: "/throw-string",
+            handler: async () => {
+                throw "a string, not an Error"
+            },
+        },
+    ],
+    [
+        "THROW_NUMBER",
+        {
+            method: "GET",
+            url: "/throw-number",
+            handler: async () => {
+                throw 42
+            },
+        },
+    ],
+    [
+        "THROW_BARE_OBJECT",
+        {
+            method: "GET",
+            url: "/throw-bare-object",
+            handler: async () => {
+                // No prototype, so no toString: String() throws on it.
+                throw Object.create(null)
+            },
+        },
+    ],
+    [
         "ERROR_NO_STACK",
         {
             method: "GET",
@@ -175,6 +206,25 @@ suite("defaultErrorHandler [HTTP]", () => {
         })
         equal(res.status, 429)
         equal(res.headers.get("retry-after"), "30")
+    })
+
+    test("a thrown string → 500 with the reason phrase only", async () => {
+        const { status, body } = await fetchJson("/throw-string")
+        equal(status, 500)
+        equal(body.message, "Internal Server Error")
+        ok(!JSON.stringify(body).includes("not an Error"))
+    })
+
+    test("a thrown number → 500 with the reason phrase only", async () => {
+        const { status, body } = await fetchJson("/throw-number")
+        equal(status, 500)
+        equal(body.message, "Internal Server Error")
+    })
+
+    test("a thrown object without toString → 500", async () => {
+        const { status, body } = await fetchJson("/throw-bare-object")
+        equal(status, 500)
+        equal(body.message, "Internal Server Error")
     })
 
     test("an HTML request without @fastify/view → plain text", async () => {

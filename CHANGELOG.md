@@ -96,6 +96,11 @@ Bootstrap from the package instead of a CDN.
   dropped, so a Boom `401` lost its `WWW-Authenticate` challenge and a `429` its `Retry-After`.
   `createMethodNotAllowedHandler` and the auth `preHandler` now set `Allow` and `WWW-Authenticate`
   on the Boom error instead of on the reply
+- `defaultErrorHandler` handles thrown values that are not `Error`s (e.g. `throw "text"`). It failed
+  on them, and Fastify's fallback handler answered with the handler's own `TypeError` message
+  (`Cannot read properties of undefined (reading 'length')`). Such values now answer `500` with the
+  reason phrase only, and are logged as `Non-error value thrown: …`. Its first parameter is typed
+  `unknown` instead of `FastifyError`
 - `defaultErrorHandler`: Boom 500 errors no longer expose their message. The handler copied
   `error.message` into Boom's payload, undoing Boom's generic `An internal server error occurred`.
   The payload is now sent as is, and Boom 5xx errors are logged with their real message and stack

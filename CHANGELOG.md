@@ -216,6 +216,8 @@ Bootstrap from the package instead of a CDN.
   `405` with `Allow: GET, HEAD`. All three now answer `405` (with `@fastify/cors` allowing an
   origin, CORS still answers `OPTIONS` requests first). The three default paths share one helper for
   their `GET` and `405` routes, and the OpenAPI document lists `OPTIONS /api/`
+- `GET /api/` answered `Welcome to the index page of the server API :: undefined` without
+  `locals.pkg.name`; the message now leaves the name out
 
 ### Refactored
 

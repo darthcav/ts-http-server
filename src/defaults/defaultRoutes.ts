@@ -175,8 +175,8 @@ function requireType(request: FastifyRequest, type: "html" | "json"): void {
  *
  * - `GET /` — renders `index.ejs` for `text/html`, throws 406 otherwise.
  * - `DELETE|PATCH|POST|PUT|OPTIONS /` — 405 Method Not Allowed.
- * - `GET /api/` — a JSON welcome message for `application/json`, throws
- *   406 otherwise.
+ * - `GET /api/` — a JSON welcome message (with `locals.pkg.name` when it is
+ *   a string) for `application/json`, throws 406 otherwise.
  * - `DELETE|PATCH|POST|PUT|OPTIONS /api/` — 405 Method Not Allowed.
  * - `GET /health` — a health report (`application/health+json`, per the
  *   IETF "Health Check Response Format for HTTP APIs" draft). Evaluates any
@@ -224,9 +224,11 @@ export default function defaultRoutes(
     })
     setGetRoute(routes, "API_INDEX", "/api/", async (request, reply) => {
         requireType(request, "json")
-        const { locals } = request.server
+        const name = request.server.locals.pkg?.["name"]
+        const welcome = "Welcome to the index page of the server API"
         return reply.type("application/json").send({
-            message: `Welcome to the index page of the server API :: ${locals.pkg?.["name"]}`,
+            message:
+                typeof name === "string" ? `${welcome} :: ${name}` : welcome,
         })
     })
     setGetRoute(routes, "HEALTH", "/health", async (request, reply) => {

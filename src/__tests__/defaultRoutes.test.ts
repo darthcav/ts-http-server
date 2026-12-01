@@ -316,6 +316,26 @@ suite("defaultRoutes [HTTP]", () => {
         ok(typeof body.memory.rss === "number")
     })
 
+    test("GET /api/ leaves the package name out of the message without one", async () => {
+        const app = await listen({
+            logger: getDummyLogger(),
+            locals: { port: 0 },
+            plugins: defaultPlugins({ locals: {} }),
+            routes: defaultRoutes(),
+        })
+        try {
+            const res = await app.inject({
+                url: "/api/",
+                headers: { accept: "application/json" },
+            })
+            deepEqual(res.json(), {
+                message: "Welcome to the index page of the server API",
+            })
+        } finally {
+            await app.close()
+        }
+    })
+
     test("GET /health reports the nodeEnv option, else NODE_ENV when the routes were made", async () => {
         const cases: [Map<string, RouteOptions>, string][] = [
             [defaultRoutes({ nodeEnv: "staging" }), "staging"],

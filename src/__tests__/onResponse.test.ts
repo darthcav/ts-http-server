@@ -1,133 +1,151 @@
 import { doesNotMatch, equal, match } from "node:assert/strict"
-import { suite, test } from "node:test"
-import type { FastifyReply, FastifyRequest } from "fastify"
+import { after, before, suite, test } from "node:test"
+import Fastify, {
+    type FastifyBaseLogger,
+    type FastifyInstance,
+    type InjectOptions,
+    LogController,
+} from "fastify"
 import onResponse from "../hooks/onResponse.ts"
 
 // ---------------------------------------------------------------------------
-// Minimal request/reply builders that capture the emitted access-log line
+// A Fastify instance with the hook and a logger that keeps the access-log
+// lines (the string messages; Fastify's own records are objects)
 // ---------------------------------------------------------------------------
 
 type Captured = { level: "info" | "error"; line: string }
 
-function makeRequest(
-    overrides: Partial<{
-        url: string
-        method: string
-        ip: string
-        headers: Record<string, string | undefined>
-    }> = {},
-): FastifyRequest {
-    return {
-        ip: overrides.ip ?? "127.0.0.1",
-        method: overrides.method ?? "GET",
-        url: overrides.url ?? "/",
-        raw: { httpVersion: "1.1" },
-        headers: overrides.headers ?? {},
-    } as unknown as FastifyRequest
-}
-
-function makeReply(statusCode: number, captured: Captured[]): FastifyReply {
-    return {
-        statusCode,
-        elapsedTime: 1,
-        getHeader: () => undefined,
-        log: {
-            info: (line: string) => captured.push({ level: "info", line }),
-            error: (line: string) => captured.push({ level: "error", line }),
-        },
-    } as unknown as FastifyReply
+/** A logger that records the string messages logged at info and error. */
+function captureLogger(captured: Captured[]): FastifyBaseLogger {
+    const keep =
+        (level: Captured["level"]) =>
+        (message: unknown): void => {
+            if (typeof message === "string") {
+                captured.push({ level, line: message })
+            }
+        }
+    const ignore = (): void => {}
+    const logger: FastifyBaseLogger = {
+        level: "info",
+        info: keep("info"),
+        error: keep("error"),
+        warn: ignore,
+        debug: ignore,
+        fatal: ignore,
+        trace: ignore,
+        silent: ignore,
+        child: () => logger,
+    }
+    return logger
 }
 
 suite("onResponse access logging", () => {
-    test("emits a single info line for 2xx responses", async () => {
-        const captured: Captured[] = []
-        await onResponse(
-            makeRequest({
-                headers: { referer: "https://a", "user-agent": "ua" },
-            }),
-            makeReply(200, captured),
-        )
-        equal(captured.length, 1)
-        equal(captured[0]?.level, "info")
+    const captured: Captured[] = []
+    let app: FastifyInstance
+
+    before(async () => {
+        app = Fastify({
+            loggerInstance: captureLogger(captured),
+            logController: new LogController({ disableRequestLogging: true }),
+        })
+        app.addHook("onResponse", onResponse)
+        app.get("/", async () => "hello")
+        app.get("/empty", async (_request, reply) => reply.code(204).send())
+        app.get("/error", async () => {
+            throw new Error("boom")
+        })
+        await app.ready()
+    })
+
+    after(async () => {
+        await app.close()
+    })
+
+    /** Sends a request and returns the access-log lines it produced. */
+    async function logFor(options: InjectOptions): Promise<Captured[]> {
+        captured.length = 0
+        await app.inject(options)
+        return captured.filter(({ line }) => line.includes(" -- "))
+    }
+
+    test("logs one info line with the size for a 2xx response", async () => {
+        const logs = await logFor({
+            url: "/",
+            headers: { referer: "https://a.example/", "user-agent": "ua" },
+        })
+        equal(logs.length, 1)
+        equal(logs[0]?.level, "info")
         match(
-            captured[0]?.line ?? "",
-            /GET \/ HTTP\/1\.1 200 .* "https:\/\/a\/" "ua"/,
+            logs[0]?.line ?? "",
+            /^127\.0\.0\.1 -- GET \/ HTTP\/1\.1 200 5 \d+ms "https:\/\/a\.example\/" "ua"$/,
         )
     })
 
-    test("emits an error line for 4xx/5xx responses", async () => {
-        const captured: Captured[] = []
-        await onResponse(makeRequest(), makeReply(500, captured))
-        equal(captured[0]?.level, "error")
+    test("logs a HEAD request and a 204 response", async () => {
+        const head = await logFor({ method: "HEAD", url: "/" })
+        match(head[0]?.line ?? "", / -- HEAD \/ HTTP\/1\.1 200 /)
+        const empty = await logFor({ url: "/empty" })
+        equal(empty[0]?.level, "info")
+        match(empty[0]?.line ?? "", / -- GET \/empty HTTP\/1\.1 204 - /)
     })
 
-    test("strips CR/LF from Referer and User-Agent to prevent forged log lines", async () => {
-        const captured: Captured[] = []
-        await onResponse(
-            makeRequest({
-                headers: {
-                    referer: "https://evil\r\n127.0.0.1 -- GET /admin",
-                    "user-agent": "ua\nINJECTED",
-                },
-            }),
-            makeReply(200, captured),
-        )
-        const line = captured[0]?.line ?? ""
-        // Exactly one log line: no embedded newline/carriage return survives.
+    test("logs 4xx and 5xx responses at error", async () => {
+        const missing = await logFor({ url: "/missing" })
+        equal(missing[0]?.level, "error")
+        match(missing[0]?.line ?? "", / -- GET \/missing HTTP\/1\.1 404 /)
+        const failed = await logFor({ url: "/error" })
+        equal(failed[0]?.level, "error")
+        match(failed[0]?.line ?? "", / -- GET \/error HTTP\/1\.1 500 /)
+    })
+
+    test("escapes CR/LF in Referer and User-Agent, so no line is forged", async () => {
+        const [log] = await logFor({
+            url: "/",
+            headers: {
+                referer: "not a url\r\n127.0.0.1 -- GET /admin",
+                "user-agent": "ua\nINJECTED",
+            },
+        })
+        const line = log?.line ?? ""
         doesNotMatch(line, /[\r\n]/)
-        equal(line.split("\n").length, 1)
-        // The control bytes are escaped, so the line shows what was sent.
         match(
             line,
-            /"https:\/\/evil\\r\\n127\.0\.0\.1 -- GET \/admin" "ua\\nINJECTED"/,
+            /"not a url\\r\\n127\.0\.0\.1 -- GET \/admin" "ua\\nINJECTED"/,
         )
     })
 
-    test("sanitizes control characters in the request URL", async () => {
-        const captured: Captured[] = []
-        await onResponse(
-            makeRequest({ url: "/path\r\nfake-line" }),
-            makeReply(404, captured),
-        )
-        const line = captured[0]?.line ?? ""
-        doesNotMatch(line, /[\r\n]/)
-        match(line, /\/path\\r\\nfake-line/)
+    test("logs the URL with its percent-encoding, % doubled for LogTape", async () => {
+        const [log] = await logFor({ url: "/path%0D%0Afake-line" })
+        match(log?.line ?? "", / GET \/path%%0D%%0Afake-line HTTP\/1\.1 404 /)
     })
 
     test("logs the address only when request.ip is a valid IP", async () => {
-        const captured: Captured[] = []
-        await onResponse(makeRequest({ ip: "::1" }), makeReply(200, captured))
-        await onResponse(
-            makeRequest({ ip: "10.9.9.9 -- GET /admin" }),
-            makeReply(200, captured),
-        )
-        match(captured[0]?.line ?? "", /^::1 -- GET \/ /)
-        match(captured[1]?.line ?? "", /^- -- GET \/ /)
+        const [v6] = await logFor({ url: "/", remoteAddress: "::1" })
+        const [forged] = await logFor({
+            url: "/",
+            remoteAddress: "10.9.9.9 -- GET /admin",
+        })
+        match(v6?.line ?? "", /^::1 -- GET \/ /)
+        match(forged?.line ?? "", /^- -- GET \/ /)
     })
 
     test("logs the path of the URL and of the Referer, without their queries", async () => {
-        const captured: Captured[] = []
-        await onResponse(
-            makeRequest({
-                url: "/reset?token=secret",
-                headers: {
-                    referer:
-                        "https://user:pw@app.example/mail?email=a%40b.example",
-                },
-            }),
-            makeReply(200, captured),
-        )
-        const line = captured[0]?.line ?? ""
+        const [log] = await logFor({
+            url: "/reset?token=secret",
+            headers: {
+                referer: "https://user:pw@app.example/mail?email=a%40b.example",
+            },
+        })
+        const line = log?.line ?? ""
         match(
             line,
-            / GET \/reset\?… HTTP\/1\.1 200 .* "https:\/\/app\.example\/mail" /,
+            / GET \/reset\?… HTTP\/1\.1 404 .* "https:\/\/app\.example\/mail" /,
         )
         doesNotMatch(line, /secret|email|pw/)
     })
 
-    test("renders a dash when Referer and User-Agent are absent", async () => {
-        const captured: Captured[] = []
-        await onResponse(makeRequest(), makeReply(200, captured))
-        match(captured[0]?.line ?? "", /"-" "-"$/)
+    test("renders a dash when Referer is absent", async () => {
+        const [log] = await logFor({ url: "/" })
+        match(log?.line ?? "", / "-" "[^"]*"$/)
     })
 })

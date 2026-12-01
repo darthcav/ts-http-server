@@ -15,6 +15,10 @@ FROM ${BUILD_IMAGE}
 ARG APP_USER=node
 ARG APP_GROUP=node
 ARG CONTAINER_EXPOSE_PORT=8888
+# The image is the production server: keep the NODE_ENV-keyed defaults (no
+# /docs, no runtime paths on the home page, cached views). Opt in with
+# ENABLE_DOCS=true, or override NODE_ENV at run time.
+ENV NODE_ENV=production
 ENV CONTAINER_EXPOSE_PORT=${CONTAINER_EXPOSE_PORT}
 WORKDIR /home/${APP_USER}/app
 COPY --from=build /app/ ./

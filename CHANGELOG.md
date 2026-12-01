@@ -53,6 +53,11 @@ Bootstrap from the package instead of a CDN.
   template source and internal error text. The handler now logs the render error and answers in
   plain text. The views get an empty `pkg` when `locals.pkg` is unset, so the default layout no
   longer fails without it, and the HTML error page is sent as `text/html; charset=utf-8`
+- The Docker image sets `NODE_ENV=production`
+  (`ts-http-server/docker/image-omits-node-env-production`). Without it, a container started as the
+  README showed served `/docs`, the OpenAPI document (with the Keycloak discovery URL), and the
+  runtime paths of the home page to anonymous clients. Set `ENABLE_DOCS=true` or another `NODE_ENV`
+  to opt back in
 - `defaultErrorHandler`: Boom 500 errors no longer expose their message. The handler copied
   `error.message` into Boom's payload, undoing Boom's generic `An internal server error occurred`.
   The payload is now sent as is, and Boom 5xx errors are logged with their real message and stack

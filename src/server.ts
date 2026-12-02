@@ -16,7 +16,7 @@ const denyAllTokens: TokenVerifier = async () => false
  *
  * Steps performed:
  * 1. Creates a `FastifyInstance` from {@link defaultFastifyOptions} merged with `opts`,
- *    and caps its connections at `locals.maxConnections` (default `10000`).
+ *    and caps its connections at `maxConnections` (default `10000`).
  * 2. Decorates the instance with `locals`, `verifyToken` (rejecting every
  *    token when omitted), and any extra `decorators`.
  * 3. Registers the `plugins` in their `Map` order, then the `routes` in
@@ -25,7 +25,7 @@ const denyAllTokens: TokenVerifier = async () => false
  *    `decompress` options) apply to them.
  * 4. Sets a `notFound` handler (throws Boom 404) and {@link defaultErrorHandler}.
  * 5. Registers the {@link createAuthPreHandler} hook as an `onRequest` hook
- *    when `locals.authPaths` is non-empty, so requests without a valid
+ *    when `auth.paths` is non-empty, so requests without a valid
  *    token are rejected before their body is read, decompressed or
  *    validated; then the {@link preHandler} and {@link onResponse} hooks.
  *
@@ -42,6 +42,8 @@ const denyAllTokens: TokenVerifier = async () => false
 export function createServer({
     logger,
     locals,
+    auth,
+    maxConnections,
     plugins,
     routes,
     decorators,
@@ -52,7 +54,7 @@ export function createServer({
         ...defaultFastifyOptions(logger),
         ...opts,
     })
-    fastify.server.maxConnections = locals.maxConnections ?? 10_000
+    fastify.server.maxConnections = maxConnections ?? 10_000
 
     fastify.decorate("locals", locals)
     fastify.decorate("verifyToken", verifyToken ?? denyAllTokens)
@@ -86,10 +88,10 @@ export function createServer({
 
     // onRequest, not preHandler: the body of an unauthenticated request must
     // not be parsed, decompressed or validated (a 400 would answer first).
-    if (locals.authPaths?.length) {
+    if (auth?.paths.length) {
         fastify.addHook(
             "onRequest",
-            createAuthPreHandler(locals.authPaths, locals.authRealm),
+            createAuthPreHandler(auth.paths, auth.realm),
         )
     }
 

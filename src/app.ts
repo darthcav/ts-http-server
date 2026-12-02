@@ -10,7 +10,7 @@ import type { ServerOptions } from "./types.ts"
 /**
  * Builds the `createServer()` options of the bundled application
  * (`npm start` and the Docker image) from its configuration: the package's
- * `locals` with the auth settings, {@link defaultPlugins},
+ * `locals`, the auth settings, {@link defaultPlugins},
  * {@link defaultRoutes} with the configured `NODE_ENV`, the `trustProxy`
  * option, and a Keycloak `verifyToken` when Keycloak is configured. Logs the
  * configuration warnings at `warn` level.
@@ -32,12 +32,14 @@ export function createAppOptions(
     }
 
     const { authPaths, authRealm, keycloakAuth, docs, trustProxy } = config
-    const locals = compact({ pkg, authPaths, authRealm })
+    const locals = { pkg }
+    const auth = authPaths && compact({ paths: authPaths, realm: authRealm })
 
     return compact({
         logger,
         locals,
-        plugins: defaultPlugins(compact({ locals, keycloakAuth, docs })),
+        auth,
+        plugins: defaultPlugins(compact({ locals, auth, keycloakAuth, docs })),
         routes: defaultRoutes({ nodeEnv: config.nodeEnv }),
         opts: trustProxy === undefined ? undefined : { trustProxy },
         verifyToken:

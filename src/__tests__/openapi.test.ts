@@ -109,6 +109,7 @@ async function serve(
 ): Promise<{ server: FastifyInstance; document: OpenApiDocument }> {
     const { server } = await startServer({
         locals,
+        ...(options.auth && { auth: options.auth }),
         plugins: defaultPlugins({ locals, docs: true, ...options }),
         routes: new Map([...defaultRoutes(), ...extraRoutes]),
     })
@@ -199,7 +200,7 @@ suite("OpenAPI document [HTTP]", () => {
         deepEqual(at(item, "observedValue", "type"), undefined)
     })
 
-    test("has the Keycloak security scheme but no protected operation without authPaths", () => {
+    test("has the Keycloak security scheme but no protected operation without auth", () => {
         equal(
             at(
                 document.components.securitySchemes,
@@ -234,11 +235,11 @@ suite("OpenAPI document [HTTP]", () => {
     })
 })
 
-suite("OpenAPI document [HTTP] with authPaths", () => {
+suite("OpenAPI document [HTTP] with auth", () => {
     test("documents the 401 and the security of the protected operations only", async (t) => {
         const { server, document } = await serve(
-            { pkg, authPaths: ["/api/**"] },
-            { keycloakAuth },
+            { pkg },
+            { auth: { paths: ["/api/**"] }, keycloakAuth },
         )
         t.after(() => server.close())
 
@@ -265,7 +266,10 @@ suite("OpenAPI document [HTTP] with authPaths", () => {
     })
 
     test("documents the 401 without a security scheme when Keycloak is not configured", async (t) => {
-        const { server, document } = await serve({ authPaths: ["/api/**"] })
+        const { server, document } = await serve(
+            {},
+            { auth: { paths: ["/api/**"] } },
+        )
         t.after(() => server.close())
 
         equal(document.components.securitySchemes, undefined)
@@ -282,8 +286,8 @@ suite("OpenAPI document [HTTP] with authPaths", () => {
             properties: { reason: { type: "string" } },
         }
         const { server, document } = await serve(
-            { authPaths: ["/api/**"] },
             {},
+            { auth: { paths: ["/api/**"] } },
             [
                 [
                     "ITEMS",

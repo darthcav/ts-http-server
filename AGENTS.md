@@ -39,8 +39,8 @@ rules in this file take precedence for anything specific to this repository.
 - `createServer()` in `src/server.ts` is the composition root: it creates the Fastify instance from
   `defaultFastifyOptions(logger)` merged with the caller's `opts`, decorates `locals`, `verifyToken`
   and any extra decorators, registers the plugin and route `Map`s, installs the Boom 404 handler,
-  `defaultErrorHandler`, the auth hook as an `onRequest` hook (only when `locals.authPaths` is
-  non-empty) and the logging hooks. It does not listen: the caller runs `fastify.listen()`.
+  `defaultErrorHandler`, the auth hook as an `onRequest` hook (only when `auth.paths` is non-empty)
+  and the logging hooks. It does not listen: the caller runs `fastify.listen()`.
 - `src/defaults/` holds the defaults callers use or replace (`defaultFastifyOptions`,
   `defaultPlugins`, `defaultRoutes`, `defaultErrorHandler`); `src/hooks/` the access-log hooks
   (`preHandler`, `onResponse`) and `createAuthPreHandler`; `src/handlers/` the 405 handler factory;
@@ -197,8 +197,8 @@ The rules below must not change by accident:
     - The routes are registered after the plugins, through one skip-override plugin, so the plugins'
       `onRoute` hooks (per-route `helmet`, `decompress`, rate limiting) apply to them, and they stay
       in the root scope with its hooks and handlers.
-    - It caps the server's connections at `locals.maxConnections` (default `10000`), so idle sockets
-      cannot use up the file descriptors.
+    - It caps the server's connections at `maxConnections` (default `10000`), so idle sockets cannot
+      use up the file descriptors.
     - It never listens: the caller calls `fastify.listen()` (or `ready()` and `inject()` in tests),
       with a `host` that is not empty, since Node listens on every interface for an empty one
       (`readConfig()` turns an empty `HOST` into `localhost`). A failing `listen` rejects; in
@@ -262,7 +262,7 @@ The rules below must not change by accident:
       from the body (the `/health` check items list every `HealthCheckResult` field, and
       `observedValue` has no type). The `Error` schema is Boom's payload (`statusCode`, `error`,
       `message`). `shareSchemas` moves the schemas the routes repeat to `components.schemas`, only
-      where they are equal. The operations of the routes that `locals.authPaths` protects (the same
+      where they are equal. The operations of the routes that `auth.paths` protects (the same
       `matchAuthPaths()` test as the auth hook) get a `401` and, with `keycloakAuth`, the
       `openIdConnect` security requirement; the document has no global `security`. `openapi.test.ts`
       checks that every documented operation answers a documented status.

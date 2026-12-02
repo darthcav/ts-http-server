@@ -83,7 +83,7 @@ export type PackageMetadata = {
  * Application locals decorated onto the Fastify instance and available
  * throughout the request lifecycle.
  *
- * It has no index signature, so a misspelled key (e.g. `authPath`) does
+ * It has no index signature, so a misspelled key (e.g. `pkgs`) does
  * not compile. Add the locals of your application by declaration merging:
  *
  * ```ts
@@ -97,27 +97,28 @@ export type PackageMetadata = {
 export interface ServerLocals {
     /** Package metadata (e.g. contents of `package.json`). */
     pkg?: PackageMetadata
-    /**
-     * Maximum number of concurrent connections; the server drops new ones
-     * past it (`server.maxConnections`), so idle sockets of one client cannot
-     * use up the process's file descriptors. Defaults to `10000`; keep it
-     * below the descriptor limit (`ulimit -n`).
-     */
-    maxConnections?: number
+}
+
+/**
+ * Bearer-token authentication settings, shared by {@link createServer}
+ * (which enforces them) and {@link defaultPlugins} (which documents them
+ * in the OpenAPI document).
+ */
+export type AuthOptions = {
     /**
      * Picomatch glob patterns for the routes that require bearer-token
      * authentication through the `verifyToken` decorator. They are matched
      * against the route's URL pattern (e.g. `/api/users/:id`), not the
-     * request path. When `undefined` or empty, authentication is disabled.
+     * request path. When empty, authentication is disabled.
      *
      * Example: `["/api/**"]`
      */
-    authPaths?: readonly string[]
+    paths: readonly string[]
     /**
      * Protection-space label used in the `WWW-Authenticate` challenge (RFC 6750).
      * Typically the Keycloak realm name. Defaults to `"api"` when omitted.
      */
-    authRealm?: string
+    realm?: string
 }
 
 /**
@@ -131,6 +132,18 @@ export type ServerOptions = {
     logger: Logger
     /** Application locals decorated onto the Fastify instance. */
     locals: ServerLocals
+    /**
+     * Bearer-token authentication. When omitted, or when `auth.paths` is
+     * empty, no route requires a token.
+     */
+    auth?: AuthOptions
+    /**
+     * Maximum number of concurrent connections; the server drops new ones
+     * past it (`server.maxConnections`), so idle sockets of one client cannot
+     * use up the process's file descriptors. Defaults to `10000`; keep it
+     * below the descriptor limit (`ulimit -n`).
+     */
+    maxConnections?: number
     /** Map of named plugins to register. */
     plugins: Map<string, PluginEntry>
     /** Map of named routes to register. */
@@ -144,8 +157,8 @@ export type ServerOptions = {
     /**
      * Token verifier registered as the `verifyToken` Fastify decorator.
      *
-     * When omitted and `locals.authPaths` is set, all protected routes will
-     * respond with `401 Unauthorized`.
+     * When omitted and `auth` protects routes, they all respond with
+     * `401 Unauthorized`.
      */
     verifyToken?: TokenVerifier
     /** Optional Fastify server options (merged over {@link defaultFastifyOptions}). */
@@ -242,11 +255,15 @@ export type DefaultPluginsOptions = {
      * Application locals. The EJS views get `locals.pkg` (with the `docs`
      * flag, and `production`, which is `true` when `NODE_ENV` is
      * `production`) as their default context, `locals.pkg.version`
-     * becomes the `info.version` of the OpenAPI document, and the operations
-     * of the routes that `locals.authPaths` protects get a `401` response
-     * in it.
+     * becomes the `info.version` of the OpenAPI document.
      */
     locals: ServerLocals
+    /**
+     * The authentication settings given to {@link createServer}. The
+     * operations of the routes that `auth.paths` protects get a `401`
+     * response in the OpenAPI document.
+     */
+    auth?: AuthOptions
     /**
      * Optional base directory whose `src/` folder holds the `views/` and
      * `public/` folders; defaults to the package's own `src/`.
@@ -257,7 +274,7 @@ export type DefaultPluginsOptions = {
     /**
      * Optional Keycloak configuration. When given, the OpenAPI document
      * defines the realm's `openIdConnect` security scheme, and the
-     * operations of the routes that `locals.authPaths` protects require it.
+     * operations of the routes that `auth.paths` protects require it.
      */
     keycloakAuth?: KeycloakAuthConfig
     /**

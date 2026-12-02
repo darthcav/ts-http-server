@@ -19,11 +19,7 @@ import type { FastifyPluginAsync } from "fastify"
 import { keycloakRealmUrl } from "../auth/keycloak.ts"
 import { definePlugin } from "../definePlugin.ts"
 import { matchAuthPaths } from "../hooks/authPreHandler.ts"
-import type {
-    DefaultPluginsOptions,
-    KeycloakAuthConfig,
-    PluginEntry,
-} from "../types.ts"
+import type { DefaultPluginsOptions, PluginEntry } from "../types.ts"
 import { errorResponse, SHARED_SCHEMAS, shareSchemas } from "./routeSchemas.ts"
 
 /** The tags of the OpenAPI document, in display order. */
@@ -116,15 +112,16 @@ function documentAuth(
  * The `@fastify/swagger` options: a document built from the route schemas
  * (dynamic mode), with `info.version` from `locals.pkg.version`, the
  * `HEAD` routes, and the bearer-token check of the routes that
- * `locals.authPaths` protects.
+ * `auth.paths` protects.
  */
-function swaggerOptions(
-    locals: DefaultPluginsOptions["locals"],
-    keycloakAuth: KeycloakAuthConfig | undefined,
-): FastifyDynamicSwaggerOptions {
+function swaggerOptions({
+    locals,
+    auth,
+    keycloakAuth,
+}: DefaultPluginsOptions): FastifyDynamicSwaggerOptions {
     // The document describes the running server, like /health does.
     const version = asString(locals.pkg?.version) ?? "0.0.0"
-    const authPaths = locals.authPaths ?? []
+    const authPaths = auth?.paths ?? []
     return {
         mode: "dynamic",
         openapi: {
@@ -177,7 +174,7 @@ function swaggerOptions(
  * document from the route schemas (dynamic mode), so routes added by the
  * caller appear in it too; a route with `schema: { hide: true }` is left
  * out. Its `info.version` is `locals.pkg.version` (when it is a string,
- * `0.0.0` otherwise). The operations of the routes that `locals.authPaths`
+ * `0.0.0` otherwise). The operations of the routes that `opts.auth.paths`
  * protects get a `401` response, and, with `opts.keycloakAuth`, the
  * `openIdConnect` security scheme of the realm.
  *
@@ -280,10 +277,7 @@ export default function defaultPlugins(
     if (docs) {
         plugins.set(
             "@fastify/swagger",
-            definePlugin(
-                FastifySwagger,
-                swaggerOptions(locals, opts.keycloakAuth),
-            ),
+            definePlugin(FastifySwagger, swaggerOptions(opts)),
         )
         plugins.set(
             "@fastify/swagger-ui",

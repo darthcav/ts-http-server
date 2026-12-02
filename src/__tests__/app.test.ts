@@ -37,6 +37,7 @@ suite("createAppOptions", () => {
 
         equal(options.logger, logger)
         deepEqual(options.locals, { pkg })
+        equal(options.auth, undefined)
         ok(options.plugins.has("@fastify/static"))
         ok(options.routes.has("HEALTH"))
         equal(options.opts, undefined)
@@ -46,11 +47,8 @@ suite("createAppOptions", () => {
     test("passes the auth, Keycloak, proxy and docs settings on", () => {
         const options = createAppOptions(full, getDummyLogger())
 
-        deepEqual(options.locals, {
-            pkg,
-            authPaths: ["/api/**"],
-            authRealm: "my-realm",
-        })
+        deepEqual(options.locals, { pkg })
+        deepEqual(options.auth, { paths: ["/api/**"], realm: "my-realm" })
         deepEqual(options.opts, { trustProxy: "10.0.0.0/8" })
         equal(typeof options.verifyToken, "function")
         // docs: true adds Swagger whatever NODE_ENV is.

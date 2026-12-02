@@ -16,7 +16,7 @@ and several public types change incompatibly: read **Breaking changes** before u
 
 ### Breaking changes
 
-- `createServer()` is replaced by `createServer()`, which creates the Fastify instance without
+- `launcher()` is replaced by `createServer()`, which creates the Fastify instance without
   listening: call `await fastify.listen({ host, port })` yourself, as `src/start.ts` and the README
   example do (or `await fastify.ready()` and `fastify.inject()` in tests). The `done` option and
   `locals.host` and `locals.port` are removed, with their `localhost` and `8888` defaults. A listen
@@ -38,6 +38,11 @@ and several public types change incompatibly: read **Breaking changes** before u
   compiles. Declare your own locals by declaration merging
   (`declare module "@darthcav/ts-http-server" { interface ServerLocals { … } }`), as the README
   shows. `FastifyInstance.locals` is `readonly`
+- `ServerLocals` holds application data only (`pkg` and your own locals): the server settings move
+  out of it. `locals.authPaths` and `locals.authRealm` become the `auth` option of `createServer()`
+  and `defaultPlugins()`, an `AuthOptions` object (`{ paths, realm }`), and `locals.maxConnections`
+  becomes the `maxConnections` option of `createServer()`. Pass the same `auth` to both, so the
+  OpenAPI document marks the routes the hook protects
 - The `FSTPlugin` type is renamed `PluginEntry`; its shape is unchanged
 
 ### Security
@@ -87,9 +92,9 @@ and several public types change incompatibly: read **Breaking changes** before u
   longer fails without it, and the HTML error page is sent as `text/html; charset=utf-8`
 - The OpenAPI document no longer declares a document-level `security` requirement. With
   `keycloakAuth`, it marked every operation, `/health` included, as requiring a token, although only
-  the `authPaths` routes do. Now only the operations of the routes that `locals.authPaths` protects
-  carry the `openIdConnect` requirement and a `401` response, decided by the same glob test as the
-  auth hook
+  the `authPaths` routes do. Now only the operations of the routes that `auth.paths` protects carry
+  the `openIdConnect` requirement and a `401` response, decided by the same glob test as the auth
+  hook
 - The Docker image sets `NODE_ENV=production`
   (`ts-http-server/docker/image-omits-node-env-production`). Without it, a container started as the
   README showed served `/docs`, the OpenAPI document (with the Keycloak discovery URL), and the
@@ -104,7 +109,7 @@ and several public types change incompatibly: read **Breaking changes** before u
   replaced Node's 300-second limit, so a client that sent headers but never finished its body kept
   the connection, and `fastify.close()`, waiting forever. Such requests now get a
   `408 Request Timeout`
-- `createServer()` caps the concurrent connections at `locals.maxConnections` (default `10000`)
+- `createServer()` caps the concurrent connections at `maxConnections` (default `10000`)
   (`ts-http-server/fastify-defaults/no-aggregate-connection-cap-fd-exhaustion`). Without a cap, idle
   sockets from one client could use up the file descriptors, and static files, views, `/health` and
   new connections failed with `EMFILE`. `/health` also answers without its `memory` figures when
@@ -216,9 +221,8 @@ and several public types change incompatibly: read **Breaking changes** before u
   and fail below 100% line, branch, and function coverage
 - The Docker image installs only the production dependencies (`npm ci --omit=dev --ignore-scripts`):
   it runs `src/start.ts` directly, so it no longer contains the dev dependencies or a build
-- `createAuthPreHandler()`, `createMethodNotAllowedHandler()`, `ServerLocals.authPaths` and
-  `DefaultRoutesOptions.healthChecks` take `readonly` arrays, so `as const` tables can be passed;
-  code that pushes to `fastify.locals.authPaths` no longer compiles
+- `createAuthPreHandler()`, `createMethodNotAllowedHandler()`, `AuthOptions.paths` and
+  `DefaultRoutesOptions.healthChecks` take `readonly` arrays, so `as const` tables can be passed
 - `readConfig()` returns `warnings` and `authPaths` as `readonly` arrays
 - Views: `defaultPlugins()` puts the navbar `menu` in the views' default context instead of
   `layout.ejs` building it, the color mode icons are in `partials/color-mode-icons.ejs`, and

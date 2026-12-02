@@ -7,7 +7,7 @@ import defaultRoutes from "../defaults/defaultRoutes.ts"
 import { createAuthPreHandler } from "../hooks/authPreHandler.ts"
 import { isErrorBody, isMessageBody, readJson, startServer } from "./helpers.ts"
 
-suite("auth [HTTP] with authPaths=['/api/**'] and mock verifyToken", () => {
+suite("auth [HTTP] with auth.paths=['/api/**'] and mock verifyToken", () => {
     const testLogger = getDummyLogger()
 
     const locals = {
@@ -30,7 +30,8 @@ suite("auth [HTTP] with authPaths=['/api/**'] and mock verifyToken", () => {
 
         ;({ server, base } = await startServer({
             logger: testLogger,
-            locals: { ...locals, authPaths: ["/api/**"] },
+            locals,
+            auth: { paths: ["/api/**"] },
             plugins,
             routes: defaultRoutes()
                 .set("DOT_SEGMENT", {
@@ -210,7 +211,7 @@ suite("auth [HTTP] with authPaths=['/api/**'] and mock verifyToken", () => {
     })
 })
 
-suite("auth [HTTP] with authPaths and custom authRealm", () => {
+suite("auth [HTTP] with auth.paths and a custom auth.realm", () => {
     const testLogger = getDummyLogger()
 
     const locals = {
@@ -228,11 +229,8 @@ suite("auth [HTTP] with authPaths and custom authRealm", () => {
         const plugins = defaultPlugins({ locals })
         ;({ server, base } = await startServer({
             logger: testLogger,
-            locals: {
-                ...locals,
-                authPaths: ["/api/**"],
-                authRealm: 'my "quoted" \\ realm',
-            },
+            locals,
+            auth: { paths: ["/api/**"], realm: 'my "quoted" \\ realm' },
             plugins,
             routes: defaultRoutes(),
         }))
@@ -265,7 +263,7 @@ suite("auth [HTTP] with authPaths and custom authRealm", () => {
     })
 })
 
-suite("auth [HTTP] with authPaths=['/**']", () => {
+suite("auth [HTTP] with auth.paths=['/**']", () => {
     const locals = {
         pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
     }
@@ -275,7 +273,8 @@ suite("auth [HTTP] with authPaths=['/**']", () => {
 
     before(async () => {
         ;({ server, base } = await startServer({
-            locals: { ...locals, authPaths: ["/**"] },
+            locals,
+            auth: { paths: ["/**"] },
             plugins: defaultPlugins({ locals, docs: false }),
             routes: defaultRoutes(),
             verifyToken: async (header) => header === "Bearer test-token",
@@ -316,7 +315,7 @@ suite("auth [HTTP] with authPaths=['/**']", () => {
     })
 })
 
-suite("auth [HTTP] with no authPaths (auth disabled)", () => {
+suite("auth [HTTP] without auth (auth disabled)", () => {
     const testLogger = getDummyLogger()
 
     const locals = {
@@ -328,7 +327,7 @@ suite("auth [HTTP] with no authPaths (auth disabled)", () => {
 
     before(async () => {
         const plugins = defaultPlugins({ locals })
-        // verifyToken always returns false — but authPaths is unset so it is never called
+        // verifyToken always returns false — but auth is unset so it is never called
         const verifyToken = async (): Promise<boolean> => false
 
         ;({ server, base } = await startServer({

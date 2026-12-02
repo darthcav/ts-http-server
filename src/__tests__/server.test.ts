@@ -285,7 +285,7 @@ suite("createServer plugin onRoute hooks [HTTP]", () => {
     before(async () => {
         ;({ server, base } = await startServer({
             logger: testLogger,
-            locals: { maxConnections: 100 },
+            maxConnections: 100,
             plugins: new Map<string, PluginEntry>([
                 ["@fastify/accepts", definePlugin(FastifyAccepts)],
                 ["@fastify/helmet", definePlugin(FastifyHelmet)],
@@ -309,7 +309,7 @@ suite("createServer plugin onRoute hooks [HTTP]", () => {
         await server.close()
     })
 
-    test("caps the connections at locals.maxConnections", () => {
+    test("caps the connections at maxConnections", () => {
         equal(server.server.maxConnections, 100)
     })
 

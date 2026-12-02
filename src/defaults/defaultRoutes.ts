@@ -221,7 +221,7 @@ function requireType(request: FastifyRequest, type: "html" | "json"): void {
  * bodies describe the moment of the request.
  *
  * Authentication is not part of the routes: {@link createServer} adds the
- * {@link createAuthPreHandler} hook when `locals.authPaths` is set.
+ * {@link createAuthPreHandler} hook when `auth.paths` is set.
  *
  * @param opts - Optional configuration; see {@link DefaultRoutesOptions}.
  * @throws {RangeError} When `opts.healthCheckTimeout` is not an integer

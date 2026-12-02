@@ -5,7 +5,12 @@ import type { FastifyInstance, FastifyServerOptions } from "fastify"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
 import { createAuthPreHandler } from "../hooks/authPreHandler.ts"
-import type { HealthCheck, ServerLocals, ServerOptions } from "../types.ts"
+import type {
+    AuthOptions,
+    HealthCheck,
+    ServerLocals,
+    ServerOptions,
+} from "../types.ts"
 
 // ---------------------------------------------------------------------------
 // Type-level tests: they fail `npm run typecheck`, not the test run.
@@ -13,8 +18,8 @@ import type { HealthCheck, ServerLocals, ServerOptions } from "../types.ts"
 
 suite("ServerLocals", () => {
     test("rejects a misspelled key, having no index signature", () => {
-        // @ts-expect-error `authPath` is not a ServerLocals key
-        const locals: ServerLocals = { authPath: ["/api/**"] }
+        // @ts-expect-error `pkgs` is not a ServerLocals key
+        const locals: ServerLocals = { pkgs: {} }
         equal(Object.keys(locals).length, 1)
     })
 
@@ -54,10 +59,10 @@ suite("readonly array parameters", () => {
         const healthChecks: readonly HealthCheck[] = [
             { name: "self", run: () => ({ status: "pass" }) },
         ]
-        const locals: ServerLocals = { authPaths }
+        const auth: AuthOptions = { paths: authPaths }
         equal(typeof createAuthPreHandler(authPaths), "function")
         equal(typeof createMethodNotAllowedHandler(methods), "function")
         equal(defaultRoutes({ healthChecks }).has("HEALTH"), true)
-        equal(locals.authPaths, authPaths)
+        equal(auth.paths, authPaths)
     })
 })

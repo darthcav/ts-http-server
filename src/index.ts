@@ -16,6 +16,7 @@ export { default as onResponse } from "./hooks/onResponse.ts"
 export { default as preHandler } from "./hooks/preHandler.ts"
 export { createServer } from "./server.ts"
 export type {
+    AuthOptions,
     DefaultPluginsOptions,
     DefaultRoutesOptions,
     HealthCheck,

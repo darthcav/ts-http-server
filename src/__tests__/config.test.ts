@@ -82,10 +82,10 @@ suite("readConfig — TRUST_PROXY", () => {
                     "authPaths" | "keycloakAuth" | "authRealm" | "docs"
                 >,
                 {
-                    authPaths?: readonly string[] | undefined
-                    keycloakAuth?: KeycloakAuthConfig | undefined
-                    authRealm?: string | undefined
-                    docs?: boolean | undefined
+                    authPaths?: readonly string[]
+                    keycloakAuth?: KeycloakAuthConfig
+                    authRealm?: string
+                    docs?: boolean
                 }
             >
         >

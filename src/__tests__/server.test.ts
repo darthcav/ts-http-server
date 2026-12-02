@@ -5,10 +5,15 @@ import { isBoolean } from "@darthcav/ts-utils/core"
 import FastifyAccepts from "@fastify/accepts"
 import FastifyHelmet from "@fastify/helmet"
 import { badRequest, internal } from "@hapi/boom"
-import type { FastifyBaseLogger, FastifyInstance, RouteOptions } from "fastify"
+import type {
+    FastifyBaseLogger,
+    FastifyInstance,
+    FastifyServerOptions,
+    RouteOptions,
+} from "fastify"
 import fastifyPlugin from "fastify-plugin"
 import { definePlugin } from "../definePlugin.ts"
-import { createServer, type ServerOptions } from "../server.ts"
+import { createServer } from "../server.ts"
 import type { PluginEntry } from "../types.ts"
 import { isErrorBody, readJson, shape, startServer } from "./helpers.ts"
 
@@ -390,9 +395,7 @@ function captureInfo(lines: string[]): FastifyBaseLogger {
 }
 
 suite("createServer — fastifyOptions", () => {
-    const create = (
-        fastifyOptions: ServerOptions["fastifyOptions"],
-    ): FastifyInstance =>
+    const create = (fastifyOptions: FastifyServerOptions): FastifyInstance =>
         createServer({
             logger: testLogger,
             locals: {},
@@ -401,7 +404,10 @@ suite("createServer — fastifyOptions", () => {
             fastifyOptions,
         })
 
+    // A JavaScript caller can set an option to undefined, which the types of
+    // FastifyServerOptions reject under exactOptionalPropertyTypes.
     test("keeps the defaults of the options set to undefined", async (t) => {
+        // @ts-expect-error an option set to undefined, as JavaScript allows
         const server = create({
             requestTimeout: undefined,
             genReqId: undefined,
@@ -423,6 +429,7 @@ suite("createServer — fastifyOptions", () => {
 
     test("keeps Fastify's own request logging off for logController: undefined", async (t) => {
         const lines: string[] = []
+        // @ts-expect-error an option set to undefined, as JavaScript allows
         const server = create({
             loggerInstance: captureInfo(lines),
             logController: undefined,

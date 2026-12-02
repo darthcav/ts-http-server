@@ -10,6 +10,7 @@ import defaultFastifyOptions from "./defaults/defaultFastifyOptions.ts"
 import { createAuthHook } from "./hooks/authHook.ts"
 import logRequest from "./hooks/logRequest.ts"
 import logResponse from "./hooks/logResponse.ts"
+import omitUndefined from "./omitUndefined.ts"
 import type { AuthOptions, PluginEntry, ServerLocals } from "./types.ts"
 
 /**
@@ -27,14 +28,14 @@ export type ServerOptions = {
      * Bearer-token authentication. When omitted, or when `auth.paths` is
      * empty, no route requires a token.
      */
-    auth?: AuthOptions | undefined
+    auth?: AuthOptions
     /**
      * Maximum number of concurrent connections; the server drops new ones
      * past it (`server.maxConnections`), so idle sockets of one client cannot
      * use up the process's file descriptors. Defaults to `10000`; keep it
      * below the descriptor limit (`ulimit -n`).
      */
-    maxConnections?: number | undefined
+    maxConnections?: number
     /** Map of named plugins to register, in insertion order. */
     plugins: ReadonlyMap<string, PluginEntry>
     /** Map of named routes to register, in insertion order. */
@@ -44,36 +45,17 @@ export type ServerOptions = {
      * order. It is iterated as given, so JavaScript callers may pass any
      * iterable of `[name, value]` pairs.
      */
-    decorators?: ReadonlyMap<string, unknown> | undefined
+    decorators?: ReadonlyMap<string, unknown>
     /**
      * Optional Fastify server options, merged over
-     * {@link defaultFastifyOptions}. An option set to `undefined` keeps the
-     * default instead of erasing it (e.g. `requestTimeout: undefined` keeps
-     * 120 seconds, where Fastify would turn the timeout off); any other value,
-     * `0` or `false` included, replaces it.
+     * {@link defaultFastifyOptions}: any value, `0` or `false` included,
+     * replaces the default. An option that a JavaScript caller (or a
+     * `FastifyServerOptions` built without `exactOptionalPropertyTypes`) sets
+     * to `undefined` keeps the default instead of erasing it (e.g.
+     * `requestTimeout: undefined` keeps 120 seconds, where Fastify would turn
+     * the timeout off).
      */
-    fastifyOptions?:
-        | {
-              [Key in keyof FastifyServerOptions]?:
-                  | FastifyServerOptions[Key]
-                  | undefined
-          }
-        | undefined
-}
-
-/**
- * Returns the options of `options` that are not `undefined`, so that
- * spreading them over the defaults cannot replace a default with
- * `undefined`.
- */
-function definedOptions(
-    options: ServerOptions["fastifyOptions"],
-): FastifyServerOptions {
-    return Object.fromEntries(
-        Object.entries(options ?? {}).filter(
-            ([, value]) => value !== undefined,
-        ),
-    )
+    fastifyOptions?: FastifyServerOptions
 }
 
 /**
@@ -119,7 +101,7 @@ export function createServer({
 }: ServerOptions): FastifyInstance {
     const fastify = Fastify({
         ...defaultFastifyOptions(logger),
-        ...definedOptions(fastifyOptions),
+        ...omitUndefined(fastifyOptions ?? {}),
     })
     fastify.server.maxConnections = maxConnections ?? 10_000
 

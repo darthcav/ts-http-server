@@ -19,7 +19,7 @@ export type PluginEntry<Options extends FastifyPluginOptions = any> = {
     /** The Fastify plugin function to register. */
     plugin: FastifyPluginCallback<Options> | FastifyPluginAsync<Options>
     /** Optional options forwarded to the plugin on registration. */
-    opts?: Options | undefined
+    opts?: Options
 }
 
 /**
@@ -67,11 +67,11 @@ export type TokenVerifier = (
  */
 export type PackageMetadata = {
     /** Package name: the `serviceId` of `/health` and part of the `/api/` welcome message. */
-    name?: string | undefined
+    name?: string
     /** Package version: the `version` of `/health` and of the OpenAPI document. */
-    version?: string | undefined
+    version?: string
     /** Package description, shown in `/health` and on the home page. */
-    description?: string | undefined
+    description?: string
     /** Any other `package.json` field. */
     [key: string]: unknown
 }
@@ -93,7 +93,7 @@ export type PackageMetadata = {
  */
 export interface ServerLocals {
     /** Package metadata (e.g. contents of `package.json`). */
-    pkg?: PackageMetadata | undefined
+    pkg?: PackageMetadata
 }
 
 /**
@@ -120,7 +120,7 @@ export type AuthOptions = {
      * Protection-space label used in the `WWW-Authenticate` challenge (RFC 6750).
      * Typically the Keycloak realm name. Defaults to `"api"` when omitted.
      */
-    realm?: string | undefined
+    realm?: string
 }
 
 /**

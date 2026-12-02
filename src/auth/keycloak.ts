@@ -14,7 +14,7 @@ export type KeycloakVerifierOptions = {
      * rejected tokens at `debug`. Tokens are never logged. Nothing is logged
      * when omitted.
      */
-    logger?: Logger | undefined
+    logger?: Logger
 }
 
 /**

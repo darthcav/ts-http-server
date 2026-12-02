@@ -30,8 +30,7 @@ and several public types change incompatibly: read **Breaking changes** before u
   `src/openapi/` is removed from the package, and `yaml` is no longer a dependency
 - The default routes serialize their responses with their schemas, so a `/health` check result keeps
   only the `HealthCheckResult` fields
-- `DefaultPluginsOptions.baseDir` no longer accepts `null`: omit it (or pass `undefined`) for the
-  package's own `src/`
+- `DefaultPluginsOptions.baseDir` no longer accepts `null`: omit it for the package's own `src/`
 - `HealthCheckResult` no longer has a `time` field: the `/health` handler always set it, replacing
   the value a check returned. The `/health` report still stamps every check result with `time`
 - `ServerLocals` is an interface without an index signature: a key it does not declare no longer
@@ -218,10 +217,6 @@ and several public types change incompatibly: read **Breaking changes** before u
   of reading `NODE_ENV` itself; both default to `NODE_ENV` when called, now trimmed (`development`
   when unset or empty). The bundled server passes the `NODE_ENV` it read to both, and its warning
   about an `http:` `KEYCLOAK_URL` uses the same trimmed value
-- The optional properties of the exported types (`ServerOptions`, `AuthOptions`,
-  `DefaultPluginsOptions`, `DefaultRoutesOptions`, `KeycloakVerifierOptions`, `PluginEntry`,
-  `ServerLocals`, `PackageMetadata`, `HealthCheckResult`) accept `undefined`, so a value that may be
-  `undefined` can be passed under `exactOptionalPropertyTypes` without a conditional spread
 - `ServerOptions.plugins` and `ServerOptions.routes` are `ReadonlyMap`s: `createServer()` only reads
   them, so a read-only map can be passed
 - The auth hook reads the bearer token as the Keycloak verifier does: an `Authorization` header with
@@ -357,11 +352,12 @@ and several public types change incompatibly: read **Breaking changes** before u
   (`/.well-known/appspecific/com.chrome.devtools.json?v=1`), instead of a logged `404`; it is a
   hidden `DEVTOOLS_PROBE` route of `defaultRoutes()` (`GET` and `HEAD`) instead of a check in the
   request-logging hook, which ran for every request and method
-- `createServer()` drops the `fastifyOptions` set to `undefined` before merging them over
-  `defaultFastifyOptions()`: `{ requestTimeout: undefined }` turned the 120-second request timeout
-  off, and `{ logController: undefined }` or `{ loggerInstance: undefined }` brought back Fastify's
-  own request logging or left LogTape. The type of `fastifyOptions` allows `undefined` for each
-  option accordingly; any other value, `0` or `false` included, still replaces the default
+- `createServer()` drops the `fastifyOptions` set to `undefined` (by a JavaScript caller, or a
+  caller without `exactOptionalPropertyTypes`) before merging them over `defaultFastifyOptions()`:
+  `{ requestTimeout: undefined }` turned the 120-second request timeout off, and
+  `{ logController: undefined }` or `{ loggerInstance: undefined }` brought back Fastify's own
+  request logging or left LogTape. Any other value, `0` or `false` included, still replaces the
+  default
 
 ### Refactored
 
@@ -401,9 +397,9 @@ and several public types change incompatibly: read **Breaking changes** before u
   options (locals, plugins, routes, `trustProxy`, the Keycloak verifier, and the configuration
   warnings) are built by `createAppOptions(config, logger)` in the new `src/app.ts`, which is not
   exported
-- `readConfig()` and `createAppOptions()` pass `undefined` options as they are, instead of
-  `...(x ? { key: x } : {})` spreads; `AppConfig`'s optional fields are `undefined` rather than
-  omitted
+- `readConfig()` and `createAppOptions()` drop the `undefined` options with the internal
+  `omitUndefined()` instead of `...(x ? { key: x } : {})` spreads; `AppConfig`'s optional fields are
+  omitted when unset
 - `src/index.ts` re-exports the public API directly (`export { createServer } from …`) instead of
   importing every binding first
 - `defaultErrorHandler`: the internal `sendError()` takes the error body and plain text in an

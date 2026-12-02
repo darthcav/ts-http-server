@@ -4,6 +4,7 @@ import { createKeycloakVerifier } from "./auth/keycloak.ts"
 import type { AppConfig } from "./config.ts"
 import defaultPlugins from "./defaults/defaultPlugins.ts"
 import defaultRoutes from "./defaults/defaultRoutes.ts"
+import omitUndefined from "./omitUndefined.ts"
 import type { ServerOptions } from "./server.ts"
 import type { TokenVerifier } from "./types.ts"
 
@@ -38,22 +39,26 @@ export function createAppOptions(
     const { authPaths, authRealm, keycloakAuth, docs, trustProxy, nodeEnv } =
         config
     const locals = { pkg }
-    const auth = authPaths && {
-        paths: authPaths,
-        realm: authRealm,
-        verifyToken: keycloakAuth
-            ? createKeycloakVerifier(keycloakAuth, {
-                  logger: logger.getChild("keycloak"),
-              })
-            : denyAllTokens,
-    }
+    const auth =
+        authPaths &&
+        omitUndefined({
+            paths: authPaths,
+            realm: authRealm,
+            verifyToken: keycloakAuth
+                ? createKeycloakVerifier(keycloakAuth, {
+                      logger: logger.getChild("keycloak"),
+                  })
+                : denyAllTokens,
+        })
 
-    return {
+    return omitUndefined({
         logger,
         locals,
         auth,
-        plugins: defaultPlugins({ locals, auth, keycloakAuth, docs, nodeEnv }),
+        plugins: defaultPlugins(
+            omitUndefined({ locals, auth, keycloakAuth, docs, nodeEnv }),
+        ),
         routes: defaultRoutes({ nodeEnv }),
         fastifyOptions: trustProxy === undefined ? undefined : { trustProxy },
-    }
+    })
 }

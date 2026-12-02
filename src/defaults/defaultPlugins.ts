@@ -44,20 +44,20 @@ export type DefaultPluginsOptions = {
      * `paths` is read. The operations of the routes that `auth.paths`
      * protects get a `401` response in the OpenAPI document.
      */
-    auth?: Pick<AuthOptions, "paths"> | undefined
+    auth?: Pick<AuthOptions, "paths">
     /**
      * Optional base directory whose `src/` folder holds the `views/` and
      * `public/` folders; defaults to the package's own `src/`.
      * When `views/` holds a `layout.ejs`, every view renders inside it (the
      * view's HTML is the layout's `body`).
      */
-    baseDir?: string | undefined
+    baseDir?: string
     /**
      * Optional Keycloak configuration. When given, the OpenAPI document
      * defines the realm's `openIdConnect` security scheme, and the
      * operations of the routes that `auth.paths` protects require it.
      */
-    keycloakAuth?: KeycloakAuthConfig | undefined
+    keycloakAuth?: KeycloakAuthConfig
     /**
      * Options forwarded to `@fastify/cors`. Merged over a secure default of
      * `{ origin: false }`, which disables cross-origin requests (same-origin
@@ -65,14 +65,14 @@ export type DefaultPluginsOptions = {
      * explicit allowlist; avoid `origin: true` (reflects every origin) in
      * production.
      */
-    cors?: FastifyCorsOptions | undefined
+    cors?: FastifyCorsOptions
     /**
      * Whether to register Swagger UI (`/docs`) and the OpenAPI spec endpoints.
      * They publish the full endpoint map without authentication, so they
      * default to `false` when `nodeEnv` is `production`, and to `true`
      * otherwise.
      */
-    docs?: boolean | undefined
+    docs?: boolean
     /**
      * The runtime environment. `production` turns off the `docs` by
      * default, keeps the CSP's `upgrade-insecure-requests`, and sets the
@@ -80,7 +80,7 @@ export type DefaultPluginsOptions = {
      * page). Defaults to `NODE_ENV` when {@link defaultPlugins} is called,
      * trimmed (`development` when unset or empty).
      */
-    nodeEnv?: string | undefined
+    nodeEnv?: string
 }
 
 /** The tags of the OpenAPI document, in display order. */

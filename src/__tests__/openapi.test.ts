@@ -8,6 +8,7 @@ import defaultPlugins from "../defaults/defaultPlugins.ts"
 import type { HealthCheckResult } from "../defaults/defaultRoutes.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
 import { shareSchemas } from "../defaults/routeSchemas.ts"
+import omitUndefined from "../omitUndefined.ts"
 import type { AuthOptions, ServerLocals } from "../types.ts"
 import {
     isAnything,
@@ -26,10 +27,10 @@ import {
 type MediaType = { schema: unknown }
 type ResponseObject = {
     description: string
-    content?: Record<string, MediaType> | undefined
+    content?: Record<string, MediaType>
 }
 type Operation = {
-    operationId?: string | undefined
+    operationId?: string
     security?: unknown
     responses: Record<string, ResponseObject>
 }
@@ -40,7 +41,7 @@ type OpenApiDocument = {
     paths: Record<string, Record<string, Operation>>
     components: {
         schemas: Record<string, unknown>
-        securitySchemes?: Record<string, unknown> | undefined
+        securitySchemes?: Record<string, unknown>
     }
 }
 
@@ -62,7 +63,7 @@ const isOpenApiDocument = shape<OpenApiDocument>({
     info: shape({ title: isString, version: isString }),
     security: isAnything,
     paths: recordOf(recordOf(isOperation)),
-    components: shape({
+    components: shape<OpenApiDocument["components"]>({
         schemas: recordOf(isAnything),
         securitySchemes: optional(recordOf(isAnything)),
     }),
@@ -115,7 +116,7 @@ async function serve(
 ): Promise<{ server: FastifyInstance; document: OpenApiDocument }> {
     const { server } = await startServer({
         locals,
-        auth: options.auth,
+        ...omitUndefined({ auth: options.auth }),
         plugins: defaultPlugins({ locals, docs: true, ...options }),
         routes: new Map([...defaultRoutes(), ...extraRoutes]),
     })

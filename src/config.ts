@@ -1,43 +1,44 @@
 import { isKeycloakRealm, parseKeycloakUrl } from "./auth/keycloak.ts"
+import omitUndefined from "./omitUndefined.ts"
 import type { KeycloakAuthConfig } from "./types.ts"
 
 /**
  * Runtime configuration derived from the process environment by
  * {@link readConfig}.
  *
- * Optional fields are `undefined` when the corresponding environment
- * variable is unset or disabled.
+ * Optional fields are omitted when the corresponding environment variable
+ * is unset or disabled.
  */
 export type AppConfig = {
     /**
      * Picomatch glob patterns for routes requiring bearer-token authentication,
-     * from `API_AUTH_PATHS`, split on the commas outside `{...}`. `undefined` when
+     * from `API_AUTH_PATHS`, split on the commas outside `{...}`. Omitted when
      * unset or empty.
      */
-    authPaths?: readonly string[] | undefined
+    authPaths?: readonly string[]
     /**
      * Keycloak connection config, from `KEYCLOAK_URL`, `KEYCLOAK_REALM`, and
-     * `KEYCLOAK_CLIENT_ID`. `undefined` unless all three are present.
+     * `KEYCLOAK_CLIENT_ID`. Omitted unless all three are present.
      */
-    keycloakAuth?: KeycloakAuthConfig | undefined
+    keycloakAuth?: KeycloakAuthConfig
     /**
      * Protection-space label for the `WWW-Authenticate` challenge, from
      * `KEYCLOAK_REALM`. Set whenever that variable is present, independently of
-     * whether {@link AppConfig.keycloakAuth} is complete. `undefined` when unset.
+     * whether {@link AppConfig.keycloakAuth} is complete. Omitted when unset.
      */
-    authRealm?: string | undefined
+    authRealm?: string
     /**
      * Fastify `trustProxy` value, from `TRUST_PROXY`: `true` or a
-     * comma-separated IP/CIDR allowlist. `undefined` when proxy trust is disabled
+     * comma-separated IP/CIDR allowlist. Omitted when proxy trust is disabled
      * (`false`, unset, or a rejected hop count).
      */
-    trustProxy?: boolean | string | undefined
+    trustProxy?: boolean | string
     /**
      * Explicit Swagger UI (`/docs`) toggle, from `ENABLE_DOCS` (`true` or
-     * `false`, in any letter case). `undefined` when unset or not recognized,
+     * `false`, in any letter case). Omitted when unset or not recognized,
      * leaving the decision to `defaultPlugins` (off in production).
      */
-    docs?: boolean | undefined
+    docs?: boolean
     /**
      * Bind address, from `HOST`, trimmed. Defaults to `localhost`, also for an
      * empty value, which would otherwise bind every interface.
@@ -174,11 +175,11 @@ function readKeycloak(
         )
     }
 
-    return {
+    return omitUndefined({
         keycloakAuth:
             url && realm && clientId ? { url, realm, clientId } : undefined,
         authRealm: realm || undefined,
-    }
+    })
 }
 
 /**
@@ -291,7 +292,7 @@ export function readConfig(env: Record<string, string | undefined>): AppConfig {
         )
     }
 
-    return {
+    return omitUndefined({
         authPaths,
         keycloakAuth,
         authRealm,
@@ -301,5 +302,5 @@ export function readConfig(env: Record<string, string | undefined>): AppConfig {
         port: readPort(env),
         nodeEnv,
         warnings,
-    }
+    })
 }

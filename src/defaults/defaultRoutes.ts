@@ -12,6 +12,7 @@ import acceptedType from "../acceptedType.ts"
 import escapeLogText from "../escapeLogText.ts"
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
 import resolveNodeEnv from "../nodeEnv.ts"
+import omitUndefined from "../omitUndefined.ts"
 import packageInfo from "../packageInfo.ts"
 import {
     apiIndexSchema,
@@ -41,18 +42,18 @@ export type HealthCheckResult = {
     /** Status of the checked component. */
     status: HealthStatus
     /** Unique identifier of the checked component instance. */
-    componentId?: string | undefined
+    componentId?: string
     /** Type of component, e.g. `datastore`, `system`, `component`. */
-    componentType?: string | undefined
+    componentType?: string
     /** Observed value of the measurement (e.g. a latency or count). */
     observedValue?: unknown
     /** Unit of `observedValue`, e.g. `ms`, `s`, `%`. */
-    observedUnit?: string | undefined
+    observedUnit?: string
     /**
      * Free-form output, sent to every client of `/health`: keep internal
      * details (hosts, users, connection strings) out of it.
      */
-    output?: string | undefined
+    output?: string
 }
 
 /**
@@ -67,13 +68,13 @@ export type HealthReport = {
      */
     status: HealthStatus
     /** Version of the service (`locals.pkg.version`). */
-    version?: string | undefined
+    version?: string
     /** Release of the running build (`locals.pkg.version`). */
-    releaseId?: string | undefined
+    releaseId?: string
     /** Name of the service (`locals.pkg.name`). */
-    serviceId?: string | undefined
+    serviceId?: string
     /** Description of the service (`locals.pkg.description`). */
-    description?: string | undefined
+    description?: string
     /** ISO 8601 time the report was generated. */
     timestamp: string
     /** Process uptime, in seconds. */
@@ -82,9 +83,7 @@ export type HealthReport = {
      * The check results by check name, each stamped with `time`, the
      * ISO 8601 time the checks were evaluated. Omitted without checks.
      */
-    checks?:
-        | Record<string, (HealthCheckResult & { time: string })[]>
-        | undefined
+    checks?: Record<string, (HealthCheckResult & { time: string })[]>
     /** The runtime environment. */
     environment: {
         /** Node.js version. */
@@ -99,12 +98,10 @@ export type HealthReport = {
         nodeEnv: string
     }
     /** Process memory usage, in bytes. Omitted when Node.js cannot read it. */
-    memory?:
-        | Pick<
-              NodeJS.MemoryUsage,
-              "rss" | "heapTotal" | "heapUsed" | "external"
-          >
-        | undefined
+    memory?: Pick<
+        NodeJS.MemoryUsage,
+        "rss" | "heapTotal" | "heapUsed" | "external"
+    >
 }
 
 /**
@@ -142,7 +139,7 @@ export type DefaultRoutesOptions = {
      * When omitted or empty, the report contains no `checks` object and the
      * service status is always `pass`.
      */
-    healthChecks?: readonly HealthCheck[] | undefined
+    healthChecks?: readonly HealthCheck[]
     /**
      * Milliseconds each health check may run (default `5000`). A check still
      * running then is reported as `fail` with the `output`
@@ -150,14 +147,14 @@ export type DefaultRoutesOptions = {
      * `/health` response, and the `signal` given to the check aborts. Must
      * be an integer from 1 to 2147483647.
      */
-    healthCheckTimeout?: number | undefined
+    healthCheckTimeout?: number
     /**
      * The `environment.nodeEnv` of the `/health` report. Defaults to
      * `NODE_ENV` when {@link defaultRoutes} is called, trimmed
      * (`development` when unset or empty), so the report shows the
      * environment the server started with.
      */
-    nodeEnv?: string | undefined
+    nodeEnv?: string
 }
 
 /**
@@ -431,10 +428,12 @@ export default function defaultRoutes(
                 .code(status === "fail" ? 503 : 200)
                 .send({
                     status,
-                    version,
-                    releaseId: version,
-                    serviceId: name,
-                    description,
+                    ...omitUndefined({
+                        version,
+                        releaseId: version,
+                        serviceId: name,
+                        description,
+                    }),
                     timestamp: new Date().toISOString(),
                     uptime: process.uptime(),
                     ...(healthChecks.length > 0 ? { checks } : {}),

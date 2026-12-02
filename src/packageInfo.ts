@@ -1,10 +1,11 @@
 import { asString } from "@darthcav/ts-utils/core"
+import omitUndefined from "./omitUndefined.ts"
 import type { PackageMetadata } from "./types.ts"
 
 /**
  * Returns the `name`, `version` and `description` of the package metadata
- * that the default routes and the OpenAPI document show, each left
- * `undefined` when it is not a string (a JavaScript caller can pass
+ * that the default routes and the OpenAPI document show, each omitted
+ * when it is not a string (a JavaScript caller can pass
  * anything).
  *
  * @param pkg - The package metadata (`locals.pkg`), if any.
@@ -13,9 +14,9 @@ import type { PackageMetadata } from "./types.ts"
 export default function packageInfo(
     pkg: PackageMetadata | undefined,
 ): Pick<PackageMetadata, "name" | "version" | "description"> {
-    return {
+    return omitUndefined({
         name: asString(pkg?.name),
         version: asString(pkg?.version),
         description: asString(pkg?.description),
-    }
+    })
 }

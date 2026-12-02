@@ -116,10 +116,10 @@ declare module "@darthcav/ts-http-server" {
 }
 ```
 
-The package augments Fastify's `FastifyInstance` with `locals` (`readonly`) on purpose, so handlers
-and hooks reach it without casts. The augmentation applies to every Fastify instance of a program
-that imports the package, including instances that `createServer` did not create, which do not have
-it.
+The package augments Fastify's `FastifyInstance` with `locals` (`readonly`) and `FastifyRequest`
+with `tokenClaims` on purpose, so handlers and hooks reach them without casts. The augmentation
+applies to every Fastify instance of a program that imports the package, including instances that
+`createServer` did not create, which do not have them.
 
 ### Views, static files, and OpenAPI document
 
@@ -332,14 +332,28 @@ or invalid tokens receive `401 Unauthorized` with an RFC 6750 challenge:
 carry (control characters, or characters above U+00FF). When `auth` is omitted (the default) or
 `auth.paths` is empty, all routes are public regardless of any token in the request.
 
+The verifier returns the token's claims (`TokenClaims`) to accept it, and the handlers of the
+protected routes read them as `request.tokenClaims`; with `createKeycloakVerifier`, they are the JWT
+payload (`sub`, `preferred_username`, `realm_access`, …). `request.tokenClaims` is `undefined` on
+the routes `auth.paths` does not protect, even when the request carries a token:
+
+```ts
+routes.set("ME", {
+    method: "GET",
+    url: "/api/me",
+    handler: async (request) => ({ user: request.tokenClaims?.["sub"] }),
+})
+```
+
 You can supply any custom `verifyToken` function instead of `createKeycloakVerifier` — it receives
-the raw `Authorization` header value and should return `true` to allow the request or `false` to
-reject it with 401:
+the raw `Authorization` header value and returns the claims to allow the request, or `undefined` to
+reject it with 401. Any other value, `true` included, rejects the request too:
 
 ```ts
 const auth: AuthOptions = {
     paths: ["/api/**"],
-    verifyToken: async (authorizationHeader) => authorizationHeader === "Bearer my-static-token",
+    verifyToken: async (authorizationHeader) =>
+        authorizationHeader === "Bearer my-static-token" ? { sub: "static-client" } : undefined,
 }
 const fastify = createServer({ logger, locals, auth, plugins, routes })
 ```

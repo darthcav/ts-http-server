@@ -48,8 +48,9 @@ export function matchAuthPaths(
  * get their 404 without a token check. Wildcards also match segments that
  * start with a dot (picomatch's `dot` option), so `/api/**` protects
  * `/api/.well-known/x` too. On a protected route, it passes the
- * `Authorization` header to `verifyToken`; when that returns
- * `false`, it throws a Boom 401 with an RFC 6750 challenge:
+ * `Authorization` header to `verifyToken` and stores the claims it returns
+ * as `request.tokenClaims`; when it returns anything but an object
+ * (`undefined`, or `true` from a JavaScript verifier), it throws a Boom 401 with an RFC 6750 challenge:
  * `WWW-Authenticate: Bearer realm="<realm>"` when the request has no bearer
  * credentials, and `Bearer realm="<realm>", error="invalid_token"` when the
  * token was rejected. The realm is quoted, with `"` and `\` escaped.
@@ -85,8 +86,10 @@ export function createAuthHook({
         if (!isProtected(request.routeOptions.url ?? "")) {
             return
         }
-        const isAuthorized = await verifyToken(request.headers.authorization)
-        if (!isAuthorized) {
+        const claims = await verifyToken(request.headers.authorization)
+        // Fail closed: only an object of claims lets the request through,
+        // whatever a JavaScript verifier returns (e.g. `true` or `null`).
+        if (typeof claims !== "object" || claims === null) {
             const error = unauthorized("Missing or invalid bearer token")
             // RFC 6750 §3.1: no error code when the request carries no
             // bearer credentials at all.
@@ -97,5 +100,6 @@ export function createAuthHook({
                 : challenge
             throw error
         }
+        request.tokenClaims = claims
     }
 }

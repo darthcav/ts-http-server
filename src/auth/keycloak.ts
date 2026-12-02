@@ -1,4 +1,4 @@
-import { createRemoteJWKSet, errors, jwtVerify } from "jose"
+import { createRemoteJWKSet, errors, type JWTPayload, jwtVerify } from "jose"
 import escapeLogText from "../escapeLogText.ts"
 import type {
     KeycloakAuthConfig,
@@ -73,14 +73,15 @@ export function keycloakRealmUrl(
  * `iat`, and Keycloak's `typ` claim must be `Bearer`, so ID tokens
  * (`typ: "ID"`) and logout tokens (`typ: "Logout"`, without `exp`) of the
  * same realm and client are rejected. Time claims allow 5 seconds of clock
- * skew. Any verification failure returns `false` without throwing; with
+ * skew. Any verification failure returns `undefined` without throwing; with
  * `options.logger`, failures to get or use the realm's keys are logged at
  * `warn` and rejected tokens at `debug`.
  *
  * @param config - Keycloak realm and client configuration.
  * @param options - Optional logger for verification failures.
- * @returns An async {@link TokenVerifier} that returns `true` if the bearer
- * JWT is valid, `false` otherwise.
+ * @returns An async {@link TokenVerifier} that returns the payload of the
+ * bearer JWT (its claims, e.g. `sub`, `preferred_username` and
+ * `realm_access`) when it is valid, `undefined` otherwise.
  */
 export function createKeycloakVerifier(
     config: KeycloakAuthConfig,
@@ -94,10 +95,10 @@ export function createKeycloakVerifier(
 
     return async function verifyToken(
         authorizationHeader: string | undefined,
-    ): Promise<boolean> {
+    ): Promise<JWTPayload | undefined> {
         const token = BEARER_CREDENTIALS.exec(authorizationHeader ?? "")?.[1]
         if (token === undefined) {
-            return false
+            return undefined
         }
         try {
             const { payload } = await jwtVerify(token, JWKS, {
@@ -110,15 +111,15 @@ export function createKeycloakVerifier(
             // Keycloak sets the JWT header typ to "JWT" for every token type;
             // the payload typ tells access tokens apart.
             if (payload["typ"] === "Bearer") {
-                return true
+                return payload
             }
             if (logger) {
                 logger.debug`Bearer token rejected: its typ claim is ${escapeLogText(JSON.stringify(payload["typ"]) ?? "missing")}, not "Bearer"`
             }
-            return false
+            return undefined
         } catch (error) {
             if (!logger) {
-                return false
+                return undefined
             }
             if (
                 error instanceof errors.JOSEError &&
@@ -128,7 +129,7 @@ export function createKeycloakVerifier(
             } else {
                 logger.warn`Bearer token not verified against the Keycloak keys of ${issuer}: ${describe(error)}`
             }
-            return false
+            return undefined
         }
     }
 }

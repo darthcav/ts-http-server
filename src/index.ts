@@ -28,5 +28,6 @@ export type {
     PluginEntry,
     ServerLocals,
     ServerOptions,
+    TokenClaims,
     TokenVerifier,
 } from "./types.ts"

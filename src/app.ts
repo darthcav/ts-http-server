@@ -8,7 +8,7 @@ import defaultRoutes from "./defaults/defaultRoutes.ts"
 import type { ServerOptions, TokenVerifier } from "./types.ts"
 
 /** The verifier without a Keycloak configuration: rejects every token. */
-const denyAllTokens: TokenVerifier = async () => false
+const denyAllTokens: TokenVerifier = async () => undefined
 
 /**
  * Builds the `createServer()` options of the bundled application

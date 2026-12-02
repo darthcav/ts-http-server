@@ -105,7 +105,7 @@ const METHODS = [
 /** Protects `/api/**`, rejecting every token. */
 const protectApi: AuthOptions = {
     paths: ["/api/**"],
-    verifyToken: async () => false,
+    verifyToken: async () => undefined,
 }
 
 /** Starts a server with the default plugins and routes, docs on. */

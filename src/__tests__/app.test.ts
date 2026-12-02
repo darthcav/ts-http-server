@@ -63,7 +63,7 @@ suite("createAppOptions", () => {
         )
 
         deepEqual(Object.keys(auth ?? {}).sort(), ["paths", "verifyToken"])
-        equal(await auth?.verifyToken("Bearer anything"), false)
+        equal(await auth?.verifyToken("Bearer anything"), undefined)
     })
 
     test("logs each configuration warning", (t) => {

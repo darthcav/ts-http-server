@@ -14,7 +14,9 @@ import type { ServerOptions } from "./types.ts"
  * Steps performed:
  * 1. Creates a `FastifyInstance` from {@link defaultFastifyOptions} merged with `opts`,
  *    and caps its connections at `maxConnections` (default `10000`).
- * 2. Decorates the instance with `locals` and any extra `decorators`.
+ * 2. Decorates the instance with `locals` and any extra `decorators`, and
+ *    the requests with `tokenClaims` (`undefined` until the auth hook
+ *    sets it).
  * 3. Registers the `plugins` in their `Map` order, then the `routes` in
  *    theirs, in the root scope. The routes are added once the plugins have
  *    loaded, so plugin `onRoute` hooks (e.g. per-route `helmet` or
@@ -52,6 +54,7 @@ export function createServer({
     fastify.server.maxConnections = maxConnections ?? 10_000
 
     fastify.decorate("locals", locals)
+    fastify.decorateRequest("tokenClaims", undefined)
 
     for (const [key, value] of decorators ?? []) {
         fastify.decorate(key, value)

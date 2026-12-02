@@ -133,34 +133,37 @@ suite("createKeycloakVerifier", () => {
             .sign(privateKey)
     }
 
-    test("returns false for undefined Authorization header", async () => {
+    test("returns undefined for an undefined Authorization header", async () => {
         const verify = createKeycloakVerifier(config)
-        equal(await verify(undefined), false)
+        equal(await verify(undefined), undefined)
     })
 
-    test("returns false without Bearer credentials", async () => {
+    test("returns undefined without Bearer credentials", async () => {
         const verify = createKeycloakVerifier(config)
-        equal(await verify("Basic abc123"), false)
-        equal(await verify("Bearer"), false)
-        equal(await verify("Bearer "), false)
-        equal(await verify(`Bearer ${await validToken()} extra`), false)
-        equal(await verify(`Token ${await validToken()}`), false)
+        equal(await verify("Basic abc123"), undefined)
+        equal(await verify("Bearer"), undefined)
+        equal(await verify("Bearer "), undefined)
+        equal(await verify(`Bearer ${await validToken()} extra`), undefined)
+        equal(await verify(`Token ${await validToken()}`), undefined)
     })
 
     test("accepts the Bearer scheme in any letter case", async () => {
         const verify = createKeycloakVerifier(config)
         const token = await validToken()
-        equal(await verify(`bearer ${token}`), true)
-        equal(await verify(`BEARER ${token}`), true)
-        equal(await verify(`bEaReR  ${token}`), true)
+        equal((await verify(`bearer ${token}`))?.["typ"], "Bearer")
+        equal((await verify(`BEARER ${token}`))?.["typ"], "Bearer")
+        equal((await verify(`bEaReR  ${token}`))?.["typ"], "Bearer")
     })
 
-    test("returns true for a valid signed JWT", async () => {
+    test("returns the payload of a valid signed JWT as its claims", async () => {
         const verify = createKeycloakVerifier(config)
-        equal(await verify(`Bearer ${await validToken()}`), true)
+        const claims = await verify(`Bearer ${await validToken()}`)
+        equal(claims?.["typ"], "Bearer")
+        equal(claims?.["aud"], config.clientId)
+        equal(claims?.["iss"], `${mockBaseUrl}/realms/${config.realm}`)
     })
 
-    test("returns false for a JWT with wrong issuer", async () => {
+    test("returns undefined for a JWT with wrong issuer", async () => {
         const verify = createKeycloakVerifier(config)
         const token = await new SignJWT({})
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
@@ -168,10 +171,10 @@ suite("createKeycloakVerifier", () => {
             .setIssuedAt()
             .setExpirationTime("1h")
             .sign(privateKey)
-        equal(await verify(`Bearer ${token}`), false)
+        equal(await verify(`Bearer ${token}`), undefined)
     })
 
-    test("returns false for a JWT with wrong audience", async () => {
+    test("returns undefined for a JWT with wrong audience", async () => {
         const verify = createKeycloakVerifier(config)
         const token = await new SignJWT({})
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
@@ -180,10 +183,10 @@ suite("createKeycloakVerifier", () => {
             .setIssuedAt()
             .setExpirationTime("1h")
             .sign(privateKey)
-        equal(await verify(`Bearer ${token}`), false)
+        equal(await verify(`Bearer ${token}`), undefined)
     })
 
-    test("returns false for a JWT with no audience", async () => {
+    test("returns undefined for a JWT with no audience", async () => {
         const verify = createKeycloakVerifier(config)
         const token = await new SignJWT({})
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
@@ -191,10 +194,10 @@ suite("createKeycloakVerifier", () => {
             .setIssuedAt()
             .setExpirationTime("1h")
             .sign(privateKey)
-        equal(await verify(`Bearer ${token}`), false)
+        equal(await verify(`Bearer ${token}`), undefined)
     })
 
-    test("returns false for an expired JWT", async () => {
+    test("returns undefined for an expired JWT", async () => {
         const verify = createKeycloakVerifier(config)
         const now = Math.floor(Date.now() / 1000)
         const token = await new SignJWT({})
@@ -203,7 +206,7 @@ suite("createKeycloakVerifier", () => {
             .setIssuedAt(now - 120)
             .setExpirationTime(now - 60)
             .sign(privateKey)
-        equal(await verify(`Bearer ${token}`), false)
+        equal(await verify(`Bearer ${token}`), undefined)
     })
 
     test("accepts a token expired within the 5 s clock tolerance", async () => {
@@ -216,10 +219,10 @@ suite("createKeycloakVerifier", () => {
             .setIssuedAt(now - 60)
             .setExpirationTime(now - 2)
             .sign(privateKey)
-        equal(await verify(`Bearer ${token}`), true)
+        equal((await verify(`Bearer ${token}`))?.["typ"], "Bearer")
     })
 
-    test("returns false for a token expired beyond the clock tolerance", async () => {
+    test("returns undefined for a token expired beyond the clock tolerance", async () => {
         const verify = createKeycloakVerifier(config)
         const now = Math.floor(Date.now() / 1000)
         const token = await new SignJWT({ typ: "Bearer" })
@@ -229,10 +232,10 @@ suite("createKeycloakVerifier", () => {
             .setIssuedAt(now - 60)
             .setExpirationTime(now - 10)
             .sign(privateKey)
-        equal(await verify(`Bearer ${token}`), false)
+        equal(await verify(`Bearer ${token}`), undefined)
     })
 
-    test("returns false for an HS256 token and logs it at debug", async () => {
+    test("returns undefined for an HS256 token and logs it at debug", async () => {
         const verify = createKeycloakVerifier(config, { logger })
         const token = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "HS256", kid: "test-key-1" })
@@ -242,7 +245,7 @@ suite("createKeycloakVerifier", () => {
             .setExpirationTime("1h")
             .sign(new TextEncoder().encode("a shared secret of 32 bytes ...."))
         takeLogs()
-        equal(await verify(`Bearer ${token}`), false)
+        equal(await verify(`Bearer ${token}`), undefined)
         const logs = takeLogs()
         equal(logs.length, 1)
         equal(logs[0]?.level, "debug")
@@ -250,7 +253,7 @@ suite("createKeycloakVerifier", () => {
         ok(!logs[0]?.message.includes(token))
     })
 
-    test("returns false for an unsecured (alg none) token", async () => {
+    test("returns undefined for an unsecured (alg none) token", async () => {
         const verify = createKeycloakVerifier(config, { logger })
         const token = new UnsecuredJWT({ typ: "Bearer" })
             .setIssuer(issuer)
@@ -259,13 +262,13 @@ suite("createKeycloakVerifier", () => {
             .setExpirationTime("1h")
             .encode()
         takeLogs()
-        equal(await verify(`Bearer ${token}`), false)
+        equal(await verify(`Bearer ${token}`), undefined)
         const logs = takeLogs()
         equal(logs.length, 1)
         equal(logs[0]?.level, "debug")
     })
 
-    test("returns false for a token signed with an unknown key and logs it at debug", async () => {
+    test("returns undefined for a token signed with an unknown key and logs it at debug", async () => {
         const verify = createKeycloakVerifier(config, { logger })
         const other = await generateKeyPair("RS256")
         const token = await new SignJWT({ typ: "Bearer" })
@@ -276,7 +279,7 @@ suite("createKeycloakVerifier", () => {
             .setExpirationTime("1h")
             .sign(other.privateKey)
         takeLogs()
-        equal(await verify(`Bearer ${token}`), false)
+        equal(await verify(`Bearer ${token}`), undefined)
         const logs = takeLogs()
         equal(logs.length, 1)
         equal(logs[0]?.level, "debug")
@@ -296,7 +299,7 @@ suite("createKeycloakVerifier", () => {
             .setExpirationTime("1h")
             .sign(privateKey)
         takeLogs()
-        equal(await verify(`Bearer ${token}`), false)
+        equal(await verify(`Bearer ${token}`), undefined)
         const logs = takeLogs()
         equal(logs.length, 1)
         equal(logs[0]?.level, "debug")
@@ -320,8 +323,8 @@ suite("createKeycloakVerifier", () => {
             .setExpirationTime("1h")
             .sign(privateKey)
         takeLogs()
-        equal(await verify(`Bearer ${id}`), false)
-        equal(await verify(`Bearer ${untyped}`), false)
+        equal(await verify(`Bearer ${id}`), undefined)
+        equal(await verify(`Bearer ${untyped}`), undefined)
         const logs = takeLogs()
         equal(logs.length, 2)
         equal(logs[0]?.level, "debug")
@@ -335,7 +338,7 @@ suite("createKeycloakVerifier", () => {
         )
     })
 
-    test("returns false and logs at warn when the JWKS endpoint answers an error", async () => {
+    test("returns undefined and logs at warn when the JWKS endpoint answers an error", async () => {
         const verify = createKeycloakVerifier(
             { ...config, realm: brokenRealm },
             { logger },
@@ -348,7 +351,7 @@ suite("createKeycloakVerifier", () => {
             .setExpirationTime("1h")
             .sign(privateKey)
         takeLogs()
-        equal(await verify(`Bearer ${token}`), false)
+        equal(await verify(`Bearer ${token}`), undefined)
         const logs = takeLogs()
         equal(logs.length, 1)
         equal(logs[0]?.level, "warning")
@@ -358,7 +361,7 @@ suite("createKeycloakVerifier", () => {
         )
     })
 
-    test("returns false and logs at warn when the JWKS endpoint is unreachable", async (t) => {
+    test("returns undefined and logs at warn when the JWKS endpoint is unreachable", async (t) => {
         const { url, stop } = await brokenEndpoint()
         t.after(stop)
         const unreachable = { ...config, url }
@@ -371,18 +374,18 @@ suite("createKeycloakVerifier", () => {
             .sign(privateKey)
         equal(
             await createKeycloakVerifier(unreachable)(`Bearer ${token}`),
-            false,
+            undefined,
         )
         takeLogs()
         const verify = createKeycloakVerifier(unreachable, { logger })
-        equal(await verify(`Bearer ${token}`), false)
+        equal(await verify(`Bearer ${token}`), undefined)
         const logs = takeLogs()
         equal(logs.length, 1)
         equal(logs[0]?.level, "warning")
         match(logs[0]?.message ?? "", /: TypeError: fetch failed \(/)
     })
 
-    test("returns false for an ID token of the same client", async () => {
+    test("returns undefined for an ID token of the same client", async () => {
         const verify = createKeycloakVerifier(config)
         const token = await new SignJWT({ typ: "ID" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1", typ: "JWT" })
@@ -391,10 +394,10 @@ suite("createKeycloakVerifier", () => {
             .setIssuedAt()
             .setExpirationTime("1h")
             .sign(privateKey)
-        equal(await verify(`Bearer ${token}`), false)
+        equal(await verify(`Bearer ${token}`), undefined)
     })
 
-    test("returns false for a logout token without exp", async () => {
+    test("returns undefined for a logout token without exp", async () => {
         const verify = createKeycloakVerifier(config)
         const token = await new SignJWT({ typ: "Logout" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1", typ: "JWT" })
@@ -402,10 +405,10 @@ suite("createKeycloakVerifier", () => {
             .setAudience(config.clientId)
             .setIssuedAt()
             .sign(privateKey)
-        equal(await verify(`Bearer ${token}`), false)
+        equal(await verify(`Bearer ${token}`), undefined)
     })
 
-    test("returns false for an access token without exp or iat", async () => {
+    test("returns undefined for an access token without exp or iat", async () => {
         const verify = createKeycloakVerifier(config)
         const noExp = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
@@ -419,11 +422,11 @@ suite("createKeycloakVerifier", () => {
             .setAudience(config.clientId)
             .setExpirationTime("1h")
             .sign(privateKey)
-        equal(await verify(`Bearer ${noExp}`), false)
-        equal(await verify(`Bearer ${noIat}`), false)
+        equal(await verify(`Bearer ${noExp}`), undefined)
+        equal(await verify(`Bearer ${noIat}`), undefined)
     })
 
-    test("returns false for a token without a typ claim", async () => {
+    test("returns undefined for a token without a typ claim", async () => {
         const verify = createKeycloakVerifier(config)
         const token = await new SignJWT({})
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
@@ -432,12 +435,12 @@ suite("createKeycloakVerifier", () => {
             .setIssuedAt()
             .setExpirationTime("1h")
             .sign(privateKey)
-        equal(await verify(`Bearer ${token}`), false)
+        equal(await verify(`Bearer ${token}`), undefined)
     })
 
-    test("returns false for a malformed token string", async () => {
+    test("returns undefined for a malformed token string", async () => {
         const verify = createKeycloakVerifier(config)
-        equal(await verify("Bearer not-a-real-jwt"), false)
+        equal(await verify("Bearer not-a-real-jwt"), undefined)
     })
 
     test("keeps the path of the server URL (e.g. /auth) for the JWKS and issuer", async () => {
@@ -453,7 +456,7 @@ suite("createKeycloakVerifier", () => {
             .setIssuedAt()
             .setExpirationTime("1h")
             .sign(privateKey)
-        equal(await verify(`Bearer ${token}`), true)
+        equal((await verify(`Bearer ${token}`))?.["typ"], "Bearer")
     })
 
     test("strips trailing slash from base URL", async () => {
@@ -461,7 +464,7 @@ suite("createKeycloakVerifier", () => {
             ...config,
             url: `${mockBaseUrl}/`,
         })
-        equal(await verify(`Bearer ${await validToken()}`), true)
+        equal((await verify(`Bearer ${await validToken()}`))?.["typ"], "Bearer")
     })
 })
 

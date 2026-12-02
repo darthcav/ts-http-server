@@ -61,7 +61,7 @@ suite("readonly array parameters", () => {
         ]
         const auth: AuthOptions = {
             paths: authPaths,
-            verifyToken: async () => false,
+            verifyToken: async () => undefined,
         }
         equal(typeof createAuthHook(auth), "function")
         equal(typeof createMethodNotAllowedHandler(methods), "function")

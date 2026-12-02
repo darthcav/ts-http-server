@@ -267,22 +267,25 @@ The rules below must not change by accident:
       `openIdConnect` security requirement; the document has no global `security`. `openapi.test.ts`
       checks that every documented operation answers a documented status.
 - `createAuthHook()` takes the `AuthOptions` and calls their `verifyToken` directly; there is no
-  `verifyToken` decorator. `createServer()` registers it as an `onRequest` hook, not `preHandler`,
-  so the body of an unauthenticated request is never parsed, decompressed, or validated (it would
-  get a `400` instead of `401`). It matches the route pattern (`request.routeOptions.url`), not the
-  request path, against the picomatch globs, so requests without a route (404s) are not checked. The
-  globs are compiled with `dot: true`, since route patterns are URLs, not file names: `*` and `**`
-  match segments that start with a dot. A rejected request answers 401 with an RFC 6750 challenge
-  set on the Boom error: `Bearer realm="<realm>"` without bearer credentials, plus
-  `, error="invalid_token"` when a bearer token was rejected; the realm is a quoted-string (`"` and
-  `\` escaped).
+  `verifyToken` decorator. It stores the claims the verifier returns as `request.tokenClaims`
+  (`createServer()` decorates the requests with it, `undefined` by default) and fails closed: any
+  value but an object, `true` from a JavaScript verifier included, answers 401. `createServer()`
+  registers it as an `onRequest` hook, not `preHandler`, so the body of an unauthenticated request
+  is never parsed, decompressed, or validated (it would get a `400` instead of `401`). It matches
+  the route pattern (`request.routeOptions.url`), not the request path, against the picomatch globs,
+  so requests without a route (404s) are not checked. The globs are compiled with `dot: true`, since
+  route patterns are URLs, not file names: `*` and `**` match segments that start with a dot. A
+  rejected request answers 401 with an RFC 6750 challenge set on the Boom error:
+  `Bearer realm="<realm>"` without bearer credentials, plus `, error="invalid_token"` when a bearer
+  token was rejected; the realm is a quoted-string (`"` and `\` escaped).
 - `createKeycloakVerifier()`: it accepts access tokens only (`requiredClaims` `exp` and `iat`,
-  payload `typ` `Bearer`; the header `typ` is `JWT` for every Keycloak token). The realm URL keeps
-  any path prefix of the Keycloak URL (e.g. `/auth`) for the JWKS endpoint and the expected issuer;
-  `defaultPlugins()` derives the OpenID Connect discovery URL from the same `keycloakRealmUrl()`.
-  The `Bearer` scheme matches in any letter case and `clockTolerance` is 5 seconds. With
-  `options.logger`, `jose` errors whose code is in `TOKEN_ERRORS` (the token was rejected) log at
-  `debug`, anything else (JWKS fetch or key set failures) at `warn`; never log the token.
+  payload `typ` `Bearer`; the header `typ` is `JWT` for every Keycloak token), and returns the JWT
+  payload as the claims, `undefined` on any failure. The realm URL keeps any path prefix of the
+  Keycloak URL (e.g. `/auth`) for the JWKS endpoint and the expected issuer; `defaultPlugins()`
+  derives the OpenID Connect discovery URL from the same `keycloakRealmUrl()`. The `Bearer` scheme
+  matches in any letter case and `clockTolerance` is 5 seconds. With `options.logger`, `jose` errors
+  whose code is in `TOKEN_ERRORS` (the token was rejected) log at `debug`, anything else (JWKS fetch
+  or key set failures) at `warn`; never log the token.
 - `src/start.ts`: shutdown goes through the `shutdown` option of `main()`, which closes the server
   once, flushes the logs, then exits; don't add `process.on("SIGINT" | "SIGTERM")` handlers next to
   it.

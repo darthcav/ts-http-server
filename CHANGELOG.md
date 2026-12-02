@@ -50,6 +50,11 @@ and several public types change incompatibly: read **Breaking changes** before u
   than the hook it was once registered as, and takes the `AuthOptions`:
   `createAuthHook({ paths, verifyToken, realm })`. `DefaultPluginsOptions.auth` reads only `paths`,
   so the same `auth` object can be passed to it
+- A `TokenVerifier` returns the token's claims (`TokenClaims`) to accept it, or `undefined` to
+  reject it, instead of `true` or `false`. The auth hook stores the claims as `request.tokenClaims`
+  (`undefined` on unprotected routes; `createServer()` decorates the requests with it), so handlers
+  know who called. `createKeycloakVerifier()` returns the JWT payload. A JavaScript verifier that
+  still returns `true` now rejects every request: the hook accepts only an object
 - The `FSTPlugin` type is renamed `PluginEntry`; its shape is unchanged
 
 ### Security

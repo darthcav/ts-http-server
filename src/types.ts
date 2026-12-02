@@ -52,15 +52,25 @@ export type KeycloakVerifierOptions = {
 }
 
 /**
+ * The claims of an accepted token, e.g. the payload of a JWT, as a
+ * {@link TokenVerifier} returns them. Handlers read them as
+ * `request.tokenClaims`.
+ */
+export type TokenClaims = Readonly<Record<string, unknown>>
+
+/**
  * Async function that verifies a bearer token from the `Authorization` header.
  *
- * Return `true` to allow the request or `false` to reject it with the default
- * 401 response. A thrown error answers through {@link defaultErrorHandler}
- * instead (e.g. a Boom error with its own status).
+ * Return the token's claims to allow the request, or `undefined` to reject
+ * it with the default 401 response. The auth hook stores the claims as
+ * `request.tokenClaims`. It accepts only an object: any other value
+ * (`true` included, from a JavaScript verifier) rejects the request. A
+ * thrown error answers through {@link defaultErrorHandler} instead (e.g. a
+ * Boom error with its own status).
  */
 export type TokenVerifier = (
     authorizationHeader: string | undefined,
-) => Promise<boolean>
+) => Promise<TokenClaims | undefined>
 
 /**
  * Package metadata, e.g. the contents of `package.json`. The default routes
@@ -294,17 +304,27 @@ export type DefaultPluginsOptions = {
 
 /**
  * Fastify module augmentation that exposes {@link ServerLocals} as a
- * first-class decorator on every `FastifyInstance`.
+ * first-class decorator on every `FastifyInstance`, and the
+ * {@link TokenClaims} of the request on every `FastifyRequest`.
  *
- * It is registered in {@link createServer} via `fastify.decorate(...)`. The
- * augmentation is intentional: route handlers and hooks reach it as
- * `request.server.locals` without casts. It applies to every Fastify
+ * {@link createServer} registers them via `fastify.decorate(...)` and
+ * `fastify.decorateRequest(...)`. The augmentation is intentional: route
+ * handlers and hooks reach them as `request.server.locals` and
+ * `request.tokenClaims` without casts. It applies to every Fastify
  * instance of a program that imports this package, including instances
- * `createServer` did not create, which do not have it. `locals` is
+ * `createServer` did not create, which do not have them. `locals` is
  * `readonly`: replace its fields, not the object.
  */
 declare module "fastify" {
     interface FastifyInstance {
         readonly locals: ServerLocals
+    }
+    interface FastifyRequest {
+        /**
+         * The claims that `auth.verifyToken` returned for the request's
+         * bearer token, set by the auth hook on the routes `auth.paths`
+         * protects; `undefined` on every other route.
+         */
+        tokenClaims: TokenClaims | undefined
     }
 }

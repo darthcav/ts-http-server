@@ -1,11 +1,21 @@
+import type { Logger } from "@logtape/logtape"
 import { createRemoteJWKSet, errors, type JWTPayload, jwtVerify } from "jose"
 import escapeLogText from "../escapeLogText.ts"
-import type {
-    KeycloakAuthConfig,
-    KeycloakVerifierOptions,
-    TokenVerifier,
-} from "../types.ts"
+import type { KeycloakAuthConfig, TokenVerifier } from "../types.ts"
 import bearerToken from "./bearerToken.ts"
+
+/**
+ * Options of {@link createKeycloakVerifier}.
+ */
+export type KeycloakVerifierOptions = {
+    /**
+     * Logger for verification failures: failures to get or use the realm's
+     * keys (an unreachable or broken JWKS endpoint) are logged at `warn`,
+     * rejected tokens at `debug`. Tokens are never logged. Nothing is logged
+     * when omitted.
+     */
+    logger?: Logger | undefined
+}
 
 /**
  * Seconds of clock skew allowed between this server and Keycloak when

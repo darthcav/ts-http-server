@@ -45,7 +45,9 @@ rules in this file take precedence for anything specific to this repository.
   `defaultPlugins`, `defaultRoutes`, `defaultErrorHandler`); `src/hooks/` the access-log hooks
   (`logRequest`, `logResponse`) and `createAuthHook`; `src/handlers/` the 405 handler factory;
   `src/auth/keycloak.ts` `createKeycloakVerifier`; `src/definePlugin.ts` `definePlugin`, which
-  creates the entries of the plugins `Map`; `src/types.ts` the shared types.
+  creates the entries of the plugins `Map`; `src/types.ts` the types several modules share. An
+  option type lives next to its function (e.g. `ServerOptions` in `src/server.ts`), and
+  `src/index.ts` re-exports it.
 - `src/start.ts` is the application entry point (`npm start` and the Docker image): it reads the
   environment with `readConfig(env)` from `src/config.ts`, builds the server options with
   `createAppOptions(config, logger)` from `src/app.ts`, creates the server, and listens on

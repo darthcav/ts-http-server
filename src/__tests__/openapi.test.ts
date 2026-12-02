@@ -3,15 +3,12 @@ import { after, before, suite, test } from "node:test"
 import { isRuntimeObject, isString } from "@darthcav/ts-utils/core"
 import type { Assert, Equal } from "@darthcav/ts-utils/type-testing"
 import type { FastifyInstance, RouteOptions } from "fastify"
+import type { DefaultPluginsOptions } from "../defaults/defaultPlugins.ts"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
+import type { HealthCheckResult } from "../defaults/defaultRoutes.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
 import { shareSchemas } from "../defaults/routeSchemas.ts"
-import type {
-    AuthOptions,
-    DefaultPluginsOptions,
-    HealthCheckResult,
-    ServerLocals,
-} from "../types.ts"
+import type { AuthOptions, ServerLocals } from "../types.ts"
 import {
     isAnything,
     optional,

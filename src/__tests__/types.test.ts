@@ -1,16 +1,18 @@
 import { equal } from "node:assert/strict"
 import { suite, test } from "node:test"
 import type { Assert, Equal } from "@darthcav/ts-utils/type-testing"
-import type { FastifyInstance, FastifyServerOptions } from "fastify"
+import type {
+    FastifyInstance,
+    FastifyPluginAsync,
+    FastifyServerOptions,
+} from "fastify"
+import type { HealthCheck } from "../defaults/defaultRoutes.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
+import { definePlugin } from "../definePlugin.ts"
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
 import { createAuthHook } from "../hooks/authHook.ts"
-import type {
-    AuthOptions,
-    HealthCheck,
-    ServerLocals,
-    ServerOptions,
-} from "../types.ts"
+import type { ServerOptions } from "../server.ts"
+import type { AuthOptions, PluginEntry, ServerLocals } from "../types.ts"
 
 // ---------------------------------------------------------------------------
 // Type-level tests: they fail `npm run typecheck`, not the test run.
@@ -67,5 +69,24 @@ suite("readonly array parameters", () => {
         equal(typeof createMethodNotAllowedHandler(methods), "function")
         equal(defaultRoutes({ healthChecks }).has("HEALTH"), true)
         equal(auth.paths, authPaths)
+    })
+})
+
+suite("PluginEntry", () => {
+    type Greeting = { greeting: string }
+    const greet: FastifyPluginAsync<Greeting> = async () => {}
+
+    test("definePlugin types the entry with the plugin's options", () => {
+        const entry = definePlugin(greet, { greeting: "hello" })
+        type _Typed = Assert<Equal<typeof entry, PluginEntry<Greeting>>>
+        equal(entry.opts?.greeting, "hello")
+    })
+
+    test("a plugins Map holds the entries of every plugin", () => {
+        const plugins = new Map<string, PluginEntry>([
+            ["greet", definePlugin(greet, { greeting: "hello" })],
+            ["other", definePlugin(async () => {})],
+        ])
+        equal(plugins.size, 2)
     })
 })

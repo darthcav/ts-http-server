@@ -1,11 +1,53 @@
 import { notFound } from "@hapi/boom"
-import Fastify, { type FastifyInstance } from "fastify"
+import type { Logger } from "@logtape/logtape"
+import Fastify, {
+    type FastifyInstance,
+    type FastifyServerOptions,
+    type RouteOptions,
+} from "fastify"
 import defaultErrorHandler from "./defaults/defaultErrorHandler.ts"
 import defaultFastifyOptions from "./defaults/defaultFastifyOptions.ts"
 import { createAuthHook } from "./hooks/authHook.ts"
 import logRequest from "./hooks/logRequest.ts"
 import logResponse from "./hooks/logResponse.ts"
-import type { ServerOptions } from "./types.ts"
+import type { AuthOptions, PluginEntry, ServerLocals } from "./types.ts"
+
+/**
+ * Options of {@link createServer}.
+ */
+export type ServerOptions = {
+    /**
+     * Application logger: Fastify logs under its category, and `listen`
+     * errors are logged through it.
+     */
+    logger: Logger
+    /** Application locals decorated onto the Fastify instance. */
+    locals: ServerLocals
+    /**
+     * Bearer-token authentication. When omitted, or when `auth.paths` is
+     * empty, no route requires a token.
+     */
+    auth?: AuthOptions | undefined
+    /**
+     * Maximum number of concurrent connections; the server drops new ones
+     * past it (`server.maxConnections`), so idle sockets of one client cannot
+     * use up the process's file descriptors. Defaults to `10000`; keep it
+     * below the descriptor limit (`ulimit -n`).
+     */
+    maxConnections?: number | undefined
+    /** Map of named plugins to register, in insertion order. */
+    plugins: ReadonlyMap<string, PluginEntry>
+    /** Map of named routes to register, in insertion order. */
+    routes: ReadonlyMap<string, RouteOptions>
+    /**
+     * Map of named decorators to add to the Fastify instance, in insertion
+     * order. It is iterated as given, so JavaScript callers may pass any
+     * iterable of `[name, value]` pairs.
+     */
+    decorators?: ReadonlyMap<string, unknown> | undefined
+    /** Optional Fastify server options (merged over {@link defaultFastifyOptions}). */
+    fastifyOptions?: FastifyServerOptions | undefined
+}
 
 /**
  * Creates a Fastify HTTP server with the given configuration, without

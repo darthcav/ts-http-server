@@ -275,6 +275,10 @@ and several public types change incompatibly: read **Breaking changes** before u
 - Views: `defaultPlugins()` puts the navbar `menu` in the views' default context instead of
   `layout.ejs` building it, the color mode icons are in `partials/color-mode-icons.ejs`, and
   `color-mode.js` no longer fails when the button has no label
+- `PluginEntry` is generic over the plugin's options type, `PluginEntry<Options>`, and
+  `definePlugin()` returns the entry with the plugin's own options type, so `entry.opts` is typed.
+  The type parameter defaults to `any`, so a `Map<string, PluginEntry>` still holds every plugin's
+  entry
 
 ### Added
 
@@ -373,6 +377,11 @@ and several public types change incompatibly: read **Breaking changes** before u
   `fastify-plugin`, the auth hook checks the realm with Node's `validateHeaderValue()`, a health
   check runs through `Promise.try()` with an `AbortSignal.timeout()`, and the error handler builds a
   Boom error instead of looking up `STATUS_CODES`
+- The option types live next to their functions: `KeycloakVerifierOptions` in
+  `src/auth/keycloak.ts`, `DefaultPluginsOptions` in `src/defaults/defaultPlugins.ts`,
+  `DefaultRoutesOptions` and the health types in `src/defaults/defaultRoutes.ts`, and
+  `ServerOptions` in `src/server.ts`; `src/types.ts` keeps the types several modules share. The
+  package entry point exports the same types
 - `defaultRoutes`: the `/health` status is the worst check status by rank, in the same pass that
   groups the checks, instead of a separate `worstStatus()` comparison
 - `createServer`: `decorators` is typed as a `ReadonlyMap` and iterated without the `instanceof Map`

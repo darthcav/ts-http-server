@@ -3,7 +3,7 @@ import { isRuntimeObject } from "@darthcav/ts-utils/core"
 import type { SwaggerTransformObject } from "@fastify/swagger"
 import type { FastifySchema } from "fastify"
 import type { OpenAPIV3_1 } from "openapi-types"
-import type { HealthStatus } from "../types.ts"
+import type { HealthStatus } from "./defaultRoutes.ts"
 
 // ---------------------------------------------------------------------------
 // JSON schemas of the default routes. Fastify serializes the responses with

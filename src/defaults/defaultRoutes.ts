@@ -13,13 +13,6 @@ import escapeLogText from "../escapeLogText.ts"
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
 import resolveNodeEnv from "../nodeEnv.ts"
 import packageInfo from "../packageInfo.ts"
-import type {
-    DefaultRoutesOptions,
-    HealthCheck,
-    HealthCheckResult,
-    HealthReport,
-    HealthStatus,
-} from "../types.ts"
 import {
     apiIndexSchema,
     HEALTH_STATUSES,
@@ -27,6 +20,145 @@ import {
     hiddenSchema,
     methodNotAllowedSchema,
 } from "./routeSchemas.ts"
+
+/**
+ * Status indicator for a health check or the overall service, following the
+ * IETF "Health Check Response Format for HTTP APIs" draft.
+ *
+ * - `pass` — healthy (HTTP `200`).
+ * - `warn` — healthy but with concerns (HTTP `200`).
+ * - `fail` — unhealthy (HTTP `503`).
+ */
+export type HealthStatus = "pass" | "warn" | "fail"
+
+/**
+ * Result of a single dependency health check, mapped into the `checks` object
+ * of the `/health` response per the IETF Health Check Response Format. The
+ * `/health` handler adds `time`, the ISO 8601 time it evaluated the checks,
+ * to each result (replacing any `time` a JavaScript caller returns).
+ */
+export type HealthCheckResult = {
+    /** Status of the checked component. */
+    status: HealthStatus
+    /** Unique identifier of the checked component instance. */
+    componentId?: string | undefined
+    /** Type of component, e.g. `datastore`, `system`, `component`. */
+    componentType?: string | undefined
+    /** Observed value of the measurement (e.g. a latency or count). */
+    observedValue?: unknown
+    /** Unit of `observedValue`, e.g. `ms`, `s`, `%`. */
+    observedUnit?: string | undefined
+    /**
+     * Free-form output, sent to every client of `/health`: keep internal
+     * details (hosts, users, connection strings) out of it.
+     */
+    output?: string | undefined
+}
+
+/**
+ * The body of the default `GET /health` route (`application/health+json`),
+ * following the IETF "Health Check Response Format for HTTP APIs" draft, with
+ * the runtime environment and memory figures.
+ */
+export type HealthReport = {
+    /**
+     * Overall status: the worst of the check statuses, `pass` without
+     * checks.
+     */
+    status: HealthStatus
+    /** Version of the service (`locals.pkg.version`). */
+    version?: string | undefined
+    /** Release of the running build (`locals.pkg.version`). */
+    releaseId?: string | undefined
+    /** Name of the service (`locals.pkg.name`). */
+    serviceId?: string | undefined
+    /** Description of the service (`locals.pkg.description`). */
+    description?: string | undefined
+    /** ISO 8601 time the report was generated. */
+    timestamp: string
+    /** Process uptime, in seconds. */
+    uptime: number
+    /**
+     * The check results by check name, each stamped with `time`, the
+     * ISO 8601 time the checks were evaluated. Omitted without checks.
+     */
+    checks?:
+        | Record<string, (HealthCheckResult & { time: string })[]>
+        | undefined
+    /** The runtime environment. */
+    environment: {
+        /** Node.js version. */
+        nodeVersion: string
+        /** Operating system platform. */
+        platform: string
+        /** CPU architecture. */
+        arch: string
+        /** Process identifier. */
+        pid: number
+        /** The `nodeEnv` of {@link DefaultRoutesOptions}. */
+        nodeEnv: string
+    }
+    /** Process memory usage, in bytes. Omitted when Node.js cannot read it. */
+    memory?:
+        | Pick<
+              NodeJS.MemoryUsage,
+              "rss" | "heapTotal" | "heapUsed" | "external"
+          >
+        | undefined
+}
+
+/**
+ * A named dependency health check evaluated by the default `/health` route.
+ *
+ * Checks run concurrently on every request. A check that throws is reported as
+ * `fail` with the generic `output` `Check failed`, and its error is logged
+ * through the request logger: error messages often name internal hosts, ports
+ * or users, and `/health` is usually public. Return `{ status: "fail", output }`
+ * to give clients a message of your own. The overall service `status` is
+ * the worst of all check statuses (`fail` > `warn` > `pass`).
+ */
+export type HealthCheck = {
+    /**
+     * Component identifier, conventionally `componentName:measurementName`
+     * (e.g. `database:responseTime`). Checks sharing a name are grouped into
+     * the same array in the `checks` object.
+     */
+    name: string
+    /**
+     * Produces the check result; may be async. `signal` aborts when the
+     * check outlives the `healthCheckTimeout` of {@link defaultRoutes}:
+     * pass it on (e.g. to `fetch` or a database driver) so a timed-out
+     * check stops.
+     */
+    run: (signal: AbortSignal) => HealthCheckResult | Promise<HealthCheckResult>
+}
+
+/**
+ * Options accepted by the {@link defaultRoutes} function.
+ */
+export type DefaultRoutesOptions = {
+    /**
+     * Dependency health checks evaluated by the default `GET /health` route.
+     * When omitted or empty, the report contains no `checks` object and the
+     * service status is always `pass`.
+     */
+    healthChecks?: readonly HealthCheck[] | undefined
+    /**
+     * Milliseconds each health check may run (default `5000`). A check still
+     * running then is reported as `fail` with the `output`
+     * `Check timed out` and logged, so a hanging dependency cannot hold the
+     * `/health` response, and the `signal` given to the check aborts. Must
+     * be an integer from 1 to 2147483647.
+     */
+    healthCheckTimeout?: number | undefined
+    /**
+     * The `environment.nodeEnv` of the `/health` report. Defaults to
+     * `NODE_ENV` when {@link defaultRoutes} is called, trimmed
+     * (`development` when unset or empty), so the report shows the
+     * environment the server started with.
+     */
+    nodeEnv?: string | undefined
+}
 
 /**
  * Returns the memory figures of the health report, or `undefined` when

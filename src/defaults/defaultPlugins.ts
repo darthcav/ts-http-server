@@ -3,7 +3,7 @@ import { join } from "node:path"
 import { isRuntimeObject } from "@darthcav/ts-utils/core"
 import FastifyAccepts from "@fastify/accepts"
 import FastifyCompress from "@fastify/compress"
-import FastifyCors from "@fastify/cors"
+import FastifyCors, { type FastifyCorsOptions } from "@fastify/cors"
 import FastifyEtag from "@fastify/etag"
 import FastifyHelmet from "@fastify/helmet"
 import FastifyStatic from "@fastify/static"
@@ -20,8 +20,68 @@ import { definePlugin } from "../definePlugin.ts"
 import { matchAuthPaths, UNAUTHORIZED_MESSAGE } from "../hooks/authHook.ts"
 import resolveNodeEnv from "../nodeEnv.ts"
 import packageInfo from "../packageInfo.ts"
-import type { DefaultPluginsOptions, PluginEntry } from "../types.ts"
+import type {
+    AuthOptions,
+    KeycloakAuthConfig,
+    PluginEntry,
+    ServerLocals,
+} from "../types.ts"
 import { errorResponse, SHARED_SCHEMAS, shareSchemas } from "./routeSchemas.ts"
+
+/**
+ * Options accepted by the {@link defaultPlugins} function.
+ */
+export type DefaultPluginsOptions = {
+    /**
+     * Application locals. The EJS views get `locals.pkg` (with the `docs`
+     * flag, and `production`, which is `true` when `nodeEnv` is
+     * `production`) as their default context, `locals.pkg.version`
+     * becomes the `info.version` of the OpenAPI document.
+     */
+    locals: ServerLocals
+    /**
+     * The authentication settings given to {@link createServer}; only
+     * `paths` is read. The operations of the routes that `auth.paths`
+     * protects get a `401` response in the OpenAPI document.
+     */
+    auth?: Pick<AuthOptions, "paths"> | undefined
+    /**
+     * Optional base directory whose `src/` folder holds the `views/` and
+     * `public/` folders; defaults to the package's own `src/`.
+     * When `views/` holds a `layout.ejs`, every view renders inside it (the
+     * view's HTML is the layout's `body`).
+     */
+    baseDir?: string | undefined
+    /**
+     * Optional Keycloak configuration. When given, the OpenAPI document
+     * defines the realm's `openIdConnect` security scheme, and the
+     * operations of the routes that `auth.paths` protects require it.
+     */
+    keycloakAuth?: KeycloakAuthConfig | undefined
+    /**
+     * Options forwarded to `@fastify/cors`. Merged over a secure default of
+     * `{ origin: false }`, which disables cross-origin requests (same-origin
+     * only). To allow specific origins, set `cors: { origin: [...] }` with an
+     * explicit allowlist; avoid `origin: true` (reflects every origin) in
+     * production.
+     */
+    cors?: FastifyCorsOptions | undefined
+    /**
+     * Whether to register Swagger UI (`/docs`) and the OpenAPI spec endpoints.
+     * They publish the full endpoint map without authentication, so they
+     * default to `false` when `nodeEnv` is `production`, and to `true`
+     * otherwise.
+     */
+    docs?: boolean | undefined
+    /**
+     * The runtime environment. `production` turns off the `docs` by
+     * default, keeps the CSP's `upgrade-insecure-requests`, and sets the
+     * views' `production` flag (which leaves runtime paths out of the home
+     * page). Defaults to `NODE_ENV` when {@link defaultPlugins} is called,
+     * trimmed (`development` when unset or empty).
+     */
+    nodeEnv?: string | undefined
+}
 
 /** The tags of the OpenAPI document, in display order. */
 const API_TAGS = [

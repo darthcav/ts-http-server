@@ -451,7 +451,7 @@ src/
   definePlugin.ts   # Typed plugin entries for the plugins Map
   escapeLogText.ts  # Escapes client and error text in log messages
   server.ts         # createServer (returns the FastifyInstance, not listening)
-  types.ts          # Shared type definitions
+  types.ts          # Types shared by several modules
   auth/             # Authentication utilities
   defaults/         # Default Fastify options, plugins, routes, and error handler
   handlers/         # Reusable route handlers (e.g. createMethodNotAllowedHandler)

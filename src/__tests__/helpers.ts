@@ -11,9 +11,11 @@ import {
 import type { Payload } from "@hapi/boom"
 import type { Logger } from "@logtape/logtape"
 import type { FastifyInstance } from "fastify"
+import type { HealthReport } from "../defaults/defaultRoutes.ts"
 import { HEALTH_STATUSES } from "../defaults/routeSchemas.ts"
+import type { ServerOptions } from "../server.ts"
 import { createServer } from "../server.ts"
-import type { HealthReport, ServerLocals, ServerOptions } from "../types.ts"
+import type { ServerLocals } from "../types.ts"
 
 /**
  * Creates a server with {@link createServer} and listens on a port the

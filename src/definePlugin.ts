@@ -19,11 +19,11 @@ import type { PluginEntry } from "./types.ts"
  *
  * @param plugin - The Fastify plugin function to register.
  * @param opts - The options to register it with; omitted when `undefined`.
- * @returns The plugin entry.
+ * @returns The plugin entry, typed with the plugin's options.
  */
 export function definePlugin<Options extends FastifyPluginOptions>(
     plugin: FastifyPluginCallback<Options> | FastifyPluginAsync<Options>,
     opts?: NoInfer<Options>,
-): PluginEntry {
+): PluginEntry<Options> {
     return opts === undefined ? { plugin } : { plugin, opts }
 }

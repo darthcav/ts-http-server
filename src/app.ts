@@ -4,7 +4,8 @@ import { createKeycloakVerifier } from "./auth/keycloak.ts"
 import type { AppConfig } from "./config.ts"
 import defaultPlugins from "./defaults/defaultPlugins.ts"
 import defaultRoutes from "./defaults/defaultRoutes.ts"
-import type { ServerOptions, TokenVerifier } from "./types.ts"
+import type { ServerOptions } from "./server.ts"
+import type { TokenVerifier } from "./types.ts"
 
 /** The verifier without a Keycloak configuration: rejects every token. */
 const denyAllTokens: TokenVerifier = async () => undefined

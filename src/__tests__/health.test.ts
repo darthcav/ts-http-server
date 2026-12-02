@@ -5,8 +5,9 @@ import { getDummyLogger } from "@darthcav/ts-utils"
 import { configure, getLogger, type LogRecord, reset } from "@logtape/logtape"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
+import type { HealthCheckResult } from "../defaults/defaultRoutes.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
-import type { HealthCheckResult, PackageMetadata } from "../types.ts"
+import type { PackageMetadata } from "../types.ts"
 import {
     isHealthReport,
     readJson,

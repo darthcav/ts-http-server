@@ -293,6 +293,8 @@ Bootstrap from the package instead of a CDN.
   built by `createAppOptions(config, logger)` in the new `src/app.ts`, which is not exported
 - `readConfig()` and `createAppOptions()` drop `undefined` options with an internal `compact()`
   helper instead of `...(x ? { key: x } : {})` spreads
+- `src/index.ts` re-exports the public API directly (`export { default as launcher } from …`)
+  instead of importing every binding first
 
 ### Tests
 

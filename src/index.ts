@@ -4,18 +4,17 @@
  * @packageDocumentation
  */
 
-import defaultErrorHandler from "./defaults/defaultErrorHandler.ts"
-import defaultFastifyOptions from "./defaults/defaultFastifyOptions.ts"
-import defaultPlugins from "./defaults/defaultPlugins.ts"
-import defaultRoutes from "./defaults/defaultRoutes.ts"
-import { definePlugin } from "./definePlugin.ts"
-import { createMethodNotAllowedHandler } from "./handlers/methodNotAllowedHandler.ts"
-import { createAuthPreHandler } from "./hooks/authPreHandler.ts"
-import onResponse from "./hooks/onResponse.ts"
-import preHandler from "./hooks/preHandler.ts"
-import launcher from "./launcher.ts"
-
 export { createKeycloakVerifier } from "./auth/keycloak.ts"
+export { default as defaultErrorHandler } from "./defaults/defaultErrorHandler.ts"
+export { default as defaultFastifyOptions } from "./defaults/defaultFastifyOptions.ts"
+export { default as defaultPlugins } from "./defaults/defaultPlugins.ts"
+export { default as defaultRoutes } from "./defaults/defaultRoutes.ts"
+export { definePlugin } from "./definePlugin.ts"
+export { createMethodNotAllowedHandler } from "./handlers/methodNotAllowedHandler.ts"
+export { createAuthPreHandler } from "./hooks/authPreHandler.ts"
+export { default as onResponse } from "./hooks/onResponse.ts"
+export { default as preHandler } from "./hooks/preHandler.ts"
+export { default as launcher } from "./launcher.ts"
 export type {
     DefaultPluginsOptions,
     DefaultRoutesOptions,
@@ -30,16 +29,3 @@ export type {
     PluginEntry,
     TokenVerifier,
 } from "./types.ts"
-
-export {
-    createAuthPreHandler,
-    createMethodNotAllowedHandler,
-    defaultErrorHandler,
-    defaultFastifyOptions,
-    defaultPlugins,
-    defaultRoutes,
-    definePlugin,
-    launcher,
-    onResponse,
-    preHandler,
-}

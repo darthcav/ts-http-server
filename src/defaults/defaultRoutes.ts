@@ -40,6 +40,9 @@ function memoryReport():
     }
 }
 
+/** A check result as `/health` reports it, stamped with its evaluation time. */
+type StampedHealthCheckResult = HealthCheckResult & { time: string }
+
 /** Orders the health statuses from best to worst. */
 const STATUS_RANK = {
     pass: 0,
@@ -94,40 +97,42 @@ async function evaluateChecks(
     log: FastifyBaseLogger,
 ): Promise<{
     status: HealthStatus
-    checks: Record<string, HealthCheckResult[]>
+    checks: Record<string, StampedHealthCheckResult[]>
 }> {
     const time = new Date().toISOString()
     const entries = await Promise.all(
-        healthChecks.map(async (hc): Promise<[string, HealthCheckResult]> => {
-            try {
-                const result = await runCheck(hc, timeout)
-                if (result === TIMED_OUT) {
+        healthChecks.map(
+            async (hc): Promise<[string, StampedHealthCheckResult]> => {
+                try {
+                    const result = await runCheck(hc, timeout)
+                    if (result === TIMED_OUT) {
+                        log.error(
+                            `Health check ${escapeLogText(hc.name)} timed out after ${timeout} ms`,
+                        )
+                        return [
+                            hc.name,
+                            { status: "fail", output: "Check timed out", time },
+                        ]
+                    }
+                    return [hc.name, { ...result, time }]
+                } catch (error) {
+                    const detail =
+                        error instanceof Error
+                            ? (error.stack ?? error.message)
+                            : String(error)
                     log.error(
-                        `Health check ${escapeLogText(hc.name)} timed out after ${timeout} ms`,
+                        `Health check ${escapeLogText(hc.name)} failed: ${escapeLogText(detail)}`,
                     )
                     return [
                         hc.name,
-                        { status: "fail", output: "Check timed out", time },
+                        { status: "fail", output: "Check failed", time },
                     ]
                 }
-                return [hc.name, { ...result, time }]
-            } catch (error) {
-                const detail =
-                    error instanceof Error
-                        ? (error.stack ?? error.message)
-                        : String(error)
-                log.error(
-                    `Health check ${escapeLogText(hc.name)} failed: ${escapeLogText(detail)}`,
-                )
-                return [
-                    hc.name,
-                    { status: "fail", output: "Check failed", time },
-                ]
-            }
-        }),
+            },
+        ),
     )
 
-    const checks: Record<string, HealthCheckResult[]> = {}
+    const checks: Record<string, StampedHealthCheckResult[]> = {}
     let status: HealthStatus = "pass"
     for (const [name, result] of entries) {
         const group = checks[name] ?? []

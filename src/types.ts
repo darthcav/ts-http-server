@@ -167,7 +167,9 @@ export type HealthStatus = "pass" | "warn" | "fail"
 
 /**
  * Result of a single dependency health check, mapped into the `checks` object
- * of the `/health` response per the IETF Health Check Response Format.
+ * of the `/health` response per the IETF Health Check Response Format. The
+ * `/health` handler adds `time`, the ISO 8601 time it evaluated the checks,
+ * to each result (replacing any `time` a JavaScript caller returns).
  */
 export type HealthCheckResult = {
     /** Status of the checked component. */
@@ -185,11 +187,6 @@ export type HealthCheckResult = {
      * details (hosts, users, connection strings) out of it.
      */
     output?: string
-    /**
-     * ISO 8601 time the check was evaluated; set by the `/health` handler,
-     * which overwrites any value given here.
-     */
-    time?: string
 }
 
 /**

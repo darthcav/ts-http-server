@@ -182,7 +182,7 @@ suite("OpenAPI document [HTTP]", () => {
             "time",
         ] as const
         type _AllFields = Assert<
-            Equal<(typeof fields)[number], keyof HealthCheckResult>
+            Equal<(typeof fields)[number], keyof HealthCheckResult | "time">
         >
         const item = at(
             document.components.schemas["HealthReport"],

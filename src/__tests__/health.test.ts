@@ -80,6 +80,36 @@ suite("/health [HTTP]", () => {
         }
     })
 
+    test("GET /health stamps each check with its own time", async () => {
+        // A JavaScript check can return a time; the report replaces it.
+        const stale = "1970-01-01T00:00:00.000Z"
+        const { server: app } = await startServer({
+            locals,
+            plugins: defaultPlugins({ locals }),
+            routes: defaultRoutes({
+                healthChecks: [
+                    {
+                        name: "clock:offset",
+                        run: () =>
+                            JSON.parse(
+                                `{ "status": "pass", "time": "${stale}" }`,
+                            ),
+                    },
+                ],
+            }),
+        })
+        try {
+            const res = await app.inject({ url: "/health" })
+            const body = await readJson(res, isHealthBody)
+            const time = body.checks?.["clock:offset"]?.[0]?.time
+            ok(typeof time === "string")
+            ok(time !== stale)
+            ok(Date.parse(time) > Date.parse(stale))
+        } finally {
+            await app.close()
+        }
+    })
+
     test("GET /health reports the nodeEnv option, else NODE_ENV when the routes were made", async () => {
         const cases: [Map<string, RouteOptions>, string][] = [
             [defaultRoutes({ nodeEnv: "staging" }), "staging"],

@@ -26,6 +26,8 @@ Bootstrap from the package instead of a CDN.
   only the `HealthCheckResult` fields
 - `DefaultPluginsOptions.baseDir` no longer accepts `null`: omit it (or pass `undefined`) for the
   package's own `src/`
+- `HealthCheckResult` no longer has a `time` field: the `/health` handler always set it, replacing
+  the value a check returned. The `/health` report still stamps every check result with `time`
 
 ### Security
 

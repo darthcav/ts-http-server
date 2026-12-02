@@ -85,6 +85,26 @@ main(pkg.name, logger, {
 })
 ```
 
+### Locals
+
+`locals` (`LauncherLocals`) holds the settings of the server (`pkg`, `host`, `port`,
+`maxConnections`, `authPaths`, `authRealm`), and handlers read it as `request.server.locals`. It has
+no index signature, so a misspelled key does not compile. Declare the locals of your application by
+declaration merging:
+
+```ts
+declare module "@darthcav/ts-http-server" {
+    interface LauncherLocals {
+        region: string
+    }
+}
+```
+
+The package augments Fastify's `FastifyInstance` with `locals` (`readonly`) and `verifyToken` on
+purpose, so handlers and hooks reach them without casts. The augmentation applies to every Fastify
+instance of a program that imports the package, including instances that `launcher` did not create,
+which do not have them.
+
 ### Views, static files, and OpenAPI document
 
 The `defaultPlugins` function serves the EJS views and static files shipped in the package's `src/`

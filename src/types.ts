@@ -80,8 +80,19 @@ export type PackageMetadata = {
 /**
  * Application locals decorated onto the Fastify instance and available
  * throughout the request lifecycle.
+ *
+ * It has no index signature, so a misspelled key (e.g. `authPath`) does
+ * not compile. Add the locals of your application by declaration merging:
+ *
+ * ```ts
+ * declare module "@darthcav/ts-http-server" {
+ *     interface LauncherLocals {
+ *         region: string
+ *     }
+ * }
+ * ```
  */
-export type LauncherLocals = {
+export interface LauncherLocals {
     /** Package metadata (e.g. contents of `package.json`). */
     pkg?: PackageMetadata
     /**
@@ -112,8 +123,6 @@ export type LauncherLocals = {
      * Typically the Keycloak realm name. Defaults to `"api"` when omitted.
      */
     authRealm?: string
-    /** Any additional application-specific locals. */
-    [key: string]: unknown
 }
 
 /**
@@ -284,11 +293,16 @@ export type DefaultPluginsOptions = {
  * Fastify module augmentation that exposes {@link LauncherLocals} and the
  * {@link TokenVerifier} as first-class decorators on every `FastifyInstance`.
  *
- * Both are registered in {@link launcher} via `fastify.decorate(...)`.
+ * Both are registered in {@link launcher} via `fastify.decorate(...)`. The
+ * augmentation is intentional: route handlers and hooks reach them as
+ * `request.server.locals` and `request.server.verifyToken` without casts.
+ * It applies to every Fastify instance of a program that imports this
+ * package, including instances `launcher` did not create, which do not have
+ * them. `locals` is `readonly`: replace its fields, not the object.
  */
 declare module "fastify" {
     interface FastifyInstance {
-        locals: LauncherLocals
+        readonly locals: LauncherLocals
         verifyToken: TokenVerifier
     }
 }

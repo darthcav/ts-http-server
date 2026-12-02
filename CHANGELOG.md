@@ -28,6 +28,10 @@ Bootstrap from the package instead of a CDN.
   package's own `src/`
 - `HealthCheckResult` no longer has a `time` field: the `/health` handler always set it, replacing
   the value a check returned. The `/health` report still stamps every check result with `time`
+- `LauncherLocals` is an interface without an index signature: a key it does not declare no longer
+  compiles. Declare your own locals by declaration merging
+  (`declare module "@darthcav/ts-http-server" { interface LauncherLocals { … } }`), as the README
+  shows. `FastifyInstance.locals` is `readonly`
 
 ### Security
 

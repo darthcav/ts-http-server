@@ -20,8 +20,8 @@ import { definePlugin } from "../definePlugin.ts"
 import { matchAuthPaths } from "../hooks/authPreHandler.ts"
 import type {
     DefaultPluginsOptions,
-    FSTPlugin,
     KeycloakAuthConfig,
+    PluginEntry,
 } from "../types.ts"
 import { errorResponse, SHARED_SCHEMAS, shareSchemas } from "./routeSchemas.ts"
 
@@ -147,11 +147,11 @@ function swaggerOptions(
  */
 export default function defaultPlugins(
     opts: DefaultPluginsOptions,
-): Map<string, FSTPlugin> {
+): Map<string, PluginEntry> {
     const { locals, baseDir } = opts
     const production = env["NODE_ENV"] === "production"
     const docs = opts.docs ?? !production
-    const plugins = new Map<string, FSTPlugin>()
+    const plugins = new Map<string, PluginEntry>()
     // The package ships its views and static assets in src/
     // (see "files" in package.json). This module runs from src/defaults/ or,
     // once built, from dist/defaults/: two levels up is the package root.

@@ -5,7 +5,7 @@ import FastifyAccepts from "@fastify/accepts"
 import { tooManyRequests, unauthorized } from "@hapi/boom"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import { definePlugin } from "../definePlugin.ts"
-import type { FSTPlugin } from "../types.ts"
+import type { PluginEntry } from "../types.ts"
 import {
     type ErrorBody,
     isErrorBody,
@@ -25,7 +25,7 @@ function errorWithStatus(statusCode: number, message: string): never {
     throw Object.assign(new Error(message), { statusCode })
 }
 
-const plugins = new Map<string, FSTPlugin>([
+const plugins = new Map<string, PluginEntry>([
     ["@fastify/accepts", definePlugin(FastifyAccepts)],
 ])
 

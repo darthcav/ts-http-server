@@ -32,6 +32,7 @@ Bootstrap from the package instead of a CDN.
   compiles. Declare your own locals by declaration merging
   (`declare module "@darthcav/ts-http-server" { interface LauncherLocals { … } }`), as the README
   shows. `FastifyInstance.locals` is `readonly`
+- The `FSTPlugin` type is renamed `PluginEntry`; its shape is unchanged
 
 ### Security
 

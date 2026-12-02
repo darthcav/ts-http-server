@@ -10,9 +10,11 @@ import type {
 
 /**
  * A plugin entry combining a Fastify plugin function with its options,
- * stored in the plugins `Map` passed to {@link launcher}.
+ * stored in the plugins `Map` passed to {@link launcher}. Create it with
+ * {@link definePlugin}, which checks the options against the plugin's own
+ * options type.
  */
-export type FSTPlugin = {
+export type PluginEntry = {
     /** The Fastify plugin function to register. */
     // biome-ignore lint/suspicious/noExplicitAny: plugin opts types vary per third-party plugin; any is required for assignability
     plugin: FastifyPluginCallback<any> | FastifyPluginAsync<any>
@@ -137,7 +139,7 @@ export type LauncherOptions = {
     /** Application locals decorated onto the Fastify instance. */
     locals: LauncherLocals
     /** Map of named plugins to register. */
-    plugins: Map<string, FSTPlugin>
+    plugins: Map<string, PluginEntry>
     /** Map of named routes to register. */
     routes: Map<string, RouteOptions>
     /**

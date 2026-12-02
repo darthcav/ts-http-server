@@ -12,7 +12,7 @@ import {
 import type { FastifyInstance, RouteOptions } from "fastify"
 import { definePlugin } from "../definePlugin.ts"
 import escapeLogText from "../escapeLogText.ts"
-import type { FSTPlugin } from "../types.ts"
+import type { PluginEntry } from "../types.ts"
 import { startServer } from "./helpers.ts"
 
 /** A backslash, to spell out the escapes the function writes. */
@@ -97,7 +97,7 @@ suite("log lines with client input [HTTP]", () => {
         })
         ;({ server, base, port } = await startServer({
             logger: getLogger(["test-app"]),
-            plugins: new Map<string, FSTPlugin>([
+            plugins: new Map<string, PluginEntry>([
                 ["@fastify/accepts", definePlugin(FastifyAccepts)],
             ]),
             routes,

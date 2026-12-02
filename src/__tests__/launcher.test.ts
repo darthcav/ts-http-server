@@ -9,7 +9,7 @@ import { badRequest, internal } from "@hapi/boom"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import { definePlugin } from "../definePlugin.ts"
 import launcher from "../launcher.ts"
-import type { FSTPlugin } from "../types.ts"
+import type { PluginEntry } from "../types.ts"
 import { isErrorBody, portOf, readJson, shape, startServer } from "./helpers.ts"
 
 /** The JSON body of the test routes. */
@@ -25,7 +25,7 @@ const testLogger = getDummyLogger()
 // Minimal plugins and routes (no EJS/static required)
 // ---------------------------------------------------------------------------
 
-const plugins = new Map<string, FSTPlugin>([
+const plugins = new Map<string, PluginEntry>([
     ["@fastify/accepts", definePlugin(FastifyAccepts)],
 ])
 
@@ -285,7 +285,7 @@ suite("launcher plugin onRoute hooks [HTTP]", () => {
         ;({ server, base } = await startServer({
             logger: testLogger,
             locals: { maxConnections: 100 },
-            plugins: new Map<string, FSTPlugin>([
+            plugins: new Map<string, PluginEntry>([
                 ["@fastify/accepts", definePlugin(FastifyAccepts)],
                 ["@fastify/helmet", definePlugin(FastifyHelmet)],
                 ["tagRoutes", definePlugin(tagRoutes)],

@@ -6,7 +6,7 @@ import FastifyAccepts from "@fastify/accepts"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import { definePlugin } from "../definePlugin.ts"
 import launcher from "../launcher.ts"
-import type { FSTPlugin } from "../types.ts"
+import type { PluginEntry } from "../types.ts"
 import { readJson, shape } from "./helpers.ts"
 
 /** The JSON body of the test routes. */
@@ -25,7 +25,7 @@ suite("launcher [HTTP] with decorators and done callback", () => {
     // ---------------------------------------------------------------------------
     // Minimal plugins and routes (no EJS/static required)
     // ---------------------------------------------------------------------------
-    const plugins = new Map<string, FSTPlugin>([
+    const plugins = new Map<string, PluginEntry>([
         ["@fastify/accepts", definePlugin(FastifyAccepts)],
     ])
     const routes = new Map<string, RouteOptions>([

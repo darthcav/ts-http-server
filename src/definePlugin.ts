@@ -3,7 +3,7 @@ import type {
     FastifyPluginCallback,
     FastifyPluginOptions,
 } from "fastify"
-import type { FSTPlugin } from "./types.ts"
+import type { PluginEntry } from "./types.ts"
 
 /**
  * Creates a plugin entry for the plugins `Map` of {@link launcher}, checking
@@ -24,6 +24,6 @@ import type { FSTPlugin } from "./types.ts"
 export function definePlugin<Options extends FastifyPluginOptions>(
     plugin: FastifyPluginCallback<Options> | FastifyPluginAsync<Options>,
     opts?: NoInfer<Options>,
-): FSTPlugin {
+): PluginEntry {
     return opts === undefined ? { plugin } : { plugin, opts }
 }

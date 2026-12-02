@@ -202,6 +202,10 @@ and several public types change incompatibly: read **Breaking changes** before u
 
 ### Changed
 
+- The optional properties of the exported types (`ServerOptions`, `AuthOptions`,
+  `DefaultPluginsOptions`, `DefaultRoutesOptions`, `KeycloakVerifierOptions`, `PluginEntry`,
+  `ServerLocals`, `PackageMetadata`, `HealthCheckResult`) accept `undefined`, so a value that may be
+  `undefined` can be passed under `exactOptionalPropertyTypes` without a conditional spread
 - Views: redesigned with Bootstrap 5.3.9 (was 5.3.8). The home page has a header with the package
   name, version, and description, links to the docs and `/health`, and a runtime card; the error
   page shows the status, message, and path, with a link back home. A navbar button switches between
@@ -332,8 +336,9 @@ and several public types change incompatibly: read **Breaking changes** before u
   options (locals, plugins, routes, `trustProxy`, the Keycloak verifier, and the configuration
   warnings) are built by `createAppOptions(config, logger)` in the new `src/app.ts`, which is not
   exported
-- `readConfig()` and `createAppOptions()` drop `undefined` options with an internal `compact()`
-  helper instead of `...(x ? { key: x } : {})` spreads
+- `readConfig()` and `createAppOptions()` pass `undefined` options as they are, instead of
+  `...(x ? { key: x } : {})` spreads; `AppConfig`'s optional fields are `undefined` rather than
+  omitted
 - `src/index.ts` re-exports the public API directly (`export { createServer } from …`) instead of
   importing every binding first
 - `defaultErrorHandler`: the internal `sendError()` takes the error body and plain text in an

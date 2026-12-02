@@ -1,44 +1,42 @@
-import { compact } from "./compact.ts"
 import type { KeycloakAuthConfig } from "./types.ts"
 
 /**
  * Runtime configuration derived from the process environment by
  * {@link readConfig}.
  *
- * Optional fields are omitted entirely (rather than set to `undefined`) when
- * the corresponding environment variable is unset or disabled, so they can be
- * spread into option objects under `exactOptionalPropertyTypes`.
+ * Optional fields are `undefined` when the corresponding environment
+ * variable is unset or disabled.
  */
 export type AppConfig = {
     /**
      * Picomatch glob patterns for routes requiring bearer-token authentication,
-     * from `API_AUTH_PATHS`, split on the commas outside `{...}`. Omitted when
+     * from `API_AUTH_PATHS`, split on the commas outside `{...}`. `undefined` when
      * unset or empty.
      */
-    authPaths?: readonly string[]
+    authPaths?: readonly string[] | undefined
     /**
      * Keycloak connection config, from `KEYCLOAK_URL`, `KEYCLOAK_REALM`, and
-     * `KEYCLOAK_CLIENT_ID`. Omitted unless all three are present.
+     * `KEYCLOAK_CLIENT_ID`. `undefined` unless all three are present.
      */
-    keycloakAuth?: KeycloakAuthConfig
+    keycloakAuth?: KeycloakAuthConfig | undefined
     /**
      * Protection-space label for the `WWW-Authenticate` challenge, from
      * `KEYCLOAK_REALM`. Set whenever that variable is present, independently of
-     * whether {@link AppConfig.keycloakAuth} is complete. Omitted when unset.
+     * whether {@link AppConfig.keycloakAuth} is complete. `undefined` when unset.
      */
-    authRealm?: string
+    authRealm?: string | undefined
     /**
      * Fastify `trustProxy` value, from `TRUST_PROXY`: `true` or a
-     * comma-separated IP/CIDR allowlist. Omitted when proxy trust is disabled
+     * comma-separated IP/CIDR allowlist. `undefined` when proxy trust is disabled
      * (`false`, unset, or a rejected hop count).
      */
-    trustProxy?: boolean | string
+    trustProxy?: boolean | string | undefined
     /**
      * Explicit Swagger UI (`/docs`) toggle, from `ENABLE_DOCS` (`true` or
-     * `false`, in any letter case). Omitted when unset or not recognized,
+     * `false`, in any letter case). `undefined` when unset or not recognized,
      * leaving the decision to `defaultPlugins` (off in production).
      */
-    docs?: boolean
+    docs?: boolean | undefined
     /**
      * Bind address, from `HOST`, trimmed. Defaults to `localhost`, also for an
      * empty value, which would otherwise bind every interface.
@@ -183,11 +181,11 @@ function readKeycloak(
         )
     }
 
-    return compact({
+    return {
         keycloakAuth:
             url && realm && clientId ? { url, realm, clientId } : undefined,
         authRealm: realm || undefined,
-    })
+    }
 }
 
 /**
@@ -299,7 +297,11 @@ export function readConfig(env: Record<string, string | undefined>): AppConfig {
     }
 
     return {
-        ...compact({ authPaths, keycloakAuth, authRealm, trustProxy, docs }),
+        authPaths,
+        keycloakAuth,
+        authRealm,
+        trustProxy,
+        docs,
         host: readHost(env),
         port: readPort(env),
         nodeEnv: env["NODE_ENV"]?.trim() || "development",

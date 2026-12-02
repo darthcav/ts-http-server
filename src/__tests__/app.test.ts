@@ -62,7 +62,8 @@ suite("createAppOptions", () => {
             getDummyLogger(),
         )
 
-        deepEqual(Object.keys(auth ?? {}).sort(), ["paths", "verifyToken"])
+        deepEqual(auth?.paths, ["/api/**"])
+        equal(auth?.realm, undefined)
         equal(await auth?.verifyToken("Bearer anything"), undefined)
     })
 

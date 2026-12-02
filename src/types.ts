@@ -19,7 +19,7 @@ export type PluginEntry = {
     // biome-ignore lint/suspicious/noExplicitAny: plugin opts types vary per third-party plugin; any is required for assignability
     plugin: FastifyPluginCallback<any> | FastifyPluginAsync<any>
     /** Optional options forwarded to the plugin on registration. */
-    opts?: FastifyPluginOptions
+    opts?: FastifyPluginOptions | undefined
 }
 
 /**
@@ -48,7 +48,7 @@ export type KeycloakVerifierOptions = {
      * rejected tokens at `debug`. Tokens are never logged. Nothing is logged
      * when omitted.
      */
-    logger?: Logger
+    logger?: Logger | undefined
 }
 
 /**
@@ -80,11 +80,11 @@ export type TokenVerifier = (
  */
 export type PackageMetadata = {
     /** Package name: the `serviceId` of `/health` and part of the `/api/` welcome message. */
-    name?: string
+    name?: string | undefined
     /** Package version: the `version` of `/health` and of the OpenAPI document. */
-    version?: string
+    version?: string | undefined
     /** Package description, shown in `/health` and on the home page. */
-    description?: string
+    description?: string | undefined
     /** Any other `package.json` field. */
     [key: string]: unknown
 }
@@ -106,7 +106,7 @@ export type PackageMetadata = {
  */
 export interface ServerLocals {
     /** Package metadata (e.g. contents of `package.json`). */
-    pkg?: PackageMetadata
+    pkg?: PackageMetadata | undefined
 }
 
 /**
@@ -133,7 +133,7 @@ export type AuthOptions = {
      * Protection-space label used in the `WWW-Authenticate` challenge (RFC 6750).
      * Typically the Keycloak realm name. Defaults to `"api"` when omitted.
      */
-    realm?: string
+    realm?: string | undefined
 }
 
 /**
@@ -151,14 +151,14 @@ export type ServerOptions = {
      * Bearer-token authentication. When omitted, or when `auth.paths` is
      * empty, no route requires a token.
      */
-    auth?: AuthOptions
+    auth?: AuthOptions | undefined
     /**
      * Maximum number of concurrent connections; the server drops new ones
      * past it (`server.maxConnections`), so idle sockets of one client cannot
      * use up the process's file descriptors. Defaults to `10000`; keep it
      * below the descriptor limit (`ulimit -n`).
      */
-    maxConnections?: number
+    maxConnections?: number | undefined
     /** Map of named plugins to register. */
     plugins: Map<string, PluginEntry>
     /** Map of named routes to register. */
@@ -168,9 +168,9 @@ export type ServerOptions = {
      * order. It is iterated as given, so JavaScript callers may pass any
      * iterable of `[name, value]` pairs.
      */
-    decorators?: ReadonlyMap<string, unknown>
+    decorators?: ReadonlyMap<string, unknown> | undefined
     /** Optional Fastify server options (merged over {@link defaultFastifyOptions}). */
-    opts?: FastifyServerOptions
+    opts?: FastifyServerOptions | undefined
 }
 
 /**
@@ -193,18 +193,18 @@ export type HealthCheckResult = {
     /** Status of the checked component. */
     status: HealthStatus
     /** Unique identifier of the checked component instance. */
-    componentId?: string
+    componentId?: string | undefined
     /** Type of component, e.g. `datastore`, `system`, `component`. */
-    componentType?: string
+    componentType?: string | undefined
     /** Observed value of the measurement (e.g. a latency or count). */
     observedValue?: unknown
     /** Unit of `observedValue`, e.g. `ms`, `s`, `%`. */
-    observedUnit?: string
+    observedUnit?: string | undefined
     /**
      * Free-form output, sent to every client of `/health`: keep internal
      * details (hosts, users, connection strings) out of it.
      */
-    output?: string
+    output?: string | undefined
 }
 
 /**
@@ -237,7 +237,7 @@ export type DefaultRoutesOptions = {
      * When omitted or empty, the report contains no `checks` object and the
      * service status is always `pass`.
      */
-    healthChecks?: readonly HealthCheck[]
+    healthChecks?: readonly HealthCheck[] | undefined
     /**
      * Milliseconds each health check may run (default `5000`). A check still
      * running then is reported as `fail` with the `output`
@@ -245,14 +245,14 @@ export type DefaultRoutesOptions = {
      * `/health` response. The check itself is not cancelled. Must be an
      * integer from 1 to 2147483647.
      */
-    healthCheckTimeout?: number
+    healthCheckTimeout?: number | undefined
     /**
      * The `environment.nodeEnv` of the `/health` report. Defaults to
      * `NODE_ENV` when {@link defaultRoutes} is called (`development` when
      * unset or empty), so the report shows the environment the server
      * started with.
      */
-    nodeEnv?: string
+    nodeEnv?: string | undefined
 }
 
 /**
@@ -271,20 +271,20 @@ export type DefaultPluginsOptions = {
      * `paths` is read. The operations of the routes that `auth.paths`
      * protects get a `401` response in the OpenAPI document.
      */
-    auth?: Pick<AuthOptions, "paths">
+    auth?: Pick<AuthOptions, "paths"> | undefined
     /**
      * Optional base directory whose `src/` folder holds the `views/` and
      * `public/` folders; defaults to the package's own `src/`.
      * When `views/` holds a `layout.ejs`, every view renders inside it (the
      * view's HTML is the layout's `body`).
      */
-    baseDir?: string
+    baseDir?: string | undefined
     /**
      * Optional Keycloak configuration. When given, the OpenAPI document
      * defines the realm's `openIdConnect` security scheme, and the
      * operations of the routes that `auth.paths` protects require it.
      */
-    keycloakAuth?: KeycloakAuthConfig
+    keycloakAuth?: KeycloakAuthConfig | undefined
     /**
      * Options forwarded to `@fastify/cors`. Merged over a secure default of
      * `{ origin: false }`, which disables cross-origin requests (same-origin
@@ -292,14 +292,14 @@ export type DefaultPluginsOptions = {
      * explicit allowlist; avoid `origin: true` (reflects every origin) in
      * production.
      */
-    cors?: FastifyCorsOptions
+    cors?: FastifyCorsOptions | undefined
     /**
      * Whether to register Swagger UI (`/docs`) and the OpenAPI spec endpoints.
      * They publish the full endpoint map without authentication, so they
      * default to `false` when `NODE_ENV` is `production`, and to `true`
      * otherwise.
      */
-    docs?: boolean
+    docs?: boolean | undefined
 }
 
 /**

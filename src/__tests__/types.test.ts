@@ -38,8 +38,8 @@ suite("ServerOptions", () => {
             Equal<
                 Pick<ServerOptions, "opts" | "decorators">,
                 {
-                    opts?: FastifyServerOptions
-                    decorators?: ReadonlyMap<string, unknown>
+                    opts?: FastifyServerOptions | undefined
+                    decorators?: ReadonlyMap<string, unknown> | undefined
                 }
             >
         >

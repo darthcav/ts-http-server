@@ -170,6 +170,9 @@ code and tests, build paths with `node:path` and temporary folders with `os.tmpd
 - `isolatedDeclarations` is on: exported functions and constants need explicit return and value
   types. The compiler is also strict about `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`,
   and `noPropertyAccessFromIndexSignature` (use bracket access for index signatures).
+- Declare the optional properties of option and result types as `key?: T | undefined`, so callers
+  can pass a value that may be `undefined` without a conditional spread. Read them with `??`, never
+  with `in` or `Object.hasOwn`, since a present key can hold `undefined`.
 - Use `type` instead of `interface` whenever possible and not conflicting with TypeScript best
   practices.
 - Give every exported function and type complete JSDoc; TypeDoc output is part of the package

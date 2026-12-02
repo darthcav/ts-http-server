@@ -5,20 +5,20 @@ import { type AppConfig, readConfig } from "../config.ts"
 import type { KeycloakAuthConfig } from "../types.ts"
 
 suite("readConfig — TRUST_PROXY", () => {
-    test("omits trustProxy when the variable is unset", () => {
+    test("leaves trustProxy undefined when the variable is unset", () => {
         const config = readConfig({})
-        equal("trustProxy" in config, false)
+        equal(config.trustProxy, undefined)
         deepEqual(config.warnings, [])
     })
 
-    test("omits trustProxy for an empty or whitespace-only value", () => {
-        equal("trustProxy" in readConfig({ TRUST_PROXY: "" }), false)
-        equal("trustProxy" in readConfig({ TRUST_PROXY: "   " }), false)
+    test("leaves trustProxy undefined for an empty or whitespace-only value", () => {
+        equal(readConfig({ TRUST_PROXY: "" }).trustProxy, undefined)
+        equal(readConfig({ TRUST_PROXY: "   " }).trustProxy, undefined)
     })
 
-    test("omits trustProxy for the literal `false`", () => {
+    test("leaves trustProxy undefined for the literal `false`", () => {
         const config = readConfig({ TRUST_PROXY: "false" })
-        equal("trustProxy" in config, false)
+        equal(config.trustProxy, undefined)
         deepEqual(config.warnings, [])
     })
 
@@ -43,7 +43,7 @@ suite("readConfig — TRUST_PROXY", () => {
 
     test("rejects a hop count and warns, leaving proxy trust disabled", () => {
         const config = readConfig({ TRUST_PROXY: "1" })
-        equal("trustProxy" in config, false)
+        equal(config.trustProxy, undefined)
         equal(config.warnings.length, 1)
         match(String(config.warnings[0]), /hop counts are not supported/)
         match(String(config.warnings[0]), /Received: 1$/)
@@ -51,13 +51,13 @@ suite("readConfig — TRUST_PROXY", () => {
 
     test("rejects a multi-digit hop count", () => {
         const config = readConfig({ TRUST_PROXY: "42" })
-        equal("trustProxy" in config, false)
+        equal(config.trustProxy, undefined)
         equal(config.warnings.length, 1)
     })
 
     test("treats `0` as a hop count rather than a disable switch", () => {
         const config = readConfig({ TRUST_PROXY: "0" })
-        equal("trustProxy" in config, false)
+        equal(config.trustProxy, undefined)
         equal(config.warnings.length, 1)
     })
 
@@ -71,10 +71,10 @@ suite("readConfig — TRUST_PROXY", () => {
         type _TrustProxyIsNeverNumeric = Assert<
             Equal<AppConfig["trustProxy"], boolean | string | undefined>
         >
-        equal("trustProxy" in readConfig({ TRUST_PROXY: "7" }), false)
+        equal(readConfig({ TRUST_PROXY: "7" }).trustProxy, undefined)
     })
 
-    test("types the optional fields as omitted or present, never undefined", () => {
+    test("types the optional fields as possibly undefined", () => {
         type _Optional = Assert<
             Equal<
                 Pick<
@@ -82,10 +82,10 @@ suite("readConfig — TRUST_PROXY", () => {
                     "authPaths" | "keycloakAuth" | "authRealm" | "docs"
                 >,
                 {
-                    authPaths?: readonly string[]
-                    keycloakAuth?: KeycloakAuthConfig
-                    authRealm?: string
-                    docs?: boolean
+                    authPaths?: readonly string[] | undefined
+                    keycloakAuth?: KeycloakAuthConfig | undefined
+                    authRealm?: string | undefined
+                    docs?: boolean | undefined
                 }
             >
         >
@@ -98,8 +98,8 @@ suite("readConfig — TRUST_PROXY", () => {
 })
 
 suite("readConfig — ENABLE_DOCS", () => {
-    test("omits docs when unset, deferring to defaultPlugins", () => {
-        equal("docs" in readConfig({}), false)
+    test("leaves docs undefined when unset, deferring to defaultPlugins", () => {
+        equal(readConfig({}).docs, undefined)
     })
 
     test("maps `true` and `false` to the matching boolean", () => {
@@ -120,16 +120,16 @@ suite("readConfig — ENABLE_DOCS", () => {
         }
     })
 
-    test("omits docs without a warning for an empty value", () => {
+    test("leaves docs undefined without a warning for an empty value", () => {
         const config = readConfig({ ENABLE_DOCS: " " })
-        equal("docs" in config, false)
+        equal(config.docs, undefined)
         deepEqual(config.warnings, [])
     })
 
-    test("omits docs and warns for an unrecognised value", () => {
+    test("leaves docs undefined and warns for an unrecognised value", () => {
         for (const value of ["yes", "1", "on", "no"]) {
             const config = readConfig({ ENABLE_DOCS: value })
-            equal("docs" in config, false)
+            equal(config.docs, undefined)
             equal(config.warnings.length, 1)
             match(
                 String(config.warnings[0]),
@@ -142,8 +142,8 @@ suite("readConfig — ENABLE_DOCS", () => {
 })
 
 suite("readConfig — API_AUTH_PATHS", () => {
-    test("omits authPaths when unset", () => {
-        equal("authPaths" in readConfig({}), false)
+    test("leaves authPaths undefined when unset", () => {
+        equal(readConfig({}).authPaths, undefined)
     })
 
     test("splits, trims, and drops empty entries", () => {
@@ -153,8 +153,8 @@ suite("readConfig — API_AUTH_PATHS", () => {
         )
     })
 
-    test("omits authPaths when every entry is empty", () => {
-        equal("authPaths" in readConfig({ API_AUTH_PATHS: " , , " }), false)
+    test("leaves authPaths undefined when every entry is empty", () => {
+        equal(readConfig({ API_AUTH_PATHS: " , , " }).authPaths, undefined)
     })
 
     test("keeps the commas of brace lists inside their glob", () => {
@@ -214,10 +214,10 @@ suite("readConfig — Keycloak", () => {
         deepEqual(config.warnings, [])
     })
 
-    test("omits keycloakAuth and warns when any variable is missing", () => {
+    test("leaves keycloakAuth undefined and warns when any variable is missing", () => {
         for (const key of Object.keys(full)) {
             const config = readConfig({ ...full, [key]: " " })
-            equal("keycloakAuth" in config, false)
+            equal(config.keycloakAuth, undefined)
             deepEqual(config.warnings, [
                 `The Keycloak configuration is incomplete, so bearer tokens are not verified. Missing: ${key}`,
             ])
@@ -287,12 +287,12 @@ suite("readConfig — Keycloak", () => {
     test("sets authRealm from KEYCLOAK_REALM alone, without the other variables", () => {
         const config = readConfig({ KEYCLOAK_REALM: "myrealm" })
         equal(config.authRealm, "myrealm")
-        equal("keycloakAuth" in config, false)
+        equal(config.keycloakAuth, undefined)
         equal(config.warnings.length, 1)
     })
 
-    test("omits authRealm when KEYCLOAK_REALM is unset", () => {
-        equal("authRealm" in readConfig({}), false)
+    test("leaves authRealm undefined when KEYCLOAK_REALM is unset", () => {
+        equal(readConfig({}).authRealm, undefined)
     })
 })
 

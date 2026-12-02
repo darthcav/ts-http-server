@@ -1,7 +1,6 @@
 import type { Logger } from "@logtape/logtape"
 import pkg from "../package.json" with { type: "json" }
 import { createKeycloakVerifier } from "./auth/keycloak.ts"
-import { compact } from "./compact.ts"
 import type { AppConfig } from "./config.ts"
 import defaultPlugins from "./defaults/defaultPlugins.ts"
 import defaultRoutes from "./defaults/defaultRoutes.ts"
@@ -37,24 +36,22 @@ export function createAppOptions(
 
     const { authPaths, authRealm, keycloakAuth, docs, trustProxy } = config
     const locals = { pkg }
-    const auth =
-        authPaths &&
-        compact({
-            paths: authPaths,
-            realm: authRealm,
-            verifyToken: keycloakAuth
-                ? createKeycloakVerifier(keycloakAuth, {
-                      logger: logger.getChild("keycloak"),
-                  })
-                : denyAllTokens,
-        })
+    const auth = authPaths && {
+        paths: authPaths,
+        realm: authRealm,
+        verifyToken: keycloakAuth
+            ? createKeycloakVerifier(keycloakAuth, {
+                  logger: logger.getChild("keycloak"),
+              })
+            : denyAllTokens,
+    }
 
-    return compact({
+    return {
         logger,
         locals,
         auth,
-        plugins: defaultPlugins(compact({ locals, auth, keycloakAuth, docs })),
+        plugins: defaultPlugins({ locals, auth, keycloakAuth, docs }),
         routes: defaultRoutes({ nodeEnv: config.nodeEnv }),
         opts: trustProxy === undefined ? undefined : { trustProxy },
-    })
+    }
 }

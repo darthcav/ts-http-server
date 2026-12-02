@@ -118,7 +118,7 @@ async function serve(
 ): Promise<{ server: FastifyInstance; document: OpenApiDocument }> {
     const { server } = await startServer({
         locals,
-        ...(options.auth && { auth: options.auth }),
+        auth: options.auth,
         plugins: defaultPlugins({ locals, docs: true, ...options }),
         routes: new Map([...defaultRoutes(), ...extraRoutes]),
     })

@@ -5,6 +5,7 @@ import { getDummyLogger } from "@darthcav/ts-utils"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
+import type { PackageMetadata } from "../types.ts"
 import { isErrorBody, isMessageBody, readJson, startServer } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
@@ -316,21 +317,26 @@ suite("defaultRoutes [HTTP]", () => {
         )
     })
 
-    test("GET /api/ leaves the package name out of the message without one", async () => {
-        const { server: app } = await startServer({
-            plugins: defaultPlugins({ locals: {} }),
-            routes: defaultRoutes(),
-        })
-        try {
-            const res = await app.inject({
-                url: "/api/",
-                headers: { accept: "application/json" },
+    test("GET /api/ leaves the package name out of the message without a string one", async () => {
+        // A JavaScript caller can pass any package.json value.
+        const numericName: PackageMetadata = JSON.parse('{ "name": 42 }')
+        for (const locals of [{}, { pkg: numericName }]) {
+            const { server: app } = await startServer({
+                locals,
+                plugins: defaultPlugins({ locals }),
+                routes: defaultRoutes(),
             })
-            deepEqual(res.json(), {
-                message: "Welcome to the index page of the server API",
-            })
-        } finally {
-            await app.close()
+            try {
+                const res = await app.inject({
+                    url: "/api/",
+                    headers: { accept: "application/json" },
+                })
+                deepEqual(res.json(), {
+                    message: "Welcome to the index page of the server API",
+                })
+            } finally {
+                await app.close()
+            }
         }
     })
 })

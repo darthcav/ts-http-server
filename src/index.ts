@@ -26,6 +26,7 @@ export type {
     KeycloakVerifierOptions,
     LauncherLocals,
     LauncherOptions,
+    PackageMetadata,
     TokenVerifier,
 } from "./types.ts"
 

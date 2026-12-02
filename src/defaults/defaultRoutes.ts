@@ -1,4 +1,5 @@
 import process from "node:process"
+import { asString } from "@darthcav/ts-utils/core"
 import { notAcceptable } from "@hapi/boom"
 import type {
     FastifyBaseLogger,
@@ -257,16 +258,14 @@ export default function defaultRoutes(
         apiIndexSchema,
         async (request, reply) => {
             requireType(request, "json")
-            const name = request.server.locals.pkg?.["name"]
+            const name = asString(request.server.locals.pkg?.name)
             const welcome = "Welcome to the index page of the server API"
             return reply
                 .type("application/json")
                 .header("cache-control", "no-store")
                 .send({
                     message:
-                        typeof name === "string"
-                            ? `${welcome} :: ${name}`
-                            : welcome,
+                        name === undefined ? welcome : `${welcome} :: ${name}`,
                 })
         },
     )
@@ -290,10 +289,10 @@ export default function defaultRoutes(
                 .code(status === "fail" ? 503 : 200)
                 .send({
                     status,
-                    version: pkg?.["version"],
-                    releaseId: pkg?.["version"],
-                    serviceId: pkg?.["name"],
-                    description: pkg?.["description"],
+                    version: asString(pkg?.version),
+                    releaseId: asString(pkg?.version),
+                    serviceId: asString(pkg?.name),
+                    description: asString(pkg?.description),
                     timestamp: new Date().toISOString(),
                     uptime: process.uptime(),
                     ...(healthChecks.length > 0 ? { checks } : {}),

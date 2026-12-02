@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { env } from "node:process"
-import { isRuntimeObject } from "@darthcav/ts-utils/core"
+import { asString, isRuntimeObject } from "@darthcav/ts-utils/core"
 import FastifyAccepts from "@fastify/accepts"
 import FastifyCompress, { type FastifyCompressOptions } from "@fastify/compress"
 import FastifyCors, { type FastifyCorsOptions } from "@fastify/cors"
@@ -86,7 +86,7 @@ function swaggerOptions(
     keycloakAuth: KeycloakAuthConfig | undefined,
 ): FastifyDynamicSwaggerOptions {
     // The document describes the running server, like /health does.
-    const version = locals.pkg?.["version"]
+    const version = asString(locals.pkg?.version) ?? "0.0.0"
     const authPaths = locals.authPaths ?? []
     return {
         mode: "dynamic",
@@ -95,7 +95,7 @@ function swaggerOptions(
             info: {
                 title: "Basic API",
                 description: "Reference implementation of the HTTP server.",
-                version: typeof version === "string" ? version : "0.0.0",
+                version,
             },
             tags: API_TAGS,
             components: {

@@ -6,7 +6,7 @@ import { configure, getLogger, type LogRecord, reset } from "@logtape/logtape"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
-import type { HealthCheckResult } from "../types.ts"
+import type { HealthCheckResult, PackageMetadata } from "../types.ts"
 import { isHealthBody, readJson, startServer, withNodeEnv } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
@@ -52,6 +52,32 @@ suite("/health [HTTP]", () => {
         equal(body.environment.nodeVersion, process.version)
         ok(typeof body.environment.platform === "string")
         ok(typeof body.memory?.rss === "number")
+    })
+
+    test("GET /health leaves out the package fields that are not strings", async () => {
+        // A JavaScript caller can pass any package.json value.
+        const pkg: PackageMetadata = JSON.parse(
+            '{ "name": 42, "version": 1, "description": {} }',
+        )
+        const { server: app } = await startServer({
+            locals: { pkg },
+            plugins: defaultPlugins({ locals: { pkg } }),
+            routes: defaultRoutes(),
+        })
+        try {
+            const res = await app.inject({ url: "/health" })
+            const body = await readJson(res, isHealthBody)
+            for (const key of [
+                "version",
+                "releaseId",
+                "serviceId",
+                "description",
+            ]) {
+                equal(key in body, false, key)
+            }
+        } finally {
+            await app.close()
+        }
     })
 
     test("GET /health reports the nodeEnv option, else NODE_ENV when the routes were made", async () => {

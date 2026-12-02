@@ -61,12 +61,29 @@ export type TokenVerifier = (
 ) => Promise<boolean>
 
 /**
+ * Package metadata, e.g. the contents of `package.json`. The default routes
+ * and the OpenAPI document read `name`, `version` and `description`, and
+ * leave out a value that is not a string (a JavaScript caller can pass
+ * anything); the views get the whole object.
+ */
+export type PackageMetadata = {
+    /** Package name: the `serviceId` of `/health` and part of the `/api/` welcome message. */
+    name?: string
+    /** Package version: the `version` of `/health` and of the OpenAPI document. */
+    version?: string
+    /** Package description, shown in `/health` and on the home page. */
+    description?: string
+    /** Any other `package.json` field. */
+    [key: string]: unknown
+}
+
+/**
  * Application locals decorated onto the Fastify instance and available
  * throughout the request lifecycle.
  */
 export type LauncherLocals = {
     /** Package metadata (e.g. contents of `package.json`). */
-    pkg?: Record<string, unknown>
+    pkg?: PackageMetadata
     /**
      * Hostname the server binds to. Defaults to `localhost`, also when empty:
      * an empty host would bind every interface.

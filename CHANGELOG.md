@@ -208,6 +208,9 @@ Bootstrap from the package instead of a CDN.
 - `.gitattributes`: keeps LF line endings on every platform
 - `npm run vendor`: copies Bootstrap's CSS and license from the `bootstrap` dev dependency to
   `src/public/vendor/bootstrap/`; a test fails while the copy differs from the installed package
+- `PackageMetadata`, the type of `LauncherLocals.pkg`, with `name`, `version` and `description`
+  typed `string`. The default routes and the OpenAPI document leave out a `name`, `version` or
+  `description` that is not a string; `/health` sent it as is before
 
 ### Fixed
 

@@ -199,6 +199,7 @@ Bootstrap from the package instead of a CDN.
 - `createAuthPreHandler()`, `createMethodNotAllowedHandler()`, `LauncherLocals.authPaths` and
   `DefaultRoutesOptions.healthChecks` take `readonly` arrays, so `as const` tables can be passed;
   code that pushes to `fastify.locals.authPaths` no longer compiles
+- `readConfig()` returns `warnings` and `authPaths` as `readonly` arrays
 
 ### Added
 

@@ -15,7 +15,7 @@ export type AppConfig = {
      * from `API_AUTH_PATHS`, split on the commas outside `{...}`. Omitted when
      * unset or empty.
      */
-    authPaths?: string[]
+    authPaths?: readonly string[]
     /**
      * Keycloak connection config, from `KEYCLOAK_URL`, `KEYCLOAK_REALM`, and
      * `KEYCLOAK_CLIENT_ID`. Omitted unless all three are present.
@@ -58,7 +58,7 @@ export type AppConfig = {
      * Human-readable warnings about rejected or ignored values, to be logged by
      * the caller. Empty when the environment is fully understood.
      */
-    warnings: string[]
+    warnings: readonly string[]
 }
 
 /** The environment variables {@link readConfig} reads. */

@@ -335,6 +335,10 @@ Bootstrap from the package instead of a CDN.
 - Type-level tests (`types.test.ts`, `config.test.ts`) for the `LauncherLocals` key check and
   `readonly` decorator, the optional fields of `AppConfig` and `LauncherOptions`, and the `readonly`
   array parameters
+- Auth edge cases: `OPTIONS /api/` answers `401` without a token and `405` with one, and with
+  `authPaths: ["/**"]` the pages, `/health` and the static assets (served through the `/*` route of
+  `@fastify/static`) answer `401`, while a request no route matches gets a `404` without a token
+  check
 
 ### CI
 

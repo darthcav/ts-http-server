@@ -105,6 +105,19 @@ suite("auth [HTTP] with authPaths=['/api/**'] and mock verifyToken", () => {
         ok(typeof body.message === "string")
     })
 
+    test("OPTIONS /api/ → 401 without a token, 405 with one", async () => {
+        const anonymous = await fetch(`${base}/api/`, { method: "OPTIONS" })
+        await anonymous.text()
+        equal(anonymous.status, 401)
+        const res = await fetch(`${base}/api/`, {
+            method: "OPTIONS",
+            headers: { authorization: "Bearer test-token" },
+        })
+        await res.text()
+        equal(res.status, 405)
+        equal(res.headers.get("allow"), "GET, HEAD")
+    })
+
     test("DELETE /api/ with valid Authorization → 405 Method Not Allowed", async () => {
         const res = await fetch(`${base}/api/`, {
             method: "DELETE",
@@ -198,6 +211,57 @@ suite("auth [HTTP] with authPaths and custom authRealm", () => {
         }
         // Latin-1 letters are fine.
         createAuthPreHandler(["/api/**"], "Zürich")
+    })
+})
+
+suite("auth [HTTP] with authPaths=['/**']", () => {
+    const locals = {
+        pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
+    }
+
+    let base: string
+    let server: FastifyInstance
+
+    before(async () => {
+        ;({ server, base } = await startServer({
+            locals: { ...locals, authPaths: ["/**"] },
+            plugins: defaultPlugins({ locals, docs: false }),
+            routes: defaultRoutes(),
+            verifyToken: async (header) => header === "Bearer test-token",
+        }))
+    })
+
+    after(async () => {
+        await server.close()
+    })
+
+    // The globs match route patterns: @fastify/static serves src/public/
+    // through its "/*" route, so "/**" protects the assets of the pages too.
+    test("protects the pages, /health, and the static assets", async () => {
+        for (const path of [
+            "/",
+            "/health",
+            "/favicon.ico",
+            "/js/color-mode.js",
+            "/vendor/bootstrap/bootstrap.min.css",
+            "/missing.txt",
+        ]) {
+            const res = await fetch(`${base}${path}`)
+            await res.text()
+            equal(res.status, 401, path)
+        }
+        const res = await fetch(`${base}/js/color-mode.js`, {
+            headers: { authorization: "Bearer test-token" },
+        })
+        await res.text()
+        equal(res.status, 200)
+    })
+
+    test("a request no route matches → 404 without a token check", async () => {
+        // @fastify/static answers GET and HEAD only.
+        const res = await fetch(`${base}/missing.txt`, { method: "POST" })
+        await res.text()
+        equal(res.status, 404)
     })
 })
 

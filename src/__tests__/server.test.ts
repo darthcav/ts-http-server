@@ -1,4 +1,4 @@
-import { equal, ok, rejects } from "node:assert/strict"
+import { deepEqual, equal, ok, rejects } from "node:assert/strict"
 import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import { isBoolean } from "@darthcav/ts-utils/core"
@@ -6,6 +6,7 @@ import FastifyAccepts from "@fastify/accepts"
 import FastifyHelmet from "@fastify/helmet"
 import { badRequest, internal } from "@hapi/boom"
 import type { FastifyInstance, RouteOptions } from "fastify"
+import fastifyPlugin from "fastify-plugin"
 import { definePlugin } from "../definePlugin.ts"
 import { createServer } from "../server.ts"
 import type { PluginEntry } from "../types.ts"
@@ -178,8 +179,11 @@ suite("createServer [HTTP]", () => {
         })
         equal(res.status, 500)
         const body = await readJson(res, isErrorBody)
-        equal(body.statusCode, 500)
-        equal(body.message, "Internal Server Error")
+        deepEqual(body, {
+            statusCode: 500,
+            error: "Internal Server Error",
+            message: "An internal server error occurred",
+        })
         // The thrown error's message must never reach the client.
         ok(!JSON.stringify(body).includes("test server error"))
     })
@@ -189,9 +193,10 @@ suite("createServer [HTTP]", () => {
             headers: { accept: "text/plain" },
         })
         equal(res.status, 500)
-        const text = await res.text()
-        ok(text.includes("Internal Server Error"))
-        ok(!text.includes("test server error"))
+        equal(
+            await res.text(),
+            "Internal Server Error :: An internal server error occurred",
+        )
     })
 
     test("GET /boom-internal → 500 JSON with Boom's generic message (no leak)", async () => {
@@ -235,7 +240,7 @@ suite("createServer [HTTP]", () => {
         })
         equal(res.status, 500)
         const body = await readJson(res, isErrorBody)
-        equal(body.message, "Internal Server Error")
+        equal(body.message, "An internal server error occurred")
         ok(!JSON.stringify(body).includes("out-of-range status code"))
     })
 
@@ -260,16 +265,13 @@ suite("createServer plugin onRoute hooks [HTTP]", () => {
     let server: FastifyInstance
 
     // Stands in for onRoute-based plugins such as rate limiters: it tags
-    // every route added after it loads. skip-override hooks the root scope.
-    const tagRoutes = async (instance: FastifyInstance): Promise<void> => {
+    // every route added after it loads, in the root scope.
+    const tagRoutes = fastifyPlugin(async (instance: FastifyInstance) => {
         instance.addHook("onRoute", (routeOptions) => {
             routeOptions.onRequest = async (_request, reply) => {
                 reply.header("x-tagged", "yes")
             }
         })
-    }
-    Object.defineProperty(tagRoutes, Symbol.for("skip-override"), {
-        value: true,
     })
 
     before(async () => {

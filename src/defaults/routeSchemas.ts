@@ -22,7 +22,7 @@ const errorBody = {
         error: { description: "HTTP status reason phrase.", type: "string" },
         message: {
             description:
-                "Error message: the reason phrase, unless the error carries a client-facing message.",
+                "Error message: the reason phrase (a generic message for 500), unless the error carries a client-facing message.",
             type: "string",
         },
     },

@@ -1,4 +1,4 @@
-import { equal, match, ok } from "node:assert/strict"
+import { deepEqual, equal, match, ok } from "node:assert/strict"
 import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import FastifyAccepts from "@fastify/accepts"
@@ -172,17 +172,19 @@ suite("defaultErrorHandler [HTTP]", () => {
         equal(body.message, "Unsupported Media Type")
     })
 
-    test("an unknown 4xx status keeps the status with a generic client message", async () => {
+    test("an unknown 4xx status keeps the status with Boom's Unknown reason", async () => {
         const { status, body } = await fetchJson("/error-499")
         equal(status, 499)
-        equal(body.message, "Bad Request")
+        equal(body.error, "Unknown")
+        equal(body.message, "Unknown")
         ok(!JSON.stringify(body).includes("client closed request"))
     })
 
-    test("an unknown 5xx status keeps the status with a generic server message", async () => {
+    test("an unknown 5xx status keeps the status with Boom's Unknown reason", async () => {
         const { status, body } = await fetchJson("/error-599")
         equal(status, 599)
-        equal(body.message, "Internal Server Error")
+        equal(body.error, "Unknown")
+        equal(body.message, "Unknown")
         ok(!JSON.stringify(body).includes("connect timeout"))
     })
 
@@ -210,23 +212,35 @@ suite("defaultErrorHandler [HTTP]", () => {
         equal(res.headers.get("retry-after"), "30")
     })
 
-    test("a thrown string → 500 with the reason phrase only", async () => {
+    test("a thrown string → 500 with Boom's generic message only", async () => {
         const { status, body } = await fetchJson("/throw-string")
         equal(status, 500)
-        equal(body.message, "Internal Server Error")
+        deepEqual(body, {
+            statusCode: 500,
+            error: "Internal Server Error",
+            message: "An internal server error occurred",
+        })
         ok(!JSON.stringify(body).includes("not an Error"))
     })
 
-    test("a thrown number → 500 with the reason phrase only", async () => {
+    test("a thrown number → 500 with Boom's generic message only", async () => {
         const { status, body } = await fetchJson("/throw-number")
         equal(status, 500)
-        equal(body.message, "Internal Server Error")
+        deepEqual(body, {
+            statusCode: 500,
+            error: "Internal Server Error",
+            message: "An internal server error occurred",
+        })
     })
 
     test("a thrown object without toString → 500", async () => {
         const { status, body } = await fetchJson("/throw-bare-object")
         equal(status, 500)
-        equal(body.message, "Internal Server Error")
+        deepEqual(body, {
+            statusCode: 500,
+            error: "Internal Server Error",
+            message: "An internal server error occurred",
+        })
     })
 
     test("an HTML request without @fastify/view → plain text", async () => {
@@ -241,7 +255,11 @@ suite("defaultErrorHandler [HTTP]", () => {
     test("an error without a stack → 500", async () => {
         const { status, body } = await fetchJson("/error-no-stack")
         equal(status, 500)
-        equal(body.message, "Internal Server Error")
+        deepEqual(body, {
+            statusCode: 500,
+            error: "Internal Server Error",
+            message: "An internal server error occurred",
+        })
     })
 })
 

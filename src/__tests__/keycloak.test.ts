@@ -1,4 +1,4 @@
-import { equal, match, ok } from "node:assert/strict"
+import { equal, match, ok, throws } from "node:assert/strict"
 import type { Server } from "node:http"
 import { createServer } from "node:http"
 import { createServer as createNetServer } from "node:net"
@@ -488,5 +488,21 @@ suite("keycloakRealmUrl", () => {
             keycloakRealmUrl({ url: "https://example.com//", realm: "r" }),
             "https://example.com/realms/r",
         )
+    })
+
+    test("rejects a realm that would change the realm URL", () => {
+        for (const realm of ["a/b", "a\\b", "a?b", "a#b", "../master"]) {
+            const config = { url: "https://example.com", realm, clientId: "c" }
+            throws(
+                () => keycloakRealmUrl(config),
+                /The Keycloak realm must not contain/,
+                realm,
+            )
+            throws(
+                () => createKeycloakVerifier(config),
+                /The Keycloak realm must not contain/,
+                realm,
+            )
+        }
     })
 })

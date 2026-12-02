@@ -1,3 +1,4 @@
+import { isKeycloakRealm } from "./auth/keycloak.ts"
 import type { KeycloakAuthConfig } from "./types.ts"
 
 /**
@@ -165,7 +166,7 @@ function readKeycloak(
             )
         }
     }
-    if (realm && /[/\\?#]/.test(realm)) {
+    if (realm && !isKeycloakRealm(realm)) {
         throw new Error(
             `KEYCLOAK_REALM must not contain "/", "\\", "?" or "#": ${realm}`,
         )

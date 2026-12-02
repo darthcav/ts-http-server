@@ -1,3 +1,4 @@
+import { validateHeaderValue } from "node:http"
 import { unauthorized } from "@hapi/boom"
 import type { FastifyReply, FastifyRequest } from "fastify"
 import picomatch from "picomatch"
@@ -13,14 +14,6 @@ import type { AuthOptions } from "../types.ts"
  * response with it.
  */
 export const UNAUTHORIZED_MESSAGE = "Missing or invalid bearer token"
-
-/**
- * Tells whether `value` can be sent in an HTTP header: tabs, visible ASCII,
- * spaces, and the Latin-1 range above U+007F.
- */
-function isHeaderText(value: string): boolean {
-    return /^[\t\x20-\x7e\x80-\xff]*$/.test(value)
-}
 
 /**
  * Returns a function telling whether a route pattern (e.g. `/api/users/:id`)
@@ -75,12 +68,15 @@ export function createAuthHook({
     request: FastifyRequest,
     reply: FastifyReply,
 ) => Promise<void> {
-    if (!isHeaderText(realm)) {
+    const challenge = `Bearer realm=${quotedString(realm)}`
+    try {
+        validateHeaderValue("WWW-Authenticate", challenge)
+    } catch (error) {
         throw new Error(
             `The auth realm holds a character an HTTP header cannot carry: ${JSON.stringify(realm)}`,
+            { cause: error },
         )
     }
-    const challenge = `Bearer realm=${quotedString(realm)}`
     const isProtected = matchAuthPaths(paths)
     return async function authHook(
         request: FastifyRequest,

@@ -349,6 +349,42 @@ suite("/health [HTTP] with dependency checks", () => {
     })
 })
 
+suite("/health check signal", () => {
+    test("aborts the signal of a check that outlives the timeout", async (t) => {
+        let signal: AbortSignal | undefined
+        const { server } = await startServer({
+            plugins: new Map(),
+            routes: defaultRoutes({
+                healthCheckTimeout: 50,
+                healthChecks: [
+                    {
+                        name: "hanging:availability",
+                        run: (given) => {
+                            signal = given
+                            return new Promise<HealthCheckResult>(() => {})
+                        },
+                    },
+                ],
+            }),
+        })
+        t.after(() => server.close())
+
+        const body = await readJson(
+            await server.inject("/health"),
+            isHealthReport,
+        )
+        equal(
+            body.checks?.["hanging:availability"]?.[0]?.output,
+            "Check timed out",
+        )
+        equal(signal?.aborted, true)
+        equal(
+            signal?.reason instanceof DOMException && signal.reason.name,
+            "TimeoutError",
+        )
+    })
+})
+
 suite("/health healthCheckTimeout", () => {
     test("rejects a timeout that is not an integer from 1 to 2147483647", () => {
         for (const healthCheckTimeout of [0, -1, 1.5, Number.NaN, 2 ** 31]) {

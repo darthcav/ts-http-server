@@ -197,9 +197,9 @@ The rules below must not change by accident:
 - `createServer()`:
     - Plugins, routes, and decorators are `Map`s registered in insertion order, which stays
       meaningful when adding defaults.
-    - The routes are registered after the plugins, through one skip-override plugin, so the plugins'
-      `onRoute` hooks (per-route `helmet`, `decompress`, rate limiting) apply to them, and they stay
-      in the root scope with its hooks and handlers.
+    - The routes are added in a `fastify.after()` callback, once the plugins have loaded, so the
+      plugins' `onRoute` hooks (per-route `helmet`, `decompress`, rate limiting) apply to them, and
+      they stay in the root scope with its hooks and handlers.
     - It caps the server's connections at `maxConnections` (default `10000`), so idle sockets cannot
       use up the file descriptors.
     - It never listens: the caller calls `fastify.listen()` (or `ready()` and `inject()` in tests),
@@ -227,7 +227,8 @@ The rules below must not change by accident:
       error on the Boom error, not on the reply.
     - Other errors never expose their message or stack. The status is the error's own 4xx/5xx
       `statusCode` (set on Fastify's errors), else a 4xx/5xx status already set on the reply, else
-      500; the body carries only the status reason phrase.
+      500; the body is that of a Boom error of that status without a message (the reason phrase, or
+      Boom's generic message for 500).
     - The format follows content negotiation (HTML through `_error.ejs`, JSON, plain text),
       negotiated with the `accepts` package directly (`src/acceptedType.ts`, shared with
       `defaultRoutes()`), not through `request.accepts()`: `createServer()` always installs the

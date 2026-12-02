@@ -226,6 +226,16 @@ and several public types change incompatibly: read **Breaking changes** before u
 - The auth hook reads the bearer token as the Keycloak verifier does: an `Authorization` header with
   the `Bearer` scheme but without one token (`Bearer`, or `Bearer a b`) gets the challenge without
   `error="invalid_token"`, like a request without credentials
+- `defaultErrorHandler` answers an error that is not a Boom error as a Boom error of its status
+  without a message: a `500` now has Boom's generic message `An internal server error occurred`, as
+  a Boom `500` already had, instead of `Internal Server Error`; a status without a reason phrase
+  (e.g. `499`) answers `Unknown` instead of `Bad Request` or `Internal Server Error`; and the plain
+  text body is `<error> :: <message>`, as for Boom errors
+- A health check's `run` gets an `AbortSignal` that aborts when the check outlives
+  `healthCheckTimeout`, so a check that passes it on (e.g. to `fetch`) stops instead of running on
+- `keycloakRealmUrl()` and `createKeycloakVerifier()` throw for a realm holding `/`, `\`, `?` or
+  `#`, as `readConfig()` did for `KEYCLOAK_REALM`: such a realm changed the URL of the keys and the
+  expected issuer
 - `createMethodNotAllowedHandler()` takes Fastify's `HTTPMethods` and returns a
   `RouteHandlerMethod`, so the method names autocomplete
 - Views: redesigned with Bootstrap 5.3.9 (was 5.3.8). The home page has a header with the package
@@ -358,6 +368,11 @@ and several public types change incompatibly: read **Breaking changes** before u
   `API_AUTH_PATHS` parser checks the braces in the same pass that splits the list, the error handler
   uses Boom's `Payload` type, and one ordered list of the health statuses gives the schema `enum`
   and the worst status
+- Standard APIs replace hand-written code: `createServer()` adds the routes in a `fastify.after()`
+  callback instead of a skip-override plugin, the `permissions-policy` plugin is wrapped with
+  `fastify-plugin`, the auth hook checks the realm with Node's `validateHeaderValue()`, a health
+  check runs through `Promise.try()` with an `AbortSignal.timeout()`, and the error handler builds a
+  Boom error instead of looking up `STATUS_CODES`
 - `defaultRoutes`: the `/health` status is the worst check status by rank, in the same pass that
   groups the checks, instead of a separate `worstStatus()` comparison
 - `createServer`: `decorators` is typed as a `ReadonlyMap` and iterated without the `instanceof Map`
@@ -467,6 +482,7 @@ and several public types change incompatibly: read **Breaking changes** before u
 - `typescript` 6.0.3 added as a dev dependency (previously only a peer dependency of `typedoc`)
 - `bootstrap` 5.3.9 added as a dev dependency (vendored; previously loaded from jsDelivr)
 - `asserttt` and `shx` removed
+- `fastify-plugin` 6.0.1 added as a dependency (already installed through the `@fastify/*` plugins)
 
 ## [0.9.4] - 2026-11-12
 

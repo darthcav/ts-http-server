@@ -276,8 +276,13 @@ export type HealthCheck = {
      * the same array in the `checks` object.
      */
     name: string
-    /** Produces the check result; may be async. */
-    run: () => HealthCheckResult | Promise<HealthCheckResult>
+    /**
+     * Produces the check result; may be async. `signal` aborts when the
+     * check outlives the `healthCheckTimeout` of {@link defaultRoutes}:
+     * pass it on (e.g. to `fetch` or a database driver) so a timed-out
+     * check stops.
+     */
+    run: (signal: AbortSignal) => HealthCheckResult | Promise<HealthCheckResult>
 }
 
 /**
@@ -294,8 +299,8 @@ export type DefaultRoutesOptions = {
      * Milliseconds each health check may run (default `5000`). A check still
      * running then is reported as `fail` with the `output`
      * `Check timed out` and logged, so a hanging dependency cannot hold the
-     * `/health` response. The check itself is not cancelled. Must be an
-     * integer from 1 to 2147483647.
+     * `/health` response, and the `signal` given to the check aborts. Must
+     * be an integer from 1 to 2147483647.
      */
     healthCheckTimeout?: number | undefined
     /**

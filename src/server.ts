@@ -65,18 +65,15 @@ export function createServer({
         void fastify.register(value.plugin, value.opts ?? {})
     }
 
-    // Queued after the plugins, so their onRoute hooks see these routes.
-    // skip-override keeps the routes in the root scope, with its hooks,
-    // not-found handler and error handler.
-    const registerRoutes = async (instance: FastifyInstance): Promise<void> => {
+    // Added once the plugins have loaded, so their onRoute hooks see these
+    // routes, in the root scope with its hooks, not-found handler and error
+    // handler. The callback takes no error argument, so a plugin error
+    // still rejects ready() and listen().
+    void fastify.after(() => {
         for (const value of routes.values()) {
-            instance.route(value)
+            fastify.route(value)
         }
-    }
-    Object.defineProperty(registerRoutes, Symbol.for("skip-override"), {
-        value: true,
     })
-    void fastify.register(registerRoutes)
 
     fastify.setNotFoundHandler(async (_request, _reply) => {
         throw notFound()

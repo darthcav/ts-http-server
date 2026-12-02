@@ -55,24 +55,21 @@ const DEFAULT_HEALTH_CHECK_TIMEOUT = 5000
 const MAX_TIMEOUT = 2_147_483_647
 
 /**
- * Runs one check, resolving {@link TIMED_OUT} when it takes longer than
- * `timeout` milliseconds. A check that throws synchronously rejects.
+ * Runs one check with a signal that aborts after `timeout` milliseconds,
+ * resolving {@link TIMED_OUT} then. A check that throws synchronously
+ * rejects.
  */
 async function runCheck(
     hc: HealthCheck,
     timeout: number,
 ): Promise<HealthCheckResult | typeof TIMED_OUT> {
-    let timer: ReturnType<typeof setTimeout> | undefined
-    try {
-        return await Promise.race([
-            (async () => hc.run())(),
-            new Promise<typeof TIMED_OUT>((resolve) => {
-                timer = setTimeout(resolve, timeout, TIMED_OUT)
-            }),
-        ])
-    } finally {
-        clearTimeout(timer)
-    }
+    const signal = AbortSignal.timeout(timeout)
+    const timedOut = new Promise<typeof TIMED_OUT>((resolve) => {
+        signal.addEventListener("abort", () => resolve(TIMED_OUT), {
+            once: true,
+        })
+    })
+    return Promise.race([Promise.try(() => hc.run(signal)), timedOut])
 }
 
 /**

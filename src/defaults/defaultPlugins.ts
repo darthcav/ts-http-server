@@ -14,7 +14,7 @@ import FastifySwagger, {
 import FastifySwaggerUi from "@fastify/swagger-ui"
 import FastifyView from "@fastify/view"
 import Ejs from "ejs"
-import type { FastifyPluginAsync } from "fastify"
+import fastifyPlugin from "fastify-plugin"
 import { keycloakRealmUrl } from "../auth/keycloak.ts"
 import { definePlugin } from "../definePlugin.ts"
 import { matchAuthPaths, UNAUTHORIZED_MESSAGE } from "../hooks/authHook.ts"
@@ -40,19 +40,16 @@ type PermissionsPolicyOptions = { policy: string }
  * set, on every response: no page of the server uses the camera, the
  * microphone or the location, so no page, or frame in it, can ask for them.
  */
-const permissionsPolicy: FastifyPluginAsync<PermissionsPolicyOptions> = async (
-    fastify,
-    { policy },
-) => {
-    fastify.addHook("onRequest", async (_request, reply) => {
-        reply.header("permissions-policy", policy)
-    })
-}
-// Like a plugin wrapped in fastify-plugin: the hook applies to the routes
-// of the whole server, not only to those of the plugin's scope.
-Object.defineProperty(permissionsPolicy, Symbol.for("skip-override"), {
-    value: true,
-})
+// fastify-plugin: the hook applies to the routes of the whole server, not
+// only to those of the plugin's scope.
+const permissionsPolicy = fastifyPlugin<PermissionsPolicyOptions>(
+    async (fastify, { policy }) => {
+        fastify.addHook("onRequest", async (_request, reply) => {
+            reply.header("permissions-policy", policy)
+        })
+    },
+    { name: "permissions-policy", fastify: "5.x" },
+)
 
 /** An entry of the navbar menu of the views. */
 type MenuItem = { name: string; title: string; href: string }

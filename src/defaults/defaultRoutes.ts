@@ -132,16 +132,21 @@ async function evaluateChecks(
         ),
     )
 
-    const checks: Record<string, StampedHealthCheckResult[]> = {}
-    let status: HealthStatus = "pass"
-    for (const [name, result] of entries) {
-        const group = checks[name] ?? []
-        group.push(result)
-        checks[name] = group
-        if (STATUS_RANK[result.status] > STATUS_RANK[status]) {
-            status = result.status
-        }
-    }
+    // Grouped in a Map, then copied to own properties: a check named after
+    // an Object.prototype member (`constructor`, `__proto__`) must not
+    // reach the prototype.
+    const groups = Map.groupBy(entries, ([name]) => name)
+    const checks = Object.fromEntries(
+        Array.from(groups, ([name, group]) => [
+            name,
+            group.map(([, result]) => result),
+        ]),
+    )
+    const status = entries.reduce<HealthStatus>(
+        (worst, [, { status }]) =>
+            STATUS_RANK[status] > STATUS_RANK[worst] ? status : worst,
+        "pass",
+    )
     return { status, checks }
 }
 

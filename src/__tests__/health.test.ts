@@ -394,3 +394,40 @@ suite("/health [HTTP] with only passing/warning checks", () => {
         ok(Array.isArray(body.checks?.["disk:utilization"]))
     })
 })
+
+suite("/health [HTTP] with checks named after Object.prototype members", () => {
+    const locals = {
+        pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
+    }
+
+    let base: string
+    let server: FastifyInstance
+
+    before(async () => {
+        ;({ server, base } = await startServer({
+            locals,
+            plugins: defaultPlugins({ locals }),
+            routes: defaultRoutes({
+                healthChecks: ["constructor", "__proto__", "toString"].map(
+                    (name) => ({ name, run: () => ({ status: "pass" }) }),
+                ),
+            }),
+        }))
+    })
+
+    after(async () => {
+        await server.close()
+    })
+
+    test("GET /health → 200 with an own checks entry for each name", async () => {
+        const res = await fetch(`${base}/health`)
+        const body = await readJson(res, isHealthBody)
+        equal(res.status, 200)
+        equal(body.status, "pass")
+        for (const name of ["constructor", "__proto__", "toString"]) {
+            ok(body.checks && Object.hasOwn(body.checks, name), name)
+            equal(body.checks[name]?.length, 1, name)
+            equal(body.checks[name]?.[0]?.status, "pass", name)
+        }
+    })
+})

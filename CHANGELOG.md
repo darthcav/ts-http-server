@@ -231,6 +231,9 @@ of a CDN. The launcher, the OpenAPI document, and several public types change in
 
 ### Fixed
 
+- `/health` answered `500` when a health check was named after an `Object.prototype` member, such as
+  `constructor` or `toString`: the results were grouped in a plain object. A check named `__proto__`
+  was lost as well. Each name now gets its own entry in `checks`
 - `defaultErrorHandler`: Fastify's own client errors, such as an invalid JSON body (`400`) or an
   unsupported content type (`415`), answered `500 Internal Server Error`. Non-Boom errors now keep
   their own 4xx/5xx `statusCode`, as in Fastify's default handler, and status codes without a reason

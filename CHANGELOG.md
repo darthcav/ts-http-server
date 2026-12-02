@@ -5,12 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-02
 
-Alignment with `@darthcav/ts-utils` (package scripts, CI workflows, agent instructions), fixes for
-the updated dependencies (`@darthcav/ts-utils` 1.x, `@fastify/static` 11, Fastify's `logController`,
-removed plugin options), bug fixes found while reviewing the code, and redesigned views that load
-Bootstrap from the package instead of a CDN.
+The first stable release. Alignment with `@darthcav/ts-utils` (package scripts, CI workflows, agent
+instructions), fixes for the updated dependencies (`@darthcav/ts-utils` 1.x, `@fastify/static` 11,
+Fastify's `logController`, removed plugin options), the fixes of a full code review (security,
+simplification, tests, and types), and redesigned views that load Bootstrap from the package instead
+of a CDN. The launcher, the OpenAPI document, and several public types change incompatibly: read
+**Breaking changes** before upgrading.
 
 ### Breaking changes
 

@@ -2,6 +2,7 @@ import { deepEqual, equal, match, ok, throws } from "node:assert/strict"
 import { suite, test } from "node:test"
 import type { Assert, Equal } from "@darthcav/ts-utils/type-testing"
 import { type AppConfig, readConfig } from "../config.ts"
+import type { KeycloakAuthConfig } from "../types.ts"
 
 suite("readConfig — TRUST_PROXY", () => {
     test("omits trustProxy when the variable is unset", () => {
@@ -71,6 +72,28 @@ suite("readConfig — TRUST_PROXY", () => {
             Equal<AppConfig["trustProxy"], boolean | string | undefined>
         >
         equal("trustProxy" in readConfig({ TRUST_PROXY: "7" }), false)
+    })
+
+    test("types the optional fields as omitted or present, never undefined", () => {
+        type _Optional = Assert<
+            Equal<
+                Pick<
+                    AppConfig,
+                    "authPaths" | "keycloakAuth" | "authRealm" | "docs"
+                >,
+                {
+                    authPaths?: readonly string[]
+                    keycloakAuth?: KeycloakAuthConfig
+                    authRealm?: string
+                    docs?: boolean
+                }
+            >
+        >
+        const addWarning = (config: AppConfig) => {
+            // @ts-expect-error the warnings are readonly
+            config.warnings.push("extra")
+        }
+        equal(typeof addWarning, "function")
     })
 })
 

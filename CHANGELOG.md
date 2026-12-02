@@ -314,6 +314,9 @@ Bootstrap from the package instead of a CDN.
   path prefix, the Swagger UI layout, the default asset folders, `NODE_ENV` in `/health` and in the
   docs default, health checks rejecting with a non-Error, 404s under a protected glob, and the
   launcher's default port and listen failure. Coverage is 100% and enforced
+- Type-level tests (`types.test.ts`, `config.test.ts`) for the `LauncherLocals` key check and
+  `readonly` decorator, the optional fields of `AppConfig` and `LauncherOptions`, and the `readonly`
+  array parameters
 
 ### CI
 

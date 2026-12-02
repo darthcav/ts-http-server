@@ -350,6 +350,11 @@ Bootstrap from the package instead of a CDN.
   setting
 - All workflows: least-privilege permissions, no persisted checkout credentials,
   `npm ci --ignore-scripts`, and third-party actions pinned by commit SHA
+- `tests.yml` cancels the older run of a branch or pull request (`concurrency`), drops the
+  single-entry Node.js matrices and the unused `npm run build` of the test and coverage jobs (the
+  tests import `src/`; `check:exports` still builds in the lint job), and `gh-pages.yml` drops it
+  too. Every job has a `timeout-minutes`. The job names, which branch protection can require, are
+  unchanged
 
 ### Documentation
 

@@ -14,6 +14,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     name: Build documentation
     steps:
       - uses: actions/checkout@v7
@@ -24,7 +25,6 @@ jobs:
           node-version: 26.x
           cache: "npm"
       - run: npm ci --ignore-scripts
-      - run: npm run build --if-present
       - run: npm run doc
       - run: cp LICENSE ./public/LICENSE
       - uses: actions/configure-pages@v6
@@ -34,6 +34,7 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     name: Deploy to GitHub Pages
     # Only the deploy job gets the Pages write and OIDC permissions.
     permissions:

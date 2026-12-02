@@ -13,6 +13,7 @@ jobs:
   # so lint/test tooling never sees them.
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     name: Verify release
     steps:
       - uses: actions/checkout@v7
@@ -42,6 +43,7 @@ jobs:
   publish:
     needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     name: Publish to NPM
     # Add required reviewers to this environment (Settings → Environments → npm)
     # so every publish needs a manual approval.
@@ -72,6 +74,7 @@ jobs:
   docker:
     needs: [verify, publish]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     name: Build and push the Docker image to GHCR
     permissions:
       contents: read

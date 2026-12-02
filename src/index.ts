@@ -12,8 +12,8 @@ export { default as defaultRoutes } from "./defaults/defaultRoutes.ts"
 export { definePlugin } from "./definePlugin.ts"
 export { createMethodNotAllowedHandler } from "./handlers/methodNotAllowedHandler.ts"
 export { createAuthHook } from "./hooks/authHook.ts"
-export { default as onResponse } from "./hooks/onResponse.ts"
-export { default as preHandler } from "./hooks/preHandler.ts"
+export { default as logRequest } from "./hooks/logRequest.ts"
+export { default as logResponse } from "./hooks/logResponse.ts"
 export { createServer } from "./server.ts"
 export type {
     AuthOptions,

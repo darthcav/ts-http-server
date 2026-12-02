@@ -55,6 +55,12 @@ and several public types change incompatibly: read **Breaking changes** before u
   (`undefined` on unprotected routes; `createServer()` decorates the requests with it), so handlers
   know who called. `createKeycloakVerifier()` returns the JWT payload. A JavaScript verifier that
   still returns `true` now rejects every request: the hook accepts only an object
+- The logging hooks are renamed after what they do: `preHandler` becomes `logRequest` and
+  `onResponse` becomes `logResponse`. `createServer()` registers `logRequest` as an `onRequest`
+  hook, before the auth hook, so the requests that the auth hook rejects or that match no route are
+  logged too; it was a `preHandler` hook. `logRequest` takes the request only. The Chromium DevTools
+  probe moved from it to `defaultRoutes()`, so a server without the default routes answers it with a
+  `404`
 - The `FSTPlugin` type is renamed `PluginEntry`; its shape is unchanged
 
 ### Security
@@ -148,14 +154,14 @@ and several public types change incompatibly: read **Breaking changes** before u
   layer, and no longer ships `.env.example`
 - `defaultErrorHandler` sends the headers of Boom errors (`error.output.headers`). They were
   dropped, so a Boom `401` lost its `WWW-Authenticate` challenge and a `429` its `Retry-After`.
-  `createMethodNotAllowedHandler` and the auth `preHandler` now set `Allow` and `WWW-Authenticate`
-  on the Boom error instead of on the reply
+  `createMethodNotAllowedHandler` and the auth hook now set `Allow` and `WWW-Authenticate` on the
+  Boom error instead of on the reply
 - `defaultErrorHandler` handles thrown values that are not `Error`s (e.g. `throw "text"`). It failed
   on them, and Fastify's fallback handler answered with the handler's own `TypeError` message
   (`Cannot read properties of undefined (reading 'length')`). Such values now answer `500` with the
   reason phrase only, and are logged as `Non-error value thrown: …`. Its first parameter is typed
   `unknown` instead of `FastifyError`
-- The `401` challenge of the auth `preHandler` follows RFC 6750: a rejected bearer token gets
+- The `401` challenge of the auth hook follows RFC 6750: a rejected bearer token gets
   `Bearer realm="<realm>", error="invalid_token"`, a request without one keeps
   `Bearer realm="<realm>"`. The realm is now a quoted-string with `"` and `\` escaped (a realm such
   as `a", error="x` changed the challenge), and `createAuthHook()` throws for a realm that a header
@@ -171,7 +177,7 @@ and several public types change incompatibly: read **Breaking changes** before u
   (with its runtime details) and per-request error pages. Static files and the home page keep their
   caching
 - The access log no longer stores query strings, which often carry tokens or personal data
-  (`?token=…`, `?email=…`). The `onResponse` and `preHandler` hooks log the request path, with a
+  (`?token=…`, `?email=…`). The `logResponse` and `logRequest` hooks log the request path, with a
   non-empty query shown as `?…`, and `Referer` as the origin and path of its URL (without
   credentials, query, or fragment)
 - The global CSP sends `upgrade-insecure-requests` only when `NODE_ENV` is `production`. Over plain
@@ -312,7 +318,9 @@ and several public types change incompatibly: read **Breaking changes** before u
   `KEYCLOAK_URL=https://host//` gave the issuer `https://host//realms/<realm>`, which no token
   matched
 - The Chromium DevTools probe gets its empty `204` also with a query string
-  (`/.well-known/appspecific/com.chrome.devtools.json?v=1`), instead of a logged `404`
+  (`/.well-known/appspecific/com.chrome.devtools.json?v=1`), instead of a logged `404`; it is a
+  hidden `DEVTOOLS_PROBE` route of `defaultRoutes()` (`GET` and `HEAD`) instead of a check in the
+  request-logging hook, which ran for every request and method
 
 ### Refactored
 
@@ -352,7 +360,7 @@ and several public types change incompatibly: read **Breaking changes** before u
 - The HTTP suites and the mock JWKS server listen on port `0`, through a `startServer()` helper that
   returns the server and its base URL, instead of fixed ports from a registry in `AGENTS.md`
 - `defaultRoutes.test.ts` is split into `defaultRoutes.test.ts` (routes, negotiation, 405s),
-  `health.test.ts` (`/health`), and `auth.test.ts` (the auth `preHandler`)
+  `health.test.ts` (`/health`), and `auth.test.ts` (the auth hook)
 - Tests read JSON bodies through `readJson(res, guard)`, which checks them with type guards
   (`isErrorBody`, `isMessageBody`, `isHealthBody`, built from `@darthcav/ts-utils/core` guards),
   instead of casting `res.json()`

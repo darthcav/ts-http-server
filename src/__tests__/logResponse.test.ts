@@ -6,7 +6,7 @@ import Fastify, {
     type InjectOptions,
     LogController,
 } from "fastify"
-import onResponse from "../hooks/onResponse.ts"
+import logResponse from "../hooks/logResponse.ts"
 
 // ---------------------------------------------------------------------------
 // A Fastify instance with the hook and a logger that keeps the access-log
@@ -39,7 +39,7 @@ function captureLogger(captured: Captured[]): FastifyBaseLogger {
     return logger
 }
 
-suite("onResponse access logging", () => {
+suite("logResponse access logging", () => {
     const captured: Captured[] = []
     let app: FastifyInstance
 
@@ -48,7 +48,7 @@ suite("onResponse access logging", () => {
             loggerInstance: captureLogger(captured),
             logController: new LogController({ disableRequestLogging: true }),
         })
-        app.addHook("onResponse", onResponse)
+        app.addHook("onResponse", logResponse)
         app.get("/", async () => "hello")
         app.get("/empty", async (_request, reply) => reply.code(204).send())
         app.get("/error", async () => {

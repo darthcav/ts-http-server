@@ -10,8 +10,8 @@ import { type FastifyServerOptions, LogController } from "fastify"
  * `loggerInstance`, so that all Fastify internal logs are routed through
  * LogTape under `logger.category`.
  * Fastify's own request logging is disabled through a `LogController`, in
- * favor of the access log lines of the {@link preHandler} and
- * {@link onResponse} hooks.
+ * favor of the access log lines of the {@link logRequest} and
+ * {@link logResponse} hooks.
  *
  * Sets `requestTimeout` to 120 seconds: Fastify's default of `0` turns off
  * Node's own limit, so a client that never finishes its request body would

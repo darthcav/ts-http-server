@@ -216,6 +216,10 @@ function requireType(request: FastifyRequest, type: "html" | "json"): void {
  *   default) is reported as `fail` with the `output` `Check timed out`, and
  *   logged; the response does not wait for it.
  * - `DELETE|PATCH|POST|PUT|OPTIONS /health` — 405 Method Not Allowed.
+ * - `GET /.well-known/appspecific/com.chrome.devtools.json` — an empty
+ *   `204 No Content` for the workspace discovery request that Chromium
+ *   DevTools sends to every origin, which would otherwise be logged as a
+ *   404 error. It is left out of the OpenAPI document.
  *
  * `GET /api/` and `GET /health` answer with `Cache-Control: no-store`: their
  * bodies describe the moment of the request.
@@ -318,6 +322,15 @@ export default function defaultRoutes(
                 })
         },
     )
+
+    // Hidden: a browser's probe, not part of the API.
+    routes.set("DEVTOOLS_PROBE", {
+        method: "GET",
+        url: "/.well-known/appspecific/com.chrome.devtools.json",
+        exposeHeadRoute: true,
+        schema: hiddenSchema,
+        handler: async (_request, reply) => reply.code(204).send(),
+    })
 
     return routes
 }

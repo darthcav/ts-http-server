@@ -3,8 +3,8 @@ import Fastify, { type FastifyInstance } from "fastify"
 import defaultErrorHandler from "./defaults/defaultErrorHandler.ts"
 import defaultFastifyOptions from "./defaults/defaultFastifyOptions.ts"
 import { createAuthHook } from "./hooks/authHook.ts"
-import onResponse from "./hooks/onResponse.ts"
-import preHandler from "./hooks/preHandler.ts"
+import logRequest from "./hooks/logRequest.ts"
+import logResponse from "./hooks/logResponse.ts"
 import type { ServerOptions } from "./types.ts"
 
 /**
@@ -22,10 +22,11 @@ import type { ServerOptions } from "./types.ts"
  *    loaded, so plugin `onRoute` hooks (e.g. per-route `helmet` or
  *    `decompress` options) apply to them.
  * 4. Sets a `notFound` handler (throws Boom 404) and {@link defaultErrorHandler}.
- * 5. Registers the {@link createAuthHook} hook as an `onRequest` hook
- *    when `auth.paths` is non-empty, so requests without a valid
- *    token are rejected before their body is read, decompressed or
- *    validated; then the {@link preHandler} and {@link onResponse} hooks.
+ * 5. Registers the {@link logRequest} hook as an `onRequest` hook, then
+ *    the {@link createAuthHook} hook as one when `auth.paths` is
+ *    non-empty, so requests without a valid token are rejected before
+ *    their body is read, decompressed or validated; and the
+ *    {@link logResponse} hook as an `onResponse` hook.
  *
  * The plugins load when the server starts: call
  * `await fastify.listen({ host, port })` to serve requests (with a `host`
@@ -83,14 +84,16 @@ export function createServer({
 
     fastify.setErrorHandler(defaultErrorHandler)
 
+    // Before the auth hook, so the requests it rejects are logged too.
+    fastify.addHook("onRequest", logRequest)
+
     // onRequest, not preHandler: the body of an unauthenticated request must
     // not be parsed, decompressed or validated (a 400 would answer first).
     if (auth?.paths.length) {
         fastify.addHook("onRequest", createAuthHook(auth))
     }
 
-    fastify.addHook("preHandler", preHandler)
-    fastify.addHook("onResponse", onResponse)
+    fastify.addHook("onResponse", logResponse)
 
     return fastify
 }

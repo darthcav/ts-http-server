@@ -159,6 +159,16 @@ suite("defaultRoutes [HTTP]", () => {
         match(res.headers.get("content-type") ?? "", /^image\//)
     })
 
+    test("GET Chromium DevTools probe → 204 empty (no 404 log)", async () => {
+        for (const query of ["", "?v=1"]) {
+            const res = await fetch(
+                `${base}/.well-known/appspecific/com.chrome.devtools.json${query}`,
+            )
+            equal(res.status, 204, query)
+            equal(await res.text(), "")
+        }
+    })
+
     test("GET / with Referer header → 200 text/html", async () => {
         const res = await fetch(`${base}/`, {
             headers: { accept: "text/html", referer: `${base}/` },
@@ -167,7 +177,7 @@ suite("defaultRoutes [HTTP]", () => {
         match(res.headers.get("content-type") ?? "", /text\/html/)
     })
 
-    test("GET / without User-Agent → 200 (covers onResponse user-agent fallback)", async () => {
+    test("GET / without User-Agent → 200 (covers the logResponse user-agent fallback)", async () => {
         const status = await new Promise<number>((resolve, reject) => {
             const req = httpRequest(
                 {
@@ -287,7 +297,7 @@ suite("defaultRoutes [HTTP]", () => {
         }
     })
 
-    test("each default GET route has a 405 route for the other methods", () => {
+    test("each default GET route but the DevTools probe has a 405 route for the other methods", () => {
         deepEqual(
             [...defaultRoutes().entries()].map(([name, route]) => [
                 name,
@@ -312,6 +322,11 @@ suite("defaultRoutes [HTTP]", () => {
                     "HEALTH_405",
                     "/health",
                     ["DELETE", "PATCH", "POST", "PUT", "OPTIONS"],
+                ],
+                [
+                    "DEVTOOLS_PROBE",
+                    "/.well-known/appspecific/com.chrome.devtools.json",
+                    "GET",
                 ],
             ],
         )

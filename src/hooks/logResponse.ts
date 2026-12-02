@@ -15,9 +15,9 @@ function quoted(value: string): string {
  * {ip} -- {method} {url} HTTP/{httpVersion} {status} {size} {elapsed}ms "{referrer}" "{userAgent}"
  * ```
  *
- * Intended to be registered via:
+ * {@link createServer} registers it via:
  * ```ts
- * fastify.addHook("onResponse", onResponse)
+ * fastify.addHook("onResponse", logResponse)
  * ```
  *
  * Uses `reply.log.info` for 2xx/3xx and `reply.log.error` for 4xx/5xx,
@@ -35,7 +35,7 @@ function quoted(value: string): string {
  * @param request - The completed Fastify request.
  * @param reply - The Fastify reply containing status, headers, and elapsed time.
  */
-export default async function onResponse(
+export default async function logResponse(
     request: FastifyRequest,
     reply: FastifyReply,
 ): Promise<void> {

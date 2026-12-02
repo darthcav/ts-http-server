@@ -43,7 +43,7 @@ rules in this file take precedence for anything specific to this repository.
   and the logging hooks. It does not listen: the caller runs `fastify.listen()`.
 - `src/defaults/` holds the defaults callers use or replace (`defaultFastifyOptions`,
   `defaultPlugins`, `defaultRoutes`, `defaultErrorHandler`); `src/hooks/` the access-log hooks
-  (`preHandler`, `onResponse`) and `createAuthHook`; `src/handlers/` the 405 handler factory;
+  (`logRequest`, `logResponse`) and `createAuthHook`; `src/handlers/` the 405 handler factory;
   `src/auth/keycloak.ts` `createKeycloakVerifier`; `src/definePlugin.ts` `definePlugin`, which
   creates the entries of the plugins `Map`; `src/types.ts` the shared types.
 - `src/start.ts` is the application entry point (`npm start` and the Docker image): it reads the
@@ -210,12 +210,12 @@ The rules below must not change by accident:
 - `defaultFastifyOptions()`: proxy trust is off by default (`trustProxy: false`), and
   `requestTimeout` is 120 s (Fastify's `0` would turn off Node's limit, so stalled requests would
   never be closed). Fastify's own request logging is disabled through a `LogController` (not the
-  deprecated top-level `disableRequestLogging`), so the `preHandler` and `onResponse` hooks are the
-  access log. They log through `request.log`/`reply.log` to keep the request correlation, fall back
-  to `-` for a missing `referer` or `user-agent`, and log `-` for a `request.ip` that is not a valid
-  IP address. They log the URL through `logPath()` (a non-empty query becomes `?…`) and `Referer`
-  through `logReferer()` (origin and path only), both in `src/hooks/logUrl.ts`; don't log raw query
-  strings.
+  deprecated top-level `disableRequestLogging`), so the `logRequest` (an `onRequest` hook,
+  registered before the auth hook) and `logResponse` hooks are the access log. They log through
+  `request.log`/`reply.log` to keep the request correlation, fall back to `-` for a missing
+  `referer` or `user-agent`, and log `-` for a `request.ip` that is not a valid IP address. They log
+  the URL through `logPath()` (a non-empty query becomes `?…`) and `Referer` through `logReferer()`
+  (origin and path only), both in `src/hooks/logUrl.ts`; don't log raw query strings.
 - Log messages built from client or error text (the access log, `defaultErrorHandler`) pass that
   text through `escapeLogText()` (`src/escapeLogText.ts`, not exported): it escapes control
   characters and doubles `{`, `}` and `%`, which the `@logtape/fastify` adapter and LogTape would

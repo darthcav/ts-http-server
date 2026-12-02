@@ -17,10 +17,10 @@ A TypeScript wrapper HTTP server for Node.js >= 26 based upon [Fastify](https://
 - Error responses never expose internal error messages: Boom errors keep their client-facing
   payload, and any other error answers with its status reason phrase only (e.g. `400 Bad Request`
   for an invalid JSON body)
-- Access logging via `onResponse` hook — `info` for 2xx/3xx, `error` for 4xx/5xx; client-supplied
-  text (URL, `Referer`, `User-Agent`, error messages) is logged literally, on one line. URLs are
-  logged without their query (shown as `?…`), and `Referer` as origin and path, since query strings
-  often carry tokens or personal data
+- Access logging via the `logRequest` (`debug`, as each request arrives) and `logResponse` hooks —
+  `info` for 2xx/3xx, `error` for 4xx/5xx; client-supplied text (URL, `Referer`, `User-Agent`, error
+  messages) is logged literally, on one line. URLs are logged without their query (shown as `?…`),
+  and `Referer` as origin and path, since query strings often carry tokens or personal data
 - Default plugin set: accepts, CORS, compression, ETag, Helmet CSP, a `Permissions-Policy` header,
   EJS views, static files, Swagger, and Swagger UI
 - Static files served from `src/public/`, except dotfiles and hidden directories (e.g. `.env`,
@@ -449,7 +449,7 @@ src/
   auth/             # Authentication utilities
   defaults/         # Default Fastify options, plugins, routes, and error handler
   handlers/         # Reusable route handlers (e.g. createMethodNotAllowedHandler)
-  hooks/            # Fastify hooks (preHandler, onResponse, auth)
+  hooks/            # Fastify hooks (logRequest, logResponse, auth)
   public/           # Static files (favicon.ico, js/, vendor/ with Bootstrap's CSS)
   views/            # EJS views (layout.ejs, index.ejs, _error.ejs)
   __tests__/        # Test files

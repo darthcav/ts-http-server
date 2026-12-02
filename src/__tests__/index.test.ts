@@ -18,8 +18,8 @@ suite("index exports", () => {
             "defaultPlugins",
             "defaultRoutes",
             "definePlugin",
-            "onResponse",
-            "preHandler",
+            "logRequest",
+            "logResponse",
         ])
         for (const [name, value] of Object.entries(api)) {
             equal(typeof value, "function", name)

@@ -3,21 +3,20 @@ import { join } from "node:path"
 import { env } from "node:process"
 import { asString, isRuntimeObject } from "@darthcav/ts-utils/core"
 import FastifyAccepts from "@fastify/accepts"
-import FastifyCompress, { type FastifyCompressOptions } from "@fastify/compress"
-import FastifyCors, { type FastifyCorsOptions } from "@fastify/cors"
-import FastifyEtag, { type FastifyEtagOptions } from "@fastify/etag"
-import FastifyHelmet, { type FastifyHelmetOptions } from "@fastify/helmet"
-import FastifyStatic, { type FastifyStaticOptions } from "@fastify/static"
+import FastifyCompress from "@fastify/compress"
+import FastifyCors from "@fastify/cors"
+import FastifyEtag from "@fastify/etag"
+import FastifyHelmet from "@fastify/helmet"
+import FastifyStatic from "@fastify/static"
 import FastifySwagger, {
     type FastifyDynamicSwaggerOptions,
     type SwaggerTransform,
 } from "@fastify/swagger"
-import FastifySwaggerUi, {
-    type FastifySwaggerUiOptions,
-} from "@fastify/swagger-ui"
-import FastifyView, { type FastifyViewOptions } from "@fastify/view"
+import FastifySwaggerUi from "@fastify/swagger-ui"
+import FastifyView from "@fastify/view"
 import Ejs from "ejs"
 import { keycloakRealmUrl } from "../auth/keycloak.ts"
+import { definePlugin } from "../definePlugin.ts"
 import { matchAuthPaths } from "../hooks/authPreHandler.ts"
 import type {
     DefaultPluginsOptions,
@@ -159,32 +158,30 @@ export default function defaultPlugins(
     const srcDir = join(baseDir || join(import.meta.dirname, "..", ".."), "src")
     const viewsDir = join(srcDir, "views")
 
-    plugins.set("@fastify/accepts", {
-        plugin: FastifyAccepts,
-    })
-    plugins.set("@fastify/compress", {
-        plugin: FastifyCompress,
-        // Response compression stays global. Request decompression is opt-in
-        // per route (`decompress: {}`): bodyLimit does not bound inflation, so
-        // routes that never read a body (the CORS preflight, static files)
-        // must not inflate one. Brotli and zstd, with the highest ratios, are
-        // not accepted.
-        opts: {
+    plugins.set("@fastify/accepts", definePlugin(FastifyAccepts))
+    // Response compression stays global. Request decompression is opt-in
+    // per route (`decompress: {}`): bodyLimit does not bound inflation, so
+    // routes that never read a body (the CORS preflight, static files)
+    // must not inflate one. Brotli and zstd, with the highest ratios, are
+    // not accepted.
+    plugins.set(
+        "@fastify/compress",
+        definePlugin(FastifyCompress, {
             globalDecompression: false,
             requestEncodings: ["gzip", "deflate"],
-        } satisfies FastifyCompressOptions,
-    })
-    plugins.set("@fastify/cors", {
-        plugin: FastifyCors,
-        opts: { origin: false, ...opts.cors } satisfies FastifyCorsOptions,
-    })
-    plugins.set("@fastify/etag", {
-        plugin: FastifyEtag,
-        opts: { algorithm: "sha1" } satisfies FastifyEtagOptions,
-    })
-    plugins.set("@fastify/helmet", {
-        plugin: FastifyHelmet,
-        opts: {
+        }),
+    )
+    plugins.set(
+        "@fastify/cors",
+        definePlugin(FastifyCors, { origin: false, ...opts.cors }),
+    )
+    plugins.set(
+        "@fastify/etag",
+        definePlugin(FastifyEtag, { algorithm: "sha1" }),
+    )
+    plugins.set(
+        "@fastify/helmet",
+        definePlugin(FastifyHelmet, {
             global: true,
             contentSecurityPolicy: {
                 // The views load everything from the server (Bootstrap is
@@ -206,11 +203,11 @@ export default function defaultPlugins(
                 maxAge: 31536000,
                 includeSubDomains: true,
             },
-        } satisfies FastifyHelmetOptions,
-    })
-    plugins.set("@fastify/view", {
-        plugin: FastifyView,
-        opts: {
+        }),
+    )
+    plugins.set(
+        "@fastify/view",
+        definePlugin(FastifyView, {
             engine: { ejs: Ejs },
             root: viewsDir,
             // Each view renders inside the layout, which holds the page
@@ -220,23 +217,26 @@ export default function defaultPlugins(
                 : {}),
             // The views read `pkg` fields, so it is never undefined.
             defaultContext: { pkg: locals.pkg ?? {}, docs, production },
-        } satisfies FastifyViewOptions,
-    })
-    plugins.set("@fastify/static", {
-        plugin: FastifyStatic,
-        opts: {
+        }),
+    )
+    plugins.set(
+        "@fastify/static",
+        definePlugin(FastifyStatic, {
             root: join(srcDir, "public"),
             prefix: "/",
-        } satisfies FastifyStaticOptions,
-    })
+        }),
+    )
     if (docs) {
-        plugins.set("@fastify/swagger", {
-            plugin: FastifySwagger,
-            opts: swaggerOptions(locals, opts.keycloakAuth),
-        })
-        plugins.set("@fastify/swagger-ui", {
-            plugin: FastifySwaggerUi,
-            opts: {
+        plugins.set(
+            "@fastify/swagger",
+            definePlugin(
+                FastifySwagger,
+                swaggerOptions(locals, opts.keycloakAuth),
+            ),
+        )
+        plugins.set(
+            "@fastify/swagger-ui",
+            definePlugin(FastifySwaggerUi, {
                 routePrefix: "/docs",
                 // A CSP for the `/docs` routes only, so the global Helmet
                 // policy can stay strict.
@@ -250,8 +250,8 @@ export default function defaultPlugins(
                     layout: "BaseLayout",
                     tryItOutEnabled: false,
                 },
-            } satisfies FastifySwaggerUiOptions,
-        })
+            }),
+        )
     }
 
     return plugins

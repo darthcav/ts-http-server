@@ -8,6 +8,7 @@ import defaultErrorHandler from "./defaults/defaultErrorHandler.ts"
 import defaultFastifyOptions from "./defaults/defaultFastifyOptions.ts"
 import defaultPlugins from "./defaults/defaultPlugins.ts"
 import defaultRoutes from "./defaults/defaultRoutes.ts"
+import { definePlugin } from "./definePlugin.ts"
 import { createMethodNotAllowedHandler } from "./handlers/methodNotAllowedHandler.ts"
 import { createAuthPreHandler } from "./hooks/authPreHandler.ts"
 import onResponse from "./hooks/onResponse.ts"
@@ -37,6 +38,7 @@ export {
     defaultFastifyOptions,
     defaultPlugins,
     defaultRoutes,
+    definePlugin,
     launcher,
     onResponse,
     preHandler,

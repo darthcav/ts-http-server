@@ -16,6 +16,7 @@ suite("index exports", () => {
             "defaultFastifyOptions",
             "defaultPlugins",
             "defaultRoutes",
+            "definePlugin",
             "launcher",
             "onResponse",
             "preHandler",

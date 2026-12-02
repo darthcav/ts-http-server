@@ -44,7 +44,8 @@ rules in this file take precedence for anything specific to this repository.
 - `src/defaults/` holds the defaults callers use or replace (`defaultFastifyOptions`,
   `defaultPlugins`, `defaultRoutes`, `defaultErrorHandler`); `src/hooks/` the access-log hooks
   (`preHandler`, `onResponse`) and `createAuthPreHandler`; `src/handlers/` the 405 handler factory;
-  `src/auth/keycloak.ts` `createKeycloakVerifier`; `src/types.ts` the shared types.
+  `src/auth/keycloak.ts` `createKeycloakVerifier`; `src/definePlugin.ts` `definePlugin`, which
+  creates the entries of the plugins `Map`; `src/types.ts` the shared types.
 - `src/start.ts` is the application entry point (`npm start` and the Docker image): it reads the
   environment with `readConfig(env)` from `src/config.ts`, builds the launcher options with
   `createAppOptions(config, logger)` from `src/app.ts`, and runs the launcher inside `main()` from
@@ -180,8 +181,9 @@ code and tests, build paths with `node:path` and temporary folders with `os.tmpd
   default export, except for the `create…` factories and `readConfig`, which are named exports;
   `src/index.ts` re-exports the public API by name.
 - Prefer existing APIs (Node.js built-ins, Fastify, the plugins, `@hapi/boom`, `jose`,
-  `@darthcav/ts-utils`) over hand-written equivalents, and narrow, typed code over casts: check
-  plugin options with `satisfies` against the plugin's own options type.
+  `@darthcav/ts-utils`) over hand-written equivalents, and narrow, typed code over casts: create
+  plugin entries with `definePlugin()`, which checks the options against the plugin's own options
+  type.
 
 ## Module Conventions
 

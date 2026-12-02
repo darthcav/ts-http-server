@@ -85,6 +85,23 @@ main(pkg.name, logger, {
 })
 ```
 
+### Plugins
+
+`launcher` registers the entries of its `plugins` `Map` in order. Create an entry with
+`definePlugin(plugin, opts)`: it checks `opts` against the plugin's own options type, so a
+misspelled or mistyped option does not compile.
+
+```ts
+import FastifyRateLimit from "@fastify/rate-limit"
+import { defaultPlugins, definePlugin } from "@darthcav/ts-http-server"
+
+const plugins = defaultPlugins({ locals })
+plugins.set("@fastify/rate-limit", definePlugin(FastifyRateLimit, { max: 100, timeWindow: "1 minute" }))
+```
+
+An entry is a plain `{ plugin, opts }` object, so the options of a default plugin can be read and
+replaced (see the `dotfiles` example below); options changed that way are not checked.
+
 ### Locals
 
 `locals` (`LauncherLocals`) holds the settings of the server (`pkg`, `host`, `port`,
@@ -392,6 +409,7 @@ src/
   start.ts          # Application entry point
   app.ts            # Launcher options of the application, used by start.ts
   config.ts         # Environment variable parser used by start.ts
+  definePlugin.ts   # Typed plugin entries for the plugins Map
   escapeLogText.ts  # Escapes client and error text in log messages
   launcher.ts       # Application launcher (returns FastifyInstance)
   types.ts          # Shared type definitions

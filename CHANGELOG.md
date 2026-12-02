@@ -217,6 +217,8 @@ Bootstrap from the package instead of a CDN.
 - `PackageMetadata`, the type of `LauncherLocals.pkg`, with `name`, `version` and `description`
   typed `string`. The default routes and the OpenAPI document leave out a `name`, `version` or
   `description` that is not a string; `/health` sent it as is before
+- `definePlugin(plugin, opts)` creates an entry of the plugins `Map`, checking `opts` against the
+  plugin's own options type; `defaultPlugins()` uses it
 
 ### Fixed
 

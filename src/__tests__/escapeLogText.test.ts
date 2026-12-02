@@ -10,6 +10,7 @@ import {
     reset,
 } from "@logtape/logtape"
 import type { FastifyInstance, RouteOptions } from "fastify"
+import { definePlugin } from "../definePlugin.ts"
 import escapeLogText from "../escapeLogText.ts"
 import type { FSTPlugin } from "../types.ts"
 import { startServer } from "./helpers.ts"
@@ -97,7 +98,7 @@ suite("log lines with client input [HTTP]", () => {
         ;({ server, base, port } = await startServer({
             logger: getLogger(["test-app"]),
             plugins: new Map<string, FSTPlugin>([
-                ["@fastify/accepts", { plugin: FastifyAccepts }],
+                ["@fastify/accepts", definePlugin(FastifyAccepts)],
             ]),
             routes,
         }))

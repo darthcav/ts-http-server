@@ -4,6 +4,7 @@ import { getDummyLogger } from "@darthcav/ts-utils"
 import FastifyAccepts from "@fastify/accepts"
 import { tooManyRequests, unauthorized } from "@hapi/boom"
 import type { FastifyInstance, RouteOptions } from "fastify"
+import { definePlugin } from "../definePlugin.ts"
 import type { FSTPlugin } from "../types.ts"
 import {
     type ErrorBody,
@@ -25,7 +26,7 @@ function errorWithStatus(statusCode: number, message: string): never {
 }
 
 const plugins = new Map<string, FSTPlugin>([
-    ["@fastify/accepts", { plugin: FastifyAccepts }],
+    ["@fastify/accepts", definePlugin(FastifyAccepts)],
 ])
 
 const routes = new Map<string, RouteOptions>([

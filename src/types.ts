@@ -100,20 +100,25 @@ export interface ServerLocals {
 }
 
 /**
- * Bearer-token authentication settings, shared by {@link createServer}
- * (which enforces them) and {@link defaultPlugins} (which documents them
- * in the OpenAPI document).
+ * Bearer-token authentication settings of {@link createServer} and
+ * {@link createAuthPreHandler}. {@link defaultPlugins} takes the same
+ * object to document the protected routes in the OpenAPI document.
  */
 export type AuthOptions = {
     /**
      * Picomatch glob patterns for the routes that require bearer-token
-     * authentication through the `verifyToken` decorator. They are matched
+     * authentication through `verifyToken`. They are matched
      * against the route's URL pattern (e.g. `/api/users/:id`), not the
      * request path. When empty, authentication is disabled.
      *
      * Example: `["/api/**"]`
      */
     paths: readonly string[]
+    /**
+     * Verifies the `Authorization` header of each request to a protected
+     * route, e.g. {@link createKeycloakVerifier}.
+     */
+    verifyToken: TokenVerifier
     /**
      * Protection-space label used in the `WWW-Authenticate` challenge (RFC 6750).
      * Typically the Keycloak realm name. Defaults to `"api"` when omitted.
@@ -154,13 +159,6 @@ export type ServerOptions = {
      * iterable of `[name, value]` pairs.
      */
     decorators?: ReadonlyMap<string, unknown>
-    /**
-     * Token verifier registered as the `verifyToken` Fastify decorator.
-     *
-     * When omitted and `auth` protects routes, they all respond with
-     * `401 Unauthorized`.
-     */
-    verifyToken?: TokenVerifier
     /** Optional Fastify server options (merged over {@link defaultFastifyOptions}). */
     opts?: FastifyServerOptions
 }
@@ -259,11 +257,11 @@ export type DefaultPluginsOptions = {
      */
     locals: ServerLocals
     /**
-     * The authentication settings given to {@link createServer}. The
-     * operations of the routes that `auth.paths` protects get a `401`
-     * response in the OpenAPI document.
+     * The authentication settings given to {@link createServer}; only
+     * `paths` is read. The operations of the routes that `auth.paths`
+     * protects get a `401` response in the OpenAPI document.
      */
-    auth?: AuthOptions
+    auth?: Pick<AuthOptions, "paths">
     /**
      * Optional base directory whose `src/` folder holds the `views/` and
      * `public/` folders; defaults to the package's own `src/`.
@@ -295,19 +293,18 @@ export type DefaultPluginsOptions = {
 }
 
 /**
- * Fastify module augmentation that exposes {@link ServerLocals} and the
- * {@link TokenVerifier} as first-class decorators on every `FastifyInstance`.
+ * Fastify module augmentation that exposes {@link ServerLocals} as a
+ * first-class decorator on every `FastifyInstance`.
  *
- * Both are registered in {@link createServer} via `fastify.decorate(...)`. The
- * augmentation is intentional: route handlers and hooks reach them as
- * `request.server.locals` and `request.server.verifyToken` without casts.
- * It applies to every Fastify instance of a program that imports this
- * package, including instances `createServer` did not create, which do not have
- * them. `locals` is `readonly`: replace its fields, not the object.
+ * It is registered in {@link createServer} via `fastify.decorate(...)`. The
+ * augmentation is intentional: route handlers and hooks reach it as
+ * `request.server.locals` without casts. It applies to every Fastify
+ * instance of a program that imports this package, including instances
+ * `createServer` did not create, which do not have it. `locals` is
+ * `readonly`: replace its fields, not the object.
  */
 declare module "fastify" {
     interface FastifyInstance {
         readonly locals: ServerLocals
-        verifyToken: TokenVerifier
     }
 }

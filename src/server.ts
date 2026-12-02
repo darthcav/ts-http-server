@@ -5,10 +5,7 @@ import defaultFastifyOptions from "./defaults/defaultFastifyOptions.ts"
 import { createAuthPreHandler } from "./hooks/authPreHandler.ts"
 import onResponse from "./hooks/onResponse.ts"
 import preHandler from "./hooks/preHandler.ts"
-import type { ServerOptions, TokenVerifier } from "./types.ts"
-
-/** The `verifyToken` decorator when none is given: rejects every token. */
-const denyAllTokens: TokenVerifier = async () => false
+import type { ServerOptions } from "./types.ts"
 
 /**
  * Creates a Fastify HTTP server with the given configuration, without
@@ -17,8 +14,7 @@ const denyAllTokens: TokenVerifier = async () => false
  * Steps performed:
  * 1. Creates a `FastifyInstance` from {@link defaultFastifyOptions} merged with `opts`,
  *    and caps its connections at `maxConnections` (default `10000`).
- * 2. Decorates the instance with `locals`, `verifyToken` (rejecting every
- *    token when omitted), and any extra `decorators`.
+ * 2. Decorates the instance with `locals` and any extra `decorators`.
  * 3. Registers the `plugins` in their `Map` order, then the `routes` in
  *    theirs, in the root scope. The routes are added once the plugins have
  *    loaded, so plugin `onRoute` hooks (e.g. per-route `helmet` or
@@ -47,7 +43,6 @@ export function createServer({
     plugins,
     routes,
     decorators,
-    verifyToken,
     opts,
 }: ServerOptions): FastifyInstance {
     const fastify = Fastify({
@@ -57,7 +52,6 @@ export function createServer({
     fastify.server.maxConnections = maxConnections ?? 10_000
 
     fastify.decorate("locals", locals)
-    fastify.decorate("verifyToken", verifyToken ?? denyAllTokens)
 
     for (const [key, value] of decorators ?? []) {
         fastify.decorate(key, value)
@@ -89,10 +83,7 @@ export function createServer({
     // onRequest, not preHandler: the body of an unauthenticated request must
     // not be parsed, decompressed or validated (a 400 would answer first).
     if (auth?.paths.length) {
-        fastify.addHook(
-            "onRequest",
-            createAuthPreHandler(auth.paths, auth.realm),
-        )
+        fastify.addHook("onRequest", createAuthPreHandler(auth))
     }
 
     fastify.addHook("preHandler", preHandler)

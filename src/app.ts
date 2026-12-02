@@ -5,14 +5,18 @@ import { compact } from "./compact.ts"
 import type { AppConfig } from "./config.ts"
 import defaultPlugins from "./defaults/defaultPlugins.ts"
 import defaultRoutes from "./defaults/defaultRoutes.ts"
-import type { ServerOptions } from "./types.ts"
+import type { ServerOptions, TokenVerifier } from "./types.ts"
+
+/** The verifier without a Keycloak configuration: rejects every token. */
+const denyAllTokens: TokenVerifier = async () => false
 
 /**
  * Builds the `createServer()` options of the bundled application
  * (`npm start` and the Docker image) from its configuration: the package's
  * `locals`, the auth settings, {@link defaultPlugins},
  * {@link defaultRoutes} with the configured `NODE_ENV`, the `trustProxy`
- * option, and a Keycloak `verifyToken` when Keycloak is configured. Logs the
+ * option, and a Keycloak `verifyToken` when Keycloak is configured (one
+ * rejecting every token otherwise, as the configuration warns). Logs the
  * configuration warnings at `warn` level.
  *
  * Not re-exported from `src/index.ts`: it is the wiring of `src/start.ts`,
@@ -33,7 +37,17 @@ export function createAppOptions(
 
     const { authPaths, authRealm, keycloakAuth, docs, trustProxy } = config
     const locals = { pkg }
-    const auth = authPaths && compact({ paths: authPaths, realm: authRealm })
+    const auth =
+        authPaths &&
+        compact({
+            paths: authPaths,
+            realm: authRealm,
+            verifyToken: keycloakAuth
+                ? createKeycloakVerifier(keycloakAuth, {
+                      logger: logger.getChild("keycloak"),
+                  })
+                : denyAllTokens,
+        })
 
     return compact({
         logger,
@@ -42,10 +56,5 @@ export function createAppOptions(
         plugins: defaultPlugins(compact({ locals, auth, keycloakAuth, docs })),
         routes: defaultRoutes({ nodeEnv: config.nodeEnv }),
         opts: trustProxy === undefined ? undefined : { trustProxy },
-        verifyToken:
-            keycloakAuth &&
-            createKeycloakVerifier(keycloakAuth, {
-                logger: logger.getChild("keycloak"),
-            }),
     })
 }

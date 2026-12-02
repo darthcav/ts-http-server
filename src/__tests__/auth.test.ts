@@ -7,6 +7,9 @@ import defaultRoutes from "../defaults/defaultRoutes.ts"
 import { createAuthPreHandler } from "../hooks/authPreHandler.ts"
 import { isErrorBody, isMessageBody, readJson, startServer } from "./helpers.ts"
 
+/** A verifier that rejects every token. */
+const denyAllTokens = async (): Promise<boolean> => false
+
 suite("auth [HTTP] with auth.paths=['/api/**'] and mock verifyToken", () => {
     const testLogger = getDummyLogger()
 
@@ -31,7 +34,7 @@ suite("auth [HTTP] with auth.paths=['/api/**'] and mock verifyToken", () => {
         ;({ server, base } = await startServer({
             logger: testLogger,
             locals,
-            auth: { paths: ["/api/**"] },
+            auth: { paths: ["/api/**"], verifyToken },
             plugins,
             routes: defaultRoutes()
                 .set("DOT_SEGMENT", {
@@ -51,7 +54,6 @@ suite("auth [HTTP] with auth.paths=['/api/**'] and mock verifyToken", () => {
                     },
                     handler: async () => ({ created: true }),
                 }),
-            verifyToken,
         }))
     })
 
@@ -230,7 +232,11 @@ suite("auth [HTTP] with auth.paths and a custom auth.realm", () => {
         ;({ server, base } = await startServer({
             logger: testLogger,
             locals,
-            auth: { paths: ["/api/**"], realm: 'my "quoted" \\ realm' },
+            auth: {
+                paths: ["/api/**"],
+                realm: 'my "quoted" \\ realm',
+                verifyToken: denyAllTokens,
+            },
             plugins,
             routes: defaultRoutes(),
         }))
@@ -254,12 +260,21 @@ suite("auth [HTTP] with auth.paths and a custom auth.realm", () => {
     test("createAuthPreHandler rejects a realm a header cannot carry", () => {
         for (const realm of ["a\nb", "a\x00b", "a\u{20ac}b"]) {
             throws(
-                () => createAuthPreHandler(["/api/**"], realm),
+                () =>
+                    createAuthPreHandler({
+                        paths: ["/api/**"],
+                        realm,
+                        verifyToken: denyAllTokens,
+                    }),
                 /The auth realm holds a character an HTTP header cannot carry/,
             )
         }
         // Latin-1 letters are fine.
-        createAuthPreHandler(["/api/**"], "Zürich")
+        createAuthPreHandler({
+            paths: ["/api/**"],
+            realm: "Zürich",
+            verifyToken: denyAllTokens,
+        })
     })
 })
 
@@ -274,10 +289,12 @@ suite("auth [HTTP] with auth.paths=['/**']", () => {
     before(async () => {
         ;({ server, base } = await startServer({
             locals,
-            auth: { paths: ["/**"] },
+            auth: {
+                paths: ["/**"],
+                verifyToken: async (header) => header === "Bearer test-token",
+            },
             plugins: defaultPlugins({ locals, docs: false }),
             routes: defaultRoutes(),
-            verifyToken: async (header) => header === "Bearer test-token",
         }))
     })
 
@@ -327,15 +344,12 @@ suite("auth [HTTP] without auth (auth disabled)", () => {
 
     before(async () => {
         const plugins = defaultPlugins({ locals })
-        // verifyToken always returns false — but auth is unset so it is never called
-        const verifyToken = async (): Promise<boolean> => false
 
         ;({ server, base } = await startServer({
             logger: testLogger,
             locals,
             plugins,
             routes: defaultRoutes(),
-            verifyToken,
         }))
     })
 

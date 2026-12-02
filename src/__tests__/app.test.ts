@@ -41,18 +41,29 @@ suite("createAppOptions", () => {
         ok(options.plugins.has("@fastify/static"))
         ok(options.routes.has("HEALTH"))
         equal(options.opts, undefined)
-        equal(options.verifyToken, undefined)
     })
 
     test("passes the auth, Keycloak, proxy and docs settings on", () => {
         const options = createAppOptions(full, getDummyLogger())
 
         deepEqual(options.locals, { pkg })
-        deepEqual(options.auth, { paths: ["/api/**"], realm: "my-realm" })
+        deepEqual(options.auth?.paths, ["/api/**"])
+        equal(options.auth?.realm, "my-realm")
+        // The Keycloak verifier.
+        equal(options.auth?.verifyToken.name, "verifyToken")
         deepEqual(options.opts, { trustProxy: "10.0.0.0/8" })
-        equal(typeof options.verifyToken, "function")
         // docs: true adds Swagger whatever NODE_ENV is.
         ok(options.plugins.has("@fastify/swagger"))
+    })
+
+    test("rejects every token when the auth paths come without Keycloak", async () => {
+        const { auth } = createAppOptions(
+            { ...minimal, authPaths: ["/api/**"] },
+            getDummyLogger(),
+        )
+
+        deepEqual(Object.keys(auth ?? {}).sort(), ["paths", "verifyToken"])
+        equal(await auth?.verifyToken("Bearer anything"), false)
     })
 
     test("logs each configuration warning", (t) => {

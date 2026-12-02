@@ -59,8 +59,11 @@ suite("readonly array parameters", () => {
         const healthChecks: readonly HealthCheck[] = [
             { name: "self", run: () => ({ status: "pass" }) },
         ]
-        const auth: AuthOptions = { paths: authPaths }
-        equal(typeof createAuthPreHandler(authPaths), "function")
+        const auth: AuthOptions = {
+            paths: authPaths,
+            verifyToken: async () => false,
+        }
+        equal(typeof createAuthPreHandler(auth), "function")
         equal(typeof createMethodNotAllowedHandler(methods), "function")
         equal(defaultRoutes({ healthChecks }).has("HEALTH"), true)
         equal(auth.paths, authPaths)

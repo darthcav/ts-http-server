@@ -43,6 +43,12 @@ and several public types change incompatibly: read **Breaking changes** before u
   and `defaultPlugins()`, an `AuthOptions` object (`{ paths, realm }`), and `locals.maxConnections`
   becomes the `maxConnections` option of `createServer()`. Pass the same `auth` to both, so the
   OpenAPI document marks the routes the hook protects
+- The token verifier is part of `auth`: `AuthOptions.verifyToken` (required) replaces the
+  `verifyToken` option of `createServer()`, and the `verifyToken` decorator and its
+  `FastifyInstance` augmentation are removed; the auth hook calls the verifier it was given.
+  `createAuthPreHandler(authPaths, realm)` becomes
+  `createAuthPreHandler({ paths, verifyToken, realm })`. `DefaultPluginsOptions.auth` reads only
+  `paths`, so the same `auth` object can be passed to it
 - The `FSTPlugin` type is renamed `PluginEntry`; its shape is unchanged
 
 ### Security
@@ -313,8 +319,9 @@ and several public types change incompatibly: read **Breaking changes** before u
 - `readConfig()`: one small parser per environment variable group instead of one long function
 - `defaultRoutes`: the `/health` status is the worst check status by rank, in the same pass that
   groups the checks, instead of a separate `worstStatus()` comparison
-- `createServer`: the default `verifyToken` is a named `denyAllTokens` function, and `decorators` is
-  typed as a `ReadonlyMap` and iterated without the `instanceof Map` check
+- `createServer`: `decorators` is typed as a `ReadonlyMap` and iterated without the `instanceof Map`
+  check. The bundled server passes a named `denyAllTokens` verifier when `API_AUTH_PATHS` is set
+  without a complete Keycloak configuration
 - `src/start.ts` only reads the environment, creates the server and listens in `main()`; the server
   options (locals, plugins, routes, `trustProxy`, the Keycloak verifier, and the configuration
   warnings) are built by `createAppOptions(config, logger)` in the new `src/app.ts`, which is not

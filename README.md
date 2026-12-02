@@ -116,10 +116,10 @@ declare module "@darthcav/ts-http-server" {
 }
 ```
 
-The package augments Fastify's `FastifyInstance` with `locals` (`readonly`) and `verifyToken` on
-purpose, so handlers and hooks reach them without casts. The augmentation applies to every Fastify
-instance of a program that imports the package, including instances that `createServer` did not
-create, which do not have them.
+The package augments Fastify's `FastifyInstance` with `locals` (`readonly`) on purpose, so handlers
+and hooks reach it without casts. The augmentation applies to every Fastify instance of a program
+that imports the package, including instances that `createServer` did not create, which do not have
+it.
 
 ### Views, static files, and OpenAPI document
 
@@ -301,16 +301,16 @@ const keycloakAuth: KeycloakAuthConfig = {
     clientId: process.env["KEYCLOAK_CLIENT_ID"] ?? "",   // verified as the token audience
 }
 
-const verifyToken = createKeycloakVerifier(keycloakAuth, { logger })
 const locals = { pkg }
 const auth: AuthOptions = {
     paths: ["/api/**"],
+    verifyToken: createKeycloakVerifier(keycloakAuth, { logger }),
     realm: keycloakAuth.realm,   // used in WWW-Authenticate challenge
 }
 const plugins = defaultPlugins({ locals, auth, keycloakAuth })   // documents the security scheme
 const routes = defaultRoutes()
 
-const fastify = createServer({ logger, locals, auth, plugins, routes, verifyToken })
+const fastify = createServer({ logger, locals, auth, plugins, routes })
 ```
 
 When `auth.paths` is set, every request to a route whose URL pattern (e.g. `/api/users/:id`, not the
@@ -337,10 +337,11 @@ the raw `Authorization` header value and should return `true` to allow the reque
 reject it with 401:
 
 ```ts
-const verifyToken = async (authorizationHeader: string | undefined): Promise<boolean> => {
-    return authorizationHeader === "Bearer my-static-token"
+const auth: AuthOptions = {
+    paths: ["/api/**"],
+    verifyToken: async (authorizationHeader) => authorizationHeader === "Bearer my-static-token",
 }
-const fastify = createServer({ logger, locals, auth, plugins, routes, verifyToken })
+const fastify = createServer({ logger, locals, auth, plugins, routes })
 ```
 
 ## Getting Started

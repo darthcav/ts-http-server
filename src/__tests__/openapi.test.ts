@@ -7,6 +7,7 @@ import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
 import { shareSchemas } from "../defaults/routeSchemas.ts"
 import type {
+    AuthOptions,
     DefaultPluginsOptions,
     HealthCheckResult,
     ServerLocals,
@@ -101,10 +102,18 @@ const METHODS = [
     "put",
 ] as const
 
+/** Protects `/api/**`, rejecting every token. */
+const protectApi: AuthOptions = {
+    paths: ["/api/**"],
+    verifyToken: async () => false,
+}
+
 /** Starts a server with the default plugins and routes, docs on. */
 async function serve(
     locals: ServerLocals,
-    options: Omit<DefaultPluginsOptions, "locals" | "docs"> = {},
+    options: Omit<DefaultPluginsOptions, "locals" | "docs" | "auth"> & {
+        auth?: AuthOptions
+    } = {},
     extraRoutes: [string, RouteOptions][] = [],
 ): Promise<{ server: FastifyInstance; document: OpenApiDocument }> {
     const { server } = await startServer({
@@ -239,7 +248,7 @@ suite("OpenAPI document [HTTP] with auth", () => {
     test("documents the 401 and the security of the protected operations only", async (t) => {
         const { server, document } = await serve(
             { pkg },
-            { auth: { paths: ["/api/**"] }, keycloakAuth },
+            { auth: protectApi, keycloakAuth },
         )
         t.after(() => server.close())
 
@@ -266,10 +275,7 @@ suite("OpenAPI document [HTTP] with auth", () => {
     })
 
     test("documents the 401 without a security scheme when Keycloak is not configured", async (t) => {
-        const { server, document } = await serve(
-            {},
-            { auth: { paths: ["/api/**"] } },
-        )
+        const { server, document } = await serve({}, { auth: protectApi })
         t.after(() => server.close())
 
         equal(document.components.securitySchemes, undefined)
@@ -285,49 +291,45 @@ suite("OpenAPI document [HTTP] with auth", () => {
             type: "object",
             properties: { reason: { type: "string" } },
         }
-        const { server, document } = await serve(
-            {},
-            { auth: { paths: ["/api/**"] } },
+        const { server, document } = await serve({}, { auth: protectApi }, [
             [
-                [
-                    "ITEMS",
-                    {
-                        method: "GET",
-                        url: "/api/items",
-                        schema: {
-                            response: {
-                                400: {
-                                    description: "Bad item",
-                                    content: {
-                                        "application/json": {
-                                            schema: ownError,
-                                        },
+                "ITEMS",
+                {
+                    method: "GET",
+                    url: "/api/items",
+                    schema: {
+                        response: {
+                            400: {
+                                description: "Bad item",
+                                content: {
+                                    "application/json": {
+                                        schema: ownError,
                                     },
                                 },
                             },
                         },
-                        handler: async () => [],
                     },
-                ],
-                [
-                    "NO_SCHEMA",
-                    {
-                        method: "GET",
-                        url: "/api/plain",
-                        handler: async () => "",
-                    },
-                ],
-                [
-                    "HIDDEN",
-                    {
-                        method: "GET",
-                        url: "/api/hidden",
-                        schema: { hide: true },
-                        handler: async () => "",
-                    },
-                ],
+                    handler: async () => [],
+                },
             ],
-        )
+            [
+                "NO_SCHEMA",
+                {
+                    method: "GET",
+                    url: "/api/plain",
+                    handler: async () => "",
+                },
+            ],
+            [
+                "HIDDEN",
+                {
+                    method: "GET",
+                    url: "/api/hidden",
+                    schema: { hide: true },
+                    handler: async () => "",
+                },
+            ],
+        ])
         t.after(() => server.close())
 
         const items = document.paths["/api/items"]?.["get"]?.responses

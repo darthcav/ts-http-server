@@ -31,18 +31,23 @@ function toError(thrown: unknown): Error & { statusCode?: unknown } {
     return error
 }
 
+/** The JSON body of an error response, as Boom's `output.payload`. */
+type ErrorBody = { statusCode: number; error: string; message: string }
+
+/**
+ * Sends an error response in the format the request accepts: the
+ * `_error` view for HTML, `body` for JSON, and `plainText` otherwise.
+ * The page shows `body.statusCode` and `body.message`.
+ */
 async function sendError(
-    reply: FastifyReply,
     request: FastifyRequest,
-    accept: ReturnType<FastifyRequest["accepts"]>,
-    status: number,
-    message: string,
-    jsonBody: unknown,
-    plainText: string,
+    reply: FastifyReply,
+    { body, plainText }: { body: ErrorBody; plainText: string },
 ): Promise<void> {
+    const { statusCode: status, message } = body
     // Error responses describe one request: no cache may keep or reuse them.
     reply.header("cache-control", "no-store")
-    switch (accept.type(["html", "json"])) {
+    switch (request.accepts().type(["html", "json"])) {
         case "html":
             try {
                 const html = await reply.viewAsync("_error", {
@@ -62,7 +67,7 @@ async function sendError(
                 return reply.type("text/plain").send(plainText)
             }
         case "json":
-            return reply.type("application/json").send(jsonBody)
+            return reply.type("application/json").send(body)
         default:
             return reply.type("text/plain").send(plainText)
     }
@@ -106,7 +111,6 @@ export default async function defaultErrorHandler(
     request: FastifyRequest,
     reply: FastifyReply,
 ): Promise<void> {
-    const accept = request.accepts()
     const error = toError(thrown)
 
     if (isBoom(error)) {
@@ -119,15 +123,10 @@ export default async function defaultErrorHandler(
             )
         }
         reply.status(statusCode).headers(headers)
-        return sendError(
-            reply,
-            request,
-            accept,
-            statusCode,
-            payload.message,
-            payload,
-            `${payload.error} :: ${payload.message}`,
-        )
+        return sendError(request, reply, {
+            body: payload,
+            plainText: `${payload.error} :: ${payload.message}`,
+        })
     }
 
     // The same status precedence as Fastify's own error handler.
@@ -146,13 +145,8 @@ export default async function defaultErrorHandler(
     const safeMessage =
         STATUS_CODES[status] ??
         (status < 500 ? "Bad Request" : "Internal Server Error")
-    return sendError(
-        reply,
-        request,
-        accept,
-        status,
-        safeMessage,
-        { statusCode: status, error: safeMessage, message: safeMessage },
-        safeMessage,
-    )
+    return sendError(request, reply, {
+        body: { statusCode: status, error: safeMessage, message: safeMessage },
+        plainText: safeMessage,
+    })
 }

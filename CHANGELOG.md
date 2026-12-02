@@ -301,6 +301,8 @@ Bootstrap from the package instead of a CDN.
   helper instead of `...(x ? { key: x } : {})` spreads
 - `src/index.ts` re-exports the public API directly (`export { default as launcher } from …`)
   instead of importing every binding first
+- `defaultErrorHandler`: the internal `sendError()` takes the error body and plain text in an
+  options object instead of seven positional parameters
 
 ### Tests
 

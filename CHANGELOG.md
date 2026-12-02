@@ -265,6 +265,9 @@ Bootstrap from the package instead of a CDN.
   their `GET` and `405` routes, and the OpenAPI document lists `OPTIONS /api/`
 - `GET /api/` answered `Welcome to the index page of the server API :: undefined` without
   `locals.pkg.name`; the message now leaves the name out
+- `keycloakRealmUrl()` drops every trailing slash of the Keycloak URL, not only the last one:
+  `KEYCLOAK_URL=https://host//` gave the issuer `https://host//realms/<realm>`, which no token
+  matched
 
 ### Refactored
 

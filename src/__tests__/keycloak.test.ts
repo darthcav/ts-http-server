@@ -479,4 +479,11 @@ suite("keycloakRealmUrl", () => {
             "https://example.com/auth/realms/r",
         )
     })
+
+    test("drops every trailing slash, so the issuer has no empty segment", () => {
+        equal(
+            keycloakRealmUrl({ url: "https://example.com//", realm: "r" }),
+            "https://example.com/realms/r",
+        )
+    })
 })

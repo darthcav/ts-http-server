@@ -45,8 +45,8 @@ function describe(error: unknown): string {
 
 /**
  * Returns the URL of a Keycloak realm, `<url>/realms/<realm>`: the issuer of
- * its tokens and the base of its OpenID Connect endpoints. A trailing slash of
- * `config.url` is dropped, and its path (e.g. the `/auth` context path of
+ * its tokens and the base of its OpenID Connect endpoints. The trailing slashes
+ * of `config.url` are dropped, and its path (e.g. the `/auth` context path of
  * Keycloak deployments behind a path prefix) is kept.
  *
  * @param config - The Keycloak server URL and realm name.
@@ -55,7 +55,7 @@ function describe(error: unknown): string {
 export function keycloakRealmUrl(
     config: Pick<KeycloakAuthConfig, "url" | "realm">,
 ): string {
-    return `${config.url.replace(/\/$/, "")}/realms/${config.realm}`
+    return `${config.url.replace(/\/+$/, "")}/realms/${config.realm}`
 }
 
 /**

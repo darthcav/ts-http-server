@@ -31,7 +31,7 @@ const NO_CONTENT_PATHS = new Set([
  * the request ID assigned by Fastify.
  *
  * Browser probes for known paths (e.g. the Chromium DevTools discovery
- * request) get an empty `204 No Content` instead of being logged as 404
+ * request), with or without a query string, get an empty `204 No Content` instead of being logged as 404
  * errors.
  *
  * @param request - The incoming Fastify request to log.
@@ -45,7 +45,8 @@ export default async function preHandler(
         `Incoming request [${request.id}]: ${request.method} ${escapeLogText(logPath(request.url))} HTTP/${request.raw.httpVersion} from ${escapeLogText(request.ip)}`,
     )
 
-    if (NO_CONTENT_PATHS.has(request.url)) {
+    // Match the path only: a query string (`?v=1`) does not make it another probe.
+    if (NO_CONTENT_PATHS.has(request.url.replace(/\?.*/s, ""))) {
         await reply.code(204).send()
     }
 }

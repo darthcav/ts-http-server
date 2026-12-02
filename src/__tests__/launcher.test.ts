@@ -174,11 +174,13 @@ suite("launcher [HTTP]", () => {
     })
 
     test("GET Chromium DevTools probe → 204 empty (no 404 log)", async () => {
-        const res = await fetch(
-            `${base}/.well-known/appspecific/com.chrome.devtools.json`,
-        )
-        equal(res.status, 204)
-        equal(await res.text(), "")
+        for (const query of ["", "?v=1"]) {
+            const res = await fetch(
+                `${base}/.well-known/appspecific/com.chrome.devtools.json${query}`,
+            )
+            equal(res.status, 204, query)
+            equal(await res.text(), "")
+        }
     })
 
     test("GET /error → 500 JSON with generic message (no leak)", async () => {

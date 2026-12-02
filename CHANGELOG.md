@@ -268,6 +268,8 @@ Bootstrap from the package instead of a CDN.
 - `keycloakRealmUrl()` drops every trailing slash of the Keycloak URL, not only the last one:
   `KEYCLOAK_URL=https://host//` gave the issuer `https://host//realms/<realm>`, which no token
   matched
+- The Chromium DevTools probe gets its empty `204` also with a query string
+  (`/.well-known/appspecific/com.chrome.devtools.json?v=1`), instead of a logged `404`
 
 ### Refactored
 

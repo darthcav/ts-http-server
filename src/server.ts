@@ -5,7 +5,7 @@ import defaultFastifyOptions from "./defaults/defaultFastifyOptions.ts"
 import { createAuthPreHandler } from "./hooks/authPreHandler.ts"
 import onResponse from "./hooks/onResponse.ts"
 import preHandler from "./hooks/preHandler.ts"
-import type { LauncherOptions, TokenVerifier } from "./types.ts"
+import type { ServerOptions, TokenVerifier } from "./types.ts"
 
 /** The `verifyToken` decorator when none is given: rejects every token. */
 const denyAllTokens: TokenVerifier = async () => false
@@ -33,11 +33,11 @@ const denyAllTokens: TokenVerifier = async () => false
  *    `done(error)`, or logs the error when `done` is omitted; it never
  *    exits the process.
  *
- * @param opts - Options object configuring the server; see {@link LauncherOptions} for details.
+ * @param opts - Options object configuring the server; see {@link ServerOptions} for details.
  * @returns The `FastifyInstance`, right away, before it listens (e.g. to
  *   call `fastify.close()` on shutdown).
  */
-export default function launcher({
+export function createServer({
     logger,
     locals,
     plugins,
@@ -46,7 +46,7 @@ export default function launcher({
     verifyToken,
     opts,
     done,
-}: LauncherOptions): FastifyInstance {
+}: ServerOptions): FastifyInstance {
     const fastify = Fastify({
         ...defaultFastifyOptions(logger),
         ...opts,

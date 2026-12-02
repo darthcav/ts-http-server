@@ -5,10 +5,10 @@ import { compact } from "./compact.ts"
 import type { AppConfig } from "./config.ts"
 import defaultPlugins from "./defaults/defaultPlugins.ts"
 import defaultRoutes from "./defaults/defaultRoutes.ts"
-import type { LauncherOptions } from "./types.ts"
+import type { ServerOptions } from "./types.ts"
 
 /**
- * Builds the `launcher()` options of the bundled application (`npm start`
+ * Builds the `createServer()` options of the bundled application (`npm start`
  * and the Docker image) from its configuration: the package's `locals` with
  * the host, port and auth settings, {@link defaultPlugins},
  * {@link defaultRoutes} with the configured `NODE_ENV`, the `trustProxy`
@@ -20,12 +20,12 @@ import type { LauncherOptions } from "./types.ts"
  *
  * @param config - The configuration read by `readConfig(env)`.
  * @param logger - The application logger.
- * @returns The launcher options, without `done`.
+ * @returns The server options, without `done`.
  */
 export function createAppOptions(
     config: AppConfig,
     logger: Logger,
-): Omit<LauncherOptions, "done"> {
+): Omit<ServerOptions, "done"> {
     for (const warning of config.warnings) {
         logger.warn`Configuration warning: ${warning}`
     }

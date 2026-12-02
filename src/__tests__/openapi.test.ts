@@ -9,7 +9,7 @@ import { shareSchemas } from "../defaults/routeSchemas.ts"
 import type {
     DefaultPluginsOptions,
     HealthCheckResult,
-    LauncherLocals,
+    ServerLocals,
 } from "../types.ts"
 import {
     isAnything,
@@ -103,7 +103,7 @@ const METHODS = [
 
 /** Starts a server with the default plugins and routes, docs on. */
 async function serve(
-    locals: LauncherLocals,
+    locals: ServerLocals,
     options: Omit<DefaultPluginsOptions, "locals" | "docs"> = {},
     extraRoutes: [string, RouteOptions][] = [],
 ): Promise<{ server: FastifyInstance; document: OpenApiDocument }> {

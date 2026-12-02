@@ -4,7 +4,7 @@ import type { Logger } from "@logtape/logtape"
 import { type FastifyServerOptions, LogController } from "fastify"
 
 /**
- * Returns base `FastifyServerOptions` used as defaults in {@link launcher}.
+ * Returns base `FastifyServerOptions` used as defaults in {@link createServer}.
  *
  * Uses LogTape's `getLogTapeFastifyLogger` (at its default `info` level) as
  * `loggerInstance`, so that all Fastify internal logs are routed through

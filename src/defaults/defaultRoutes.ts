@@ -197,7 +197,7 @@ function requireType(request: FastifyRequest, type: "html" | "json"): void {
 }
 
 /**
- * Returns the default route map for use with {@link launcher}. The `GET`
+ * Returns the default route map for use with {@link createServer}. The `GET`
  * routes also answer `HEAD`, and their `DELETE`, `PATCH`, `POST`, `PUT` and
  * `OPTIONS` requests get a 405 with `Allow: GET, HEAD` (with `@fastify/cors`
  * allowing an origin, `OPTIONS` requests are its CORS preflight instead).
@@ -220,14 +220,14 @@ function requireType(request: FastifyRequest, type: "html" | "json"): void {
  * `GET /api/` and `GET /health` answer with `Cache-Control: no-store`: their
  * bodies describe the moment of the request.
  *
- * Authentication is not part of the routes: {@link launcher} adds the
+ * Authentication is not part of the routes: {@link createServer} adds the
  * {@link createAuthPreHandler} hook when `locals.authPaths` is set.
  *
  * @param opts - Optional configuration; see {@link DefaultRoutesOptions}.
  * @throws {RangeError} When `opts.healthCheckTimeout` is not an integer
  *   from 1 to 2147483647.
  * @returns A `Map` of route names to `RouteOptions`, suitable for passing as
- *   the `routes` field of {@link LauncherOptions}.
+ *   the `routes` field of {@link ServerOptions}.
  */
 export default function defaultRoutes(
     opts?: DefaultRoutesOptions,

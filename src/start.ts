@@ -4,7 +4,7 @@ import type { FastifyInstance } from "fastify"
 import pkg from "../package.json" with { type: "json" }
 import { createAppOptions } from "./app.ts"
 import { readConfig } from "./config.ts"
-import launcher from "./launcher.ts"
+import { createServer } from "./server.ts"
 
 const logger = await getConsoleLogger(pkg.name, "info")
 
@@ -17,7 +17,7 @@ let fastify: FastifyInstance | undefined
 main(pkg.name, logger, {
     launcher: () =>
         new Promise<void>((resolve, reject) => {
-            fastify = launcher({
+            fastify = createServer({
                 ...createAppOptions(readConfig(env), logger),
                 done: (error) => (error ? reject(error) : resolve()),
             })

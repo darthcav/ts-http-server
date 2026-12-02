@@ -10,7 +10,7 @@ import type {
 
 /**
  * A plugin entry combining a Fastify plugin function with its options,
- * stored in the plugins `Map` passed to {@link launcher}. Create it with
+ * stored in the plugins `Map` passed to {@link createServer}. Create it with
  * {@link definePlugin}, which checks the options against the plugin's own
  * options type.
  */
@@ -88,13 +88,13 @@ export type PackageMetadata = {
  *
  * ```ts
  * declare module "@darthcav/ts-http-server" {
- *     interface LauncherLocals {
+ *     interface ServerLocals {
  *         region: string
  *     }
  * }
  * ```
  */
-export interface LauncherLocals {
+export interface ServerLocals {
     /** Package metadata (e.g. contents of `package.json`). */
     pkg?: PackageMetadata
     /**
@@ -128,16 +128,16 @@ export interface LauncherLocals {
 }
 
 /**
- * Options passed to the {@link launcher} function.
+ * Options passed to the {@link createServer} function.
  */
-export type LauncherOptions = {
+export type ServerOptions = {
     /**
      * Application logger: Fastify logs under its category, and `listen`
      * errors are logged through it.
      */
     logger: Logger
     /** Application locals decorated onto the Fastify instance. */
-    locals: LauncherLocals
+    locals: ServerLocals
     /** Map of named plugins to register. */
     plugins: Map<string, PluginEntry>
     /** Map of named routes to register. */
@@ -159,7 +159,7 @@ export type LauncherOptions = {
     opts?: FastifyServerOptions
     /**
      * Optional callback invoked once the server is listening, or with the
-     * error when `listen` fails (e.g. `EADDRINUSE`). The launcher neither
+     * error when `listen` fails (e.g. `EADDRINUSE`). `createServer` neither
      * logs that error nor exits the process when `done` is given; without
      * `done`, it logs the error at `error` level.
      */
@@ -260,7 +260,7 @@ export type DefaultPluginsOptions = {
      * of the routes that `locals.authPaths` protects get a `401` response
      * in it.
      */
-    locals: LauncherLocals
+    locals: ServerLocals
     /**
      * Optional base directory whose `src/` folder holds the `views/` and
      * `public/` folders; defaults to the package's own `src/`.
@@ -292,19 +292,19 @@ export type DefaultPluginsOptions = {
 }
 
 /**
- * Fastify module augmentation that exposes {@link LauncherLocals} and the
+ * Fastify module augmentation that exposes {@link ServerLocals} and the
  * {@link TokenVerifier} as first-class decorators on every `FastifyInstance`.
  *
- * Both are registered in {@link launcher} via `fastify.decorate(...)`. The
+ * Both are registered in {@link createServer} via `fastify.decorate(...)`. The
  * augmentation is intentional: route handlers and hooks reach them as
  * `request.server.locals` and `request.server.verifyToken` without casts.
  * It applies to every Fastify instance of a program that imports this
- * package, including instances `launcher` did not create, which do not have
+ * package, including instances `createServer` did not create, which do not have
  * them. `locals` is `readonly`: replace its fields, not the object.
  */
 declare module "fastify" {
     interface FastifyInstance {
-        readonly locals: LauncherLocals
+        readonly locals: ServerLocals
         verifyToken: TokenVerifier
     }
 }

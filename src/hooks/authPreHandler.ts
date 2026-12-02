@@ -37,7 +37,7 @@ export function matchAuthPaths(
 /**
  * Creates a Fastify hook enforcing bearer-token authentication on the
  * routes whose URL pattern matches one of the given glob patterns.
- * {@link launcher} registers it globally as an `onRequest` hook when
+ * {@link createServer} registers it globally as an `onRequest` hook when
  * `locals.authPaths` is set, so a request is rejected before its body is
  * read, decompressed, or validated; register it as `onRequest` too when
  * adding it yourself.

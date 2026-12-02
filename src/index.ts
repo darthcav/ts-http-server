@@ -14,7 +14,7 @@ export { createMethodNotAllowedHandler } from "./handlers/methodNotAllowedHandle
 export { createAuthPreHandler } from "./hooks/authPreHandler.ts"
 export { default as onResponse } from "./hooks/onResponse.ts"
 export { default as preHandler } from "./hooks/preHandler.ts"
-export { default as launcher } from "./launcher.ts"
+export { createServer } from "./server.ts"
 export type {
     DefaultPluginsOptions,
     DefaultRoutesOptions,
@@ -23,9 +23,9 @@ export type {
     HealthStatus,
     KeycloakAuthConfig,
     KeycloakVerifierOptions,
-    LauncherLocals,
-    LauncherOptions,
     PackageMetadata,
     PluginEntry,
+    ServerLocals,
+    ServerOptions,
     TokenVerifier,
 } from "./types.ts"

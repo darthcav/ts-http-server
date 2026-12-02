@@ -33,7 +33,7 @@ A TypeScript wrapper HTTP server for Node.js >= 26 based upon [Fastify](https://
   `application/health+json` (IETF Health Check Response Format), with pluggable dependency checks
   that downgrade the status and return `503` on failure
 - A 120-second request timeout (`408 Request Timeout`), so a client that stalls its request cannot
-  hold the connection open (override it through the launcher's `opts`), and a cap of 10 000
+  hold the connection open (override it through the `opts` of `createServer`), and a cap of 10 000
   concurrent connections (`locals.maxConnections`), kept below the file descriptor limit
 - Returns the `FastifyInstance`, so the application can close it on shutdown (e.g. from the
   `shutdown` option of `main()` in `@darthcav/ts-utils`)
@@ -51,7 +51,7 @@ npm install @darthcav/ts-http-server
 ## Usage
 
 ```ts
-import { defaultPlugins, defaultRoutes, launcher } from "@darthcav/ts-http-server"
+import { createServer, defaultPlugins, defaultRoutes } from "@darthcav/ts-http-server"
 import { getConsoleLogger, main } from "@darthcav/ts-utils"
 import type { FastifyInstance } from "fastify"
 import pkg from "./package.json" with { type: "json" }
@@ -69,7 +69,7 @@ main(pkg.name, logger, {
             const plugins = defaultPlugins({ locals })
             const routes = defaultRoutes()
 
-            fastify = launcher({
+            fastify = createServer({
                 logger,
                 locals,
                 plugins,
@@ -87,7 +87,7 @@ main(pkg.name, logger, {
 
 ### Plugins
 
-`launcher` registers the entries of its `plugins` `Map` in order. Create an entry with
+`createServer` registers the entries of its `plugins` `Map` in order. Create an entry with
 `definePlugin(plugin, opts)`: it checks `opts` against the plugin's own options type, so a
 misspelled or mistyped option does not compile.
 
@@ -104,14 +104,14 @@ replaced (see the `dotfiles` example below); options changed that way are not ch
 
 ### Locals
 
-`locals` (`LauncherLocals`) holds the settings of the server (`pkg`, `host`, `port`,
-`maxConnections`, `authPaths`, `authRealm`), and handlers read it as `request.server.locals`. It has
-no index signature, so a misspelled key does not compile. Declare the locals of your application by
+`locals` (`ServerLocals`) holds the settings of the server (`pkg`, `host`, `port`, `maxConnections`,
+`authPaths`, `authRealm`), and handlers read it as `request.server.locals`. It has no index
+signature, so a misspelled key does not compile. Declare the locals of your application by
 declaration merging:
 
 ```ts
 declare module "@darthcav/ts-http-server" {
-    interface LauncherLocals {
+    interface ServerLocals {
         region: string
     }
 }
@@ -119,8 +119,8 @@ declare module "@darthcav/ts-http-server" {
 
 The package augments Fastify's `FastifyInstance` with `locals` (`readonly`) and `verifyToken` on
 purpose, so handlers and hooks reach them without casts. The augmentation applies to every Fastify
-instance of a program that imports the package, including instances that `launcher` did not create,
-which do not have them.
+instance of a program that imports the package, including instances that `createServer` did not
+create, which do not have them.
 
 ### Views, static files, and OpenAPI document
 
@@ -179,7 +179,7 @@ routes.set("UPLOAD", {
 })
 ```
 
-`launcher()` adds the `routes` once the `plugins` have loaded, so the `onRoute` options of the
+`createServer()` adds the `routes` once the `plugins` have loaded, so the `onRoute` options of the
 plugins (`decompress`, `compress`, a per-route `helmet`, …) apply to them.
 
 ### CORS
@@ -311,7 +311,7 @@ const locals = {
 const plugins = defaultPlugins({ locals, keycloakAuth })   // documents the security scheme
 const routes = defaultRoutes()
 
-const fastify = launcher({ logger, locals, plugins, routes, verifyToken })
+const fastify = createServer({ logger, locals, plugins, routes, verifyToken })
 ```
 
 When `locals.authPaths` is set, every request to a route whose URL pattern (e.g. `/api/users/:id`,
@@ -329,7 +329,7 @@ so anonymous clients can tell which protected routes exist: keep secrets out of 
 or invalid tokens receive `401 Unauthorized` with an RFC 6750 challenge:
 `WWW-Authenticate: Bearer realm="<authRealm>"` when the request carries no bearer token, and
 `Bearer realm="<authRealm>", error="invalid_token"` when the token is rejected (the realm defaults
-to `"api"` when `authRealm` is not set). The launcher refuses an `authRealm` that an HTTP header
+to `"api"` when `authRealm` is not set). `createServer` refuses an `authRealm` that an HTTP header
 cannot carry (control characters, or characters above U+00FF). When `authPaths` is `undefined` (the
 default), all routes are public regardless of any token in the request.
 
@@ -341,7 +341,7 @@ reject it with 401:
 const verifyToken = async (authorizationHeader: string | undefined): Promise<boolean> => {
     return authorizationHeader === "Bearer my-static-token"
 }
-const fastify = launcher({ logger, locals, plugins, routes, verifyToken })
+const fastify = createServer({ logger, locals, plugins, routes, verifyToken })
 ```
 
 ## Getting Started
@@ -426,11 +426,11 @@ so they are **disabled by default when `NODE_ENV=production`** and enabled other
 src/
   index.ts          # Library entry point
   start.ts          # Application entry point
-  app.ts            # Launcher options of the application, used by start.ts
+  app.ts            # Server options of the application, used by start.ts
   config.ts         # Environment variable parser used by start.ts
   definePlugin.ts   # Typed plugin entries for the plugins Map
   escapeLogText.ts  # Escapes client and error text in log messages
-  launcher.ts       # Application launcher (returns FastifyInstance)
+  server.ts         # createServer (returns the FastifyInstance)
   types.ts          # Shared type definitions
   auth/             # Authentication utilities
   defaults/         # Default Fastify options, plugins, routes, and error handler

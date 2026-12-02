@@ -1,5 +1,5 @@
 import { equal, match, ok } from "node:assert/strict"
-import { createServer, type Server } from "node:net"
+import { createServer as createNetServer, type Server } from "node:net"
 import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import { isBoolean } from "@darthcav/ts-utils/core"
@@ -8,7 +8,7 @@ import FastifyHelmet from "@fastify/helmet"
 import { badRequest, internal } from "@hapi/boom"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import { definePlugin } from "../definePlugin.ts"
-import launcher from "../launcher.ts"
+import { createServer } from "../server.ts"
 import type { PluginEntry } from "../types.ts"
 import { isErrorBody, portOf, readJson, shape, startServer } from "./helpers.ts"
 
@@ -113,7 +113,7 @@ const routes = new Map<string, RouteOptions>([
 // HTTP server suite
 // ---------------------------------------------------------------------------
 
-suite("launcher [HTTP]", () => {
+suite("createServer [HTTP]", () => {
     let base: string
     let server: FastifyInstance
 
@@ -266,7 +266,7 @@ suite("launcher [HTTP]", () => {
 // Plugin onRoute hooks suite
 // ---------------------------------------------------------------------------
 
-suite("launcher plugin onRoute hooks [HTTP]", () => {
+suite("createServer plugin onRoute hooks [HTTP]", () => {
     let base: string
     let server: FastifyInstance
 
@@ -338,7 +338,7 @@ suite("launcher plugin onRoute hooks [HTTP]", () => {
 // Empty host suite
 // ---------------------------------------------------------------------------
 
-suite("launcher empty host [HTTP]", () => {
+suite("createServer empty host [HTTP]", () => {
     let server: FastifyInstance
 
     before(async () => {
@@ -370,7 +370,7 @@ suite("launcher empty host [HTTP]", () => {
 
 /** Listens on `port` of 127.0.0.1, or gives up when it is already taken. */
 async function holdPort(port: number): Promise<Server> {
-    const blocker = createServer()
+    const blocker = createNetServer()
     await new Promise<void>((resolve) => {
         blocker.once("error", () => resolve())
         blocker.listen(port, "127.0.0.1", () => resolve())
@@ -378,10 +378,10 @@ async function holdPort(port: number): Promise<Server> {
     return blocker
 }
 
-suite("launcher listen failure", () => {
+suite("createServer listen failure", () => {
     test("passes the error to done, without logging, when the default port 8888 is taken", async (t) => {
         // Hold port 8888, unless another process already does: either way the
-        // launcher, which listens on 8888 when locals has no port, cannot.
+        // server, which listens on 8888 when locals has no port, cannot.
         const blocker = await holdPort(8888)
         t.after(() => blocker.close(() => undefined))
 
@@ -392,7 +392,7 @@ suite("launcher listen failure", () => {
             server: FastifyInstance
             error: Error | undefined
         }>((resolve) => {
-            const server = launcher({
+            const server = createServer({
                 logger,
                 locals: { host: "127.0.0.1" },
                 plugins: new Map(),
@@ -417,7 +417,7 @@ suite("launcher listen failure", () => {
             )
         })
 
-        const server = launcher({
+        const server = createServer({
             logger,
             locals: { host: "127.0.0.1", port: portOf(blocker) },
             plugins: new Map(),

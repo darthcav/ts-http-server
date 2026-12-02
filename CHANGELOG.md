@@ -11,13 +11,15 @@ The first stable release. Alignment with `@darthcav/ts-utils` (package scripts, 
 instructions), fixes for the updated dependencies (`@darthcav/ts-utils` 1.x, `@fastify/static` 11,
 Fastify's `logController`, removed plugin options), the fixes of a full code review (security,
 simplification, tests, and types), and redesigned views that load Bootstrap from the package instead
-of a CDN. The launcher, the OpenAPI document, and several public types change incompatibly: read
-**Breaking changes** before upgrading.
+of a CDN. `createServer` (formerly `launcher`), the OpenAPI document, and several public types
+change incompatibly: read **Breaking changes** before upgrading.
 
 ### Breaking changes
 
-- `launcher` no longer exits the process when `listen` fails: it calls `done(error)`, or logs the
-  error when `done` is omitted. `done` now takes an optional `Error`. Callers that relied on the
+- `launcher()` is renamed `createServer()` (in `src/server.ts`), and its types `LauncherOptions` and
+  `LauncherLocals` are renamed `ServerOptions` and `ServerLocals`
+- `createServer` no longer exits the process when `listen` fails: it calls `done(error)`, or logs
+  the error when `done` is omitted. `done` now takes an optional `Error`. Callers that relied on the
   exit should reject their `main()` launcher from `done`, as `src/start.ts` and the README example
   do, so `main()` shuts down and exits with status `1`
 - The OpenAPI document is built by `@fastify/swagger` in dynamic mode from the route schemas,
@@ -30,16 +32,16 @@ of a CDN. The launcher, the OpenAPI document, and several public types change in
   package's own `src/`
 - `HealthCheckResult` no longer has a `time` field: the `/health` handler always set it, replacing
   the value a check returned. The `/health` report still stamps every check result with `time`
-- `LauncherLocals` is an interface without an index signature: a key it does not declare no longer
+- `ServerLocals` is an interface without an index signature: a key it does not declare no longer
   compiles. Declare your own locals by declaration merging
-  (`declare module "@darthcav/ts-http-server" { interface LauncherLocals { … } }`), as the README
+  (`declare module "@darthcav/ts-http-server" { interface ServerLocals { … } }`), as the README
   shows. `FastifyInstance.locals` is `readonly`
 - The `FSTPlugin` type is renamed `PluginEntry`; its shape is unchanged
 
 ### Security
 
-- `launcher()` registers the auth hook as an `onRequest` hook instead of a `preHandler` hook. As a
-  `preHandler`, it ran after the request body had been parsed, decompressed, and validated, so an
+- `createServer()` registers the auth hook as an `onRequest` hook instead of a `preHandler` hook. As
+  a `preHandler`, it ran after the request body had been parsed, decompressed, and validated, so an
   unauthenticated request to a protected route with a body schema got `400 Bad Request` instead of
   `401`, and the server did that work for anonymous clients
 - `@fastify/compress` no longer decompresses request bodies on every route
@@ -48,7 +50,7 @@ of a CDN. The launcher, the OpenAPI document, and several public types change in
   inflated up to hundreds of MiB, past `bodyLimit`, after the `413` response. Request decompression
   is now opt-in per route (`decompress: {}`) and accepts `gzip` and `deflate` only; response
   compression is unchanged
-- `launcher()` registers the `routes` after the `plugins`
+- `createServer()` registers the `routes` after the `plugins`
   (`ts-http-server/launcher/routes-map-registered-before-plugin-onroute-hooks`). The routes were
   added before any plugin loaded, so `onRoute`-based controls (a per-route `helmet` option, rate
   limiting, per-route `compress`/`decompress`) silently skipped them
@@ -100,7 +102,7 @@ of a CDN. The launcher, the OpenAPI document, and several public types change in
   replaced Node's 300-second limit, so a client that sent headers but never finished its body kept
   the connection, and `fastify.close()`, waiting forever. Such requests now get a
   `408 Request Timeout`
-- `launcher()` caps the concurrent connections at `locals.maxConnections` (default `10000`)
+- `createServer()` caps the concurrent connections at `locals.maxConnections` (default `10000`)
   (`ts-http-server/fastify-defaults/no-aggregate-connection-cap-fd-exhaustion`). Without a cap, idle
   sockets from one client could use up the file descriptors, and static files, views, `/health` and
   new connections failed with `EMFILE`. `/health` also answers without its `memory` figures when
@@ -110,8 +112,8 @@ of a CDN. The launcher, the OpenAPI document, and several public types change in
   outside the `npm` environment's approval, so a `v*` tag push repointed the GHCR image tags without
   that approval. The image is now pushed after the npm package is published
 - An empty `HOST` (e.g. `HOST=` in an env file) binds `localhost` instead of every interface.
-  `readConfig()` trims `HOST` and `launcher()` treats an empty `locals.host` as unset: Node listens
-  on `::` for an empty host, which exposed the server on the network
+  `readConfig()` trims `HOST` and `createServer()` treats an empty `locals.host` as unset: Node
+  listens on `::` for an empty host, which exposed the server on the network
 - `readConfig()` validates the environment instead of accepting bad values silently. The server
   refuses to start when `CONTAINER_EXPOSE_PORT` is not an integer from 1 to 65535 (`8888.5`,
   `70000`, `0x1f` or `abc` were accepted or replaced by `8888`), when `KEYCLOAK_URL` is not an
@@ -212,7 +214,7 @@ of a CDN. The launcher, the OpenAPI document, and several public types change in
   and fail below 100% line, branch, and function coverage
 - The Docker image installs only the production dependencies (`npm ci --omit=dev --ignore-scripts`):
   it runs `src/start.ts` directly, so it no longer contains the dev dependencies or a build
-- `createAuthPreHandler()`, `createMethodNotAllowedHandler()`, `LauncherLocals.authPaths` and
+- `createAuthPreHandler()`, `createMethodNotAllowedHandler()`, `ServerLocals.authPaths` and
   `DefaultRoutesOptions.healthChecks` take `readonly` arrays, so `as const` tables can be passed;
   code that pushes to `fastify.locals.authPaths` no longer compiles
 - `readConfig()` returns `warnings` and `authPaths` as `readonly` arrays
@@ -227,8 +229,8 @@ of a CDN. The launcher, the OpenAPI document, and several public types change in
 - `.gitattributes`: keeps LF line endings on every platform
 - `npm run vendor`: copies Bootstrap's CSS and license from the `bootstrap` dev dependency to
   `src/public/vendor/bootstrap/`; a test fails while the copy differs from the installed package
-- `PackageMetadata`, the type of `LauncherLocals.pkg`, with `name`, `version` and `description`
-  typed `string`. The default routes and the OpenAPI document leave out a `name`, `version` or
+- `PackageMetadata`, the type of `ServerLocals.pkg`, with `name`, `version` and `description` typed
+  `string`. The default routes and the OpenAPI document leave out a `name`, `version` or
   `description` that is not a string; `/health` sent it as is before
 - `definePlugin(plugin, opts)` creates an entry of the plugins `Map`, checking `opts` against the
   plugin's own options type; `defaultPlugins()` uses it
@@ -236,9 +238,9 @@ of a CDN. The launcher, the OpenAPI document, and several public types change in
 ### Fixed
 
 - `defaultErrorHandler` answered every error with `{"message":"request.accepts is not a function"}`
-  when the caller's plugins left out `@fastify/accepts`, since `launcher()` always installs it. It
-  now negotiates the format with the `accepts` package directly (a new dependency, already installed
-  with `@fastify/accepts`), as do the default routes
+  when the caller's plugins left out `@fastify/accepts`, since `createServer()` always installs it.
+  It now negotiates the format with the `accepts` package directly (a new dependency, already
+  installed with `@fastify/accepts`), as do the default routes
 - `/health` answered `500` when a health check was named after an `Object.prototype` member, such as
   `constructor` or `toString`: the results were grouped in a plain object. A check named `__proto__`
   was lost as well. Each name now gets its own entry in `checks`
@@ -298,22 +300,23 @@ of a CDN. The launcher, the OpenAPI document, and several public types change in
   `src/defaults/getConsoleFastifyLogger.ts` wrapper is removed
 - `defaultPlugins`: Swagger UI hides its top bar with its own `layout: "BaseLayout"` instead of an
   `onComplete` callback that removed it from the DOM
-- `launcher`: imports the hooks from their modules instead of `index.ts`, removing an import cycle
+- `createServer`: imports the hooks from their modules instead of `index.ts`, removing an import
+  cycle
 - Package scripts: Node built-ins (`node -e`) replace `shx`, and test globs are quoted with escaped
   double quotes, so the scripts also run under `cmd.exe`
 - `readConfig()`: one small parser per environment variable group instead of one long function
 - `defaultRoutes`: the `/health` status is the worst check status by rank, in the same pass that
   groups the checks, instead of a separate `worstStatus()` comparison
-- `launcher`: the default `verifyToken` is a named `denyAllTokens` function, `decorators` is typed
-  as a `ReadonlyMap` and iterated without the `instanceof Map` check, and the host and port defaults
-  are written in the `listen` call
+- `createServer`: the default `verifyToken` is a named `denyAllTokens` function, `decorators` is
+  typed as a `ReadonlyMap` and iterated without the `instanceof Map` check, and the host and port
+  defaults are written in the `listen` call
 - `src/start.ts` only reads the environment and runs the launcher in `main()`; the launcher options
   (locals, plugins, routes, `trustProxy`, the Keycloak verifier, and the configuration warnings) are
   built by `createAppOptions(config, logger)` in the new `src/app.ts`, which is not exported
 - `readConfig()` and `createAppOptions()` drop `undefined` options with an internal `compact()`
   helper instead of `...(x ? { key: x } : {})` spreads
-- `src/index.ts` re-exports the public API directly (`export { default as launcher } from …`)
-  instead of importing every binding first
+- `src/index.ts` re-exports the public API directly (`export { createServer } from …`) instead of
+  importing every binding first
 - `defaultErrorHandler`: the internal `sendError()` takes the error body and plain text in an
   options object instead of seven positional parameters
 
@@ -344,9 +347,9 @@ of a CDN. The launcher, the OpenAPI document, and several public types change in
 - New `defaultErrorHandler` and `staticFiles` suites, and tests for the Boom messages, the Keycloak
   path prefix, the Swagger UI layout, the default asset folders, `NODE_ENV` in `/health` and in the
   docs default, health checks rejecting with a non-Error, 404s under a protected glob, and the
-  launcher's default port and listen failure. Coverage is 100% and enforced
-- Type-level tests (`types.test.ts`, `config.test.ts`) for the `LauncherLocals` key check and
-  `readonly` decorator, the optional fields of `AppConfig` and `LauncherOptions`, and the `readonly`
+  default port and listen failure of `createServer()`. Coverage is 100% and enforced
+- Type-level tests (`types.test.ts`, `config.test.ts`) for the `ServerLocals` key check and
+  `readonly` decorator, the optional fields of `AppConfig` and `ServerOptions`, and the `readonly`
   array parameters
 - Auth edge cases: `OPTIONS /api/` answers `401` without a token and `405` with one, and with
   `authPaths: ["/**"]` the pages, `/health` and the static assets (served through the `/*` route of
@@ -384,8 +387,8 @@ of a CDN. The launcher, the OpenAPI document, and several public types change in
   (they were under Docker); headings for the assets and the 405 handler. Fixed: authentication
   matches the route's URL pattern, not the request path; `authPaths` has no default glob; the Docker
   app folder is `/home/<APP_USER>/app`, not `/app`
-- JSDoc: `defaultRoutes` lists `OPTIONS /health` and the 406 of `/api/`; `launcher` lists the auth
-  hook, the default host and port, and the listen failure; `createAuthPreHandler` describes the
+- JSDoc: `defaultRoutes` lists `OPTIONS /health` and the 406 of `/api/`; `createServer` lists the
+  auth hook, the default host and port, and the listen failure; `createAuthPreHandler` describes the
   route-pattern match and the 401. `defaultPlugins` refers to `DefaultPluginsOptions` instead of
   repeating it (without `cors`), and inline comments that repeated the JSDoc are gone
 - README: the runtime details of the `/health` report and how to protect it

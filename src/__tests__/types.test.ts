@@ -5,21 +5,21 @@ import type { FastifyInstance, FastifyServerOptions } from "fastify"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
 import { createAuthPreHandler } from "../hooks/authPreHandler.ts"
-import type { HealthCheck, LauncherLocals, LauncherOptions } from "../types.ts"
+import type { HealthCheck, ServerLocals, ServerOptions } from "../types.ts"
 
 // ---------------------------------------------------------------------------
 // Type-level tests: they fail `npm run typecheck`, not the test run.
 // ---------------------------------------------------------------------------
 
-suite("LauncherLocals", () => {
+suite("ServerLocals", () => {
     test("rejects a misspelled key, having no index signature", () => {
-        // @ts-expect-error `authPath` is not a LauncherLocals key
-        const locals: LauncherLocals = { authPath: ["/api/**"] }
+        // @ts-expect-error `authPath` is not a ServerLocals key
+        const locals: ServerLocals = { authPath: ["/api/**"] }
         equal(Object.keys(locals).length, 1)
     })
 
     test("is readonly on the Fastify instance", () => {
-        const replace = (fastify: FastifyInstance, locals: LauncherLocals) => {
+        const replace = (fastify: FastifyInstance, locals: ServerLocals) => {
             // @ts-expect-error `locals` is a readonly decorator
             fastify.locals = locals
         }
@@ -27,11 +27,11 @@ suite("LauncherLocals", () => {
     })
 })
 
-suite("LauncherOptions", () => {
+suite("ServerOptions", () => {
     test("keeps opts, decorators and done optional", () => {
         type _Optional = Assert<
             Equal<
-                Pick<LauncherOptions, "opts" | "decorators" | "done">,
+                Pick<ServerOptions, "opts" | "decorators" | "done">,
                 {
                     opts?: FastifyServerOptions
                     decorators?: ReadonlyMap<string, unknown>
@@ -39,7 +39,7 @@ suite("LauncherOptions", () => {
                 }
             >
         >
-        const options: Omit<LauncherOptions, "logger"> = {
+        const options: Omit<ServerOptions, "logger"> = {
             locals: {},
             plugins: new Map(),
             routes: new Map(),
@@ -55,7 +55,7 @@ suite("readonly array parameters", () => {
         const healthChecks: readonly HealthCheck[] = [
             { name: "self", run: () => ({ status: "pass" }) },
         ]
-        const locals: LauncherLocals = { authPaths }
+        const locals: ServerLocals = { authPaths }
         equal(typeof createAuthPreHandler(authPaths), "function")
         equal(typeof createMethodNotAllowedHandler(methods), "function")
         equal(defaultRoutes({ healthChecks }).has("HEALTH"), true)

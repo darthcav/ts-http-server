@@ -5,7 +5,7 @@ import { isBoolean } from "@darthcav/ts-utils/core"
 import FastifyAccepts from "@fastify/accepts"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import { definePlugin } from "../definePlugin.ts"
-import launcher from "../launcher.ts"
+import { createServer } from "../server.ts"
 import type { PluginEntry } from "../types.ts"
 import { readJson, shape } from "./helpers.ts"
 
@@ -16,7 +16,7 @@ const isOkBody = shape<{ ok: boolean }>({ ok: isBoolean })
 // Suite covering decorators map and done callback
 // ---------------------------------------------------------------------------
 
-suite("launcher [HTTP] with decorators and done callback", () => {
+suite("createServer [HTTP] with decorators and done callback", () => {
     // ---------------------------------------------------------------------------
     // Minimal test logger (no real I/O)
     // ---------------------------------------------------------------------------
@@ -48,7 +48,7 @@ suite("launcher [HTTP] with decorators and done callback", () => {
     before(
         async () => {
             await new Promise<void>((resolve) => {
-                server = launcher({
+                server = createServer({
                     logger: testLogger,
                     locals: { port: 0 },
                     plugins,

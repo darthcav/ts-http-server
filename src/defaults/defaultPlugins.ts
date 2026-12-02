@@ -158,7 +158,7 @@ function swaggerOptions(
 }
 
 /**
- * Builds the default plugin map for use with {@link launcher}, in this order:
+ * Builds the default plugin map for use with {@link createServer}, in this order:
  * `@fastify/accepts`, `@fastify/compress` (compresses responses; decompresses
  * `gzip` and `deflate` request bodies only on routes that set
  * `decompress: {}`), `@fastify/cors` (same-origin
@@ -183,7 +183,7 @@ function swaggerOptions(
  *
  * @param opts - The plugin options; see {@link DefaultPluginsOptions}.
  * @returns A `Map` of plugin names to plugin entries, suitable for passing as
- *   the `plugins` field of {@link LauncherOptions}.
+ *   the `plugins` field of {@link ServerOptions}.
  */
 export default function defaultPlugins(
     opts: DefaultPluginsOptions,

@@ -12,12 +12,12 @@ suite("index exports", () => {
             "createAuthPreHandler",
             "createKeycloakVerifier",
             "createMethodNotAllowedHandler",
+            "createServer",
             "defaultErrorHandler",
             "defaultFastifyOptions",
             "defaultPlugins",
             "defaultRoutes",
             "definePlugin",
-            "launcher",
             "onResponse",
             "preHandler",
         ])

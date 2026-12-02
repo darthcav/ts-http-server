@@ -248,7 +248,7 @@ suite("defaultErrorHandler [HTTP]", () => {
 // ---------------------------------------------------------------------------
 // Without @fastify/accepts and @fastify/view
 //
-// The launcher always installs the handler, so it must negotiate the format
+// createServer() always installs the handler, so it must negotiate the format
 // without the plugins the caller may leave out, and never answer with the
 // message of its own failure.
 // ---------------------------------------------------------------------------

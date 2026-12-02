@@ -10,22 +10,22 @@ import {
 } from "@darthcav/ts-utils/core"
 import type { Logger } from "@logtape/logtape"
 import type { FastifyInstance } from "fastify"
-import launcher from "../launcher.ts"
-import type { LauncherLocals, LauncherOptions } from "../types.ts"
+import { createServer } from "../server.ts"
+import type { ServerLocals, ServerOptions } from "../types.ts"
 
 /**
- * Starts a server with {@link launcher} and resolves once it is listening,
- * through the launcher's `done` callback, instead of sleeping for a guessed
+ * Starts a server with {@link createServer} and resolves once it is listening,
+ * through the `done` callback of {@link createServer}, instead of sleeping for a guessed
  * delay. It rejects with the error when `listen` fails.
  *
- * @param options - The launcher options, without `done`.
+ * @param options - The server options, without `done`.
  * @returns The listening Fastify instance.
  */
 export function listen(
-    options: Omit<LauncherOptions, "done">,
+    options: Omit<ServerOptions, "done">,
 ): Promise<FastifyInstance> {
     return new Promise((resolve, reject) => {
-        const fastify = launcher({
+        const fastify = createServer({
             ...options,
             done: (error) => (error ? reject(error) : resolve(fastify)),
         })
@@ -33,18 +33,18 @@ export function listen(
 }
 
 /**
- * Starts a server with {@link launcher} on a port the system picks (`0`),
+ * Starts a server with {@link createServer} on a port the system picks (`0`),
  * so suites need no port registry and can run in parallel.
  *
- * @param options - The launcher options, without `done`; `locals.port` is
+ * @param options - The server options, without `done`; `locals.port` is
  *   ignored, and `logger` defaults to a dummy logger.
  * @returns The listening Fastify instance, its port, and its base URL
  *   (`http://localhost:<port>`, without a trailing slash).
  */
 export async function startServer(
-    options: Omit<LauncherOptions, "done" | "logger" | "locals"> & {
+    options: Omit<ServerOptions, "done" | "logger" | "locals"> & {
         logger?: Logger
-        locals?: LauncherLocals
+        locals?: ServerLocals
     },
 ): Promise<{ server: FastifyInstance; port: number; base: string }> {
     const { logger = getDummyLogger(), locals, ...rest } = options

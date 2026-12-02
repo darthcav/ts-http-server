@@ -36,7 +36,7 @@ rules in this file take precedence for anything specific to this repository.
   and published as a Docker image. Source in `src/`, compiled to `dist/`. `src/index.ts` is the only
   entry point (the `"."` export of `package.json` and the TypeDoc entry point); `README.md` (Usage,
   Project Structure) documents what it exports.
-- `src/launcher.ts` is the composition root: it creates the Fastify instance from
+- `createServer()` in `src/server.ts` is the composition root: it creates the Fastify instance from
   `defaultFastifyOptions(logger)` merged with the caller's `opts`, decorates `locals`, `verifyToken`
   and any extra decorators, registers the plugin and route `Map`s, installs the Boom 404 handler,
   `defaultErrorHandler`, the auth hook as an `onRequest` hook (only when `locals.authPaths` is
@@ -47,9 +47,9 @@ rules in this file take precedence for anything specific to this repository.
   `src/auth/keycloak.ts` `createKeycloakVerifier`; `src/definePlugin.ts` `definePlugin`, which
   creates the entries of the plugins `Map`; `src/types.ts` the shared types.
 - `src/start.ts` is the application entry point (`npm start` and the Docker image): it reads the
-  environment with `readConfig(env)` from `src/config.ts`, builds the launcher options with
-  `createAppOptions(config, logger)` from `src/app.ts`, and runs the launcher inside `main()` from
-  `@darthcav/ts-utils`. Keep `src/start.ts` to that: wiring belongs in `src/app.ts`, which is
+  environment with `readConfig(env)` from `src/config.ts`, builds the server options with
+  `createAppOptions(config, logger)` from `src/app.ts`, and runs `createServer()` inside `main()`
+  from `@darthcav/ts-utils`. Keep `src/start.ts` to that: wiring belongs in `src/app.ts`, which is
   tested, while `src/start.ts` is not. `src/config.ts` is pure: it neither reads `process.env` nor
   logs, and returns `warnings` for the caller to log. Values that would make the server listen or
   verify tokens other than intended throw, so the server fails closed: a malformed `API_AUTH_PATHS`
@@ -190,7 +190,7 @@ code and tests, build paths with `node:path` and temporary folders with `os.tmpd
 Each module's JSDoc is the source of truth for its behavior, and `README.md` documents it for users.
 The rules below must not change by accident:
 
-- `launcher()`:
+- `createServer()`:
     - Plugins, routes, and decorators are `Map`s registered in insertion order, which stays
       meaningful when adding defaults.
     - The routes are registered after the plugins, through one skip-override plugin, so the plugins'
@@ -200,7 +200,7 @@ The rules below must not change by accident:
       cannot use up the file descriptors.
     - It returns the instance before the server listens: wait for the `done` callback (as the
       `listen()` test helper does) before sending requests. A failing `listen` goes to
-      `done(error)`, or is logged when there is no `done`; the launcher never exits the process.
+      `done(error)`, or is logged when there is no `done`; `createServer()` never exits the process.
       `src/start.ts` turns the error into a rejected launcher promise, so `main()` shuts down and
       exits with status `1`.
 - `defaultFastifyOptions()`: proxy trust is off by default (`trustProxy: false`), and
@@ -226,10 +226,11 @@ The rules below must not change by accident:
       500; the body carries only the status reason phrase.
     - The format follows content negotiation (HTML through `_error.ejs`, JSON, plain text),
       negotiated with the `accepts` package directly (`src/acceptedType.ts`, shared with
-      `defaultRoutes()`), not through `request.accepts()`: `launcher()` always installs the handler,
-      and the caller may leave out `@fastify/accepts`. HTML needs `@fastify/view`. When the error
-      page fails to render (or `@fastify/view` is missing), it logs the render error and answers in
-      plain text: the render error names files and template lines, so it never reaches the client.
+      `defaultRoutes()`), not through `request.accepts()`: `createServer()` always installs the
+      handler, and the caller may leave out `@fastify/accepts`. HTML needs `@fastify/view`. When the
+      error page fails to render (or `@fastify/view` is missing), it logs the render error and
+      answers in plain text: the render error names files and template lines, so it never reaches
+      the client.
     - Every error response carries `Cache-Control: no-store`, as do `GET /api/` and `GET /health`
       (set in their handlers); the home page and static files keep their default caching.
 - `defaultPlugins()`:
@@ -264,9 +265,9 @@ The rules below must not change by accident:
       `matchAuthPaths()` test as the auth hook) get a `401` and, with `keycloakAuth`, the
       `openIdConnect` security requirement; the document has no global `security`. `openapi.test.ts`
       checks that every documented operation answers a documented status.
-- `createAuthPreHandler()`: `launcher()` registers it as an `onRequest` hook, not `preHandler`, so
-  the body of an unauthenticated request is never parsed, decompressed, or validated (it would get a
-  `400` instead of `401`). It matches the route pattern (`request.routeOptions.url`), not the
+- `createAuthPreHandler()`: `createServer()` registers it as an `onRequest` hook, not `preHandler`,
+  so the body of an unauthenticated request is never parsed, decompressed, or validated (it would
+  get a `400` instead of `401`). It matches the route pattern (`request.routeOptions.url`), not the
   request path, against the picomatch globs, so requests without a route (404s) are not checked. The
   globs are compiled with `dot: true`, since route patterns are URLs, not file names: `*` and `**`
   match segments that start with a dot. A rejected request answers 401 with an RFC 6750 challenge
@@ -289,12 +290,11 @@ The rules below must not change by accident:
 - Use the built-in `node:test` runner and `node:assert/strict`, with `suite` and `test` instead of
   `describe` and `it`.
 - Test files go in `src/__tests__/` with the `*.test.ts` suffix and are named after the module or
-  feature they cover (e.g. `launcher.test.ts`, `defaultErrorHandler.test.ts`,
-  `staticFiles.test.ts`).
+  feature they cover (e.g. `server.test.ts`, `defaultErrorHandler.test.ts`, `staticFiles.test.ts`).
 - HTTP suites start real servers with `startServer()` from `src/__tests__/helpers.ts`: it listens on
   port `0`, so the system picks a free port, and returns `{ server, port, base }`. Don't hard-code
   ports; other servers a test needs (e.g. the mock JWKS server of `keycloak.test.ts`) listen on `0`
-  too. Only the listen-failure test in `launcher.test.ts` holds a fixed port, the default `8888`.
+  too. Only the listen-failure test in `server.test.ts` holds a fixed port, the default `8888`.
 - Read JSON bodies with `readJson(res, guard)` from `helpers.ts` instead of casting `res.json()`:
   the guards (`isErrorBody`, `isMessageBody`, `isHealthBody`, or one built with `shape()`) check the
   body at run time.

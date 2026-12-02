@@ -15,6 +15,7 @@ import FastifySwagger, {
 import FastifySwaggerUi from "@fastify/swagger-ui"
 import FastifyView from "@fastify/view"
 import Ejs from "ejs"
+import type { FastifyPluginAsync } from "fastify"
 import { keycloakRealmUrl } from "../auth/keycloak.ts"
 import { definePlugin } from "../definePlugin.ts"
 import { matchAuthPaths } from "../hooks/authPreHandler.ts"
@@ -33,6 +34,28 @@ const API_TAGS = [
         description: "Operations related to service health and status",
     },
 ]
+
+/** Options of the `permissions-policy` plugin of {@link defaultPlugins}. */
+type PermissionsPolicyOptions = { policy: string }
+
+/**
+ * Sets the `Permissions-Policy` header, which `@fastify/helmet` does not
+ * set, on every response: no page of the server uses the camera, the
+ * microphone or the location, so no page, or frame in it, can ask for them.
+ */
+const permissionsPolicy: FastifyPluginAsync<PermissionsPolicyOptions> = async (
+    fastify,
+    { policy },
+) => {
+    fastify.addHook("onRequest", async (_request, reply) => {
+        reply.header("permissions-policy", policy)
+    })
+}
+// Like a plugin wrapped in fastify-plugin: the hook applies to the routes
+// of the whole server, not only to those of the plugin's scope.
+Object.defineProperty(permissionsPolicy, Symbol.for("skip-override"), {
+    value: true,
+})
 
 /** An entry of the navbar menu of the views. */
 type MenuItem = { name: string; title: string; href: string }
@@ -142,7 +165,9 @@ function swaggerOptions(
  * only unless `opts.cors` says otherwise), `@fastify/etag`,
  * `@fastify/helmet` (a strict global CSP: scripts, styles, and fonts from
  * the server only; `upgrade-insecure-requests` only when `NODE_ENV` is
- * `production`), `@fastify/view` (EJS views from `src/views/`, rendered inside
+ * `production`), `permissions-policy` (the `Permissions-Policy` header,
+ * denying the camera, geolocation and the microphone; its `policy` option
+ * holds the header value), `@fastify/view` (EJS views from `src/views/`, rendered inside
  * `layout.ejs` when the folder has one), `@fastify/static` (`src/public/`,
  * without dotfiles), and,
  * when `opts.docs` is enabled, `@fastify/swagger` and `@fastify/swagger-ui`
@@ -218,6 +243,12 @@ export default function defaultPlugins(
                 maxAge: 31536000,
                 includeSubDomains: true,
             },
+        }),
+    )
+    plugins.set(
+        "permissions-policy",
+        definePlugin(permissionsPolicy, {
+            policy: "camera=(), geolocation=(), microphone=()",
         }),
     )
     plugins.set(

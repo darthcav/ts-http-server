@@ -14,12 +14,21 @@ suite("defaultPlugins", () => {
 
     test("returns all plugins using default baseDir", () => {
         const plugins = defaultPlugins({ locals, docs: true })
-        equal(plugins.size, 9)
-        ok(plugins.has("@fastify/accepts"))
-        ok(plugins.has("@fastify/view"))
-        ok(plugins.has("@fastify/static"))
-        ok(plugins.has("@fastify/swagger"))
-        ok(plugins.has("@fastify/swagger-ui"))
+        deepEqual(
+            [...plugins.keys()],
+            [
+                "@fastify/accepts",
+                "@fastify/compress",
+                "@fastify/cors",
+                "@fastify/etag",
+                "@fastify/helmet",
+                "permissions-policy",
+                "@fastify/view",
+                "@fastify/static",
+                "@fastify/swagger",
+                "@fastify/swagger-ui",
+            ],
+        )
     })
 
     test("resolves views and static assets from the package's src/ by default", () => {
@@ -37,7 +46,7 @@ suite("defaultPlugins", () => {
 
     test("returns all plugins using explicit baseDir", () => {
         const plugins = defaultPlugins({ locals, baseDir: cwd(), docs: true })
-        equal(plugins.size, 9)
+        equal(plugins.size, 10)
         ok(plugins.has("@fastify/view"))
         ok(plugins.has("@fastify/static"))
         ok(plugins.has("@fastify/swagger"))
@@ -46,7 +55,7 @@ suite("defaultPlugins", () => {
 
     test("omits Swagger UI and the OpenAPI spec when docs is false", () => {
         const plugins = defaultPlugins({ locals, docs: false })
-        equal(plugins.size, 7)
+        equal(plugins.size, 8)
         ok(!plugins.has("@fastify/swagger"))
         ok(!plugins.has("@fastify/swagger-ui"))
         // The non-docs plugins are still registered.

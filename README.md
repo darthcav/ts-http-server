@@ -21,8 +21,8 @@ A TypeScript wrapper HTTP server for Node.js >= 26 based upon [Fastify](https://
   text (URL, `Referer`, `User-Agent`, error messages) is logged literally, on one line. URLs are
   logged without their query (shown as `?…`), and `Referer` as origin and path, since query strings
   often carry tokens or personal data
-- Default plugin set: accepts, CORS, compression, ETag, Helmet CSP, EJS views, static files,
-  Swagger, and Swagger UI
+- Default plugin set: accepts, CORS, compression, ETag, Helmet CSP, a `Permissions-Policy` header,
+  EJS views, static files, Swagger, and Swagger UI
 - Static files served from `src/public/`, except dotfiles and hidden directories (e.g. `.env`,
   `.well-known/`)
 - Home and error pages built on Bootstrap 5 that load nothing from other origins (Bootstrap's CSS

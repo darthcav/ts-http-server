@@ -169,6 +169,9 @@ Bootstrap from the package instead of a CDN.
   `@fastify/helmet` options
 - The home page no longer shows the Node.js binary path and the working directory when `NODE_ENV` is
   `production`. The views get a `production` flag in their default context for it
+- Every response carries `Permissions-Policy: camera=(), geolocation=(), microphone=()`, which
+  `@fastify/helmet` does not set, from the new `permissions-policy` entry of `defaultPlugins()` (its
+  `policy` option holds the header value)
 
 ### Changed
 

@@ -233,6 +233,8 @@ The rules below must not change by accident:
 - `defaultPlugins()`:
     - Swagger UI (`/docs`) and the OpenAPI document are off by default when `NODE_ENV` is
       `production`; the `docs` option overrides that.
+    - Every response carries `Permissions-Policy: camera=(), geolocation=(), microphone=()` (the
+      `permissions-policy` entry of `defaultPlugins()`; Helmet sets none).
     - The global Helmet CSP stays strict: scripts, styles, and fonts from the server only (no CDN,
       no `'unsafe-inline'`), since the views load nothing from other origins and have no inline
       styles or scripts. Swagger UI gets its own CSP through the swagger-ui `staticCSP` option,

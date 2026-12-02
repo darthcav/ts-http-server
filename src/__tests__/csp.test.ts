@@ -50,6 +50,18 @@ suite("Content-Security-Policy [HTTP]", () => {
         doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/)
     })
 
+    test("every response denies the camera, geolocation and the microphone", async () => {
+        for (const path of ["/", "/health", "/missing", "/docs/"]) {
+            const res = await fetch(`${base}${path}`)
+            await res.text()
+            equal(
+                res.headers.get("permissions-policy"),
+                "camera=(), geolocation=(), microphone=()",
+                path,
+            )
+        }
+    })
+
     test("app routes load scripts, styles, and fonts from the server only", async () => {
         const res = await fetch(`${base}/`)
         await res.text()

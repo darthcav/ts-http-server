@@ -224,10 +224,12 @@ The rules below must not change by accident:
     - Other errors never expose their message or stack. The status is the error's own 4xx/5xx
       `statusCode` (set on Fastify's errors), else a 4xx/5xx status already set on the reply, else
       500; the body carries only the status reason phrase.
-    - The format follows content negotiation (HTML through `_error.ejs`, JSON, plain text), so it
-      needs `@fastify/accepts` and, for HTML, `@fastify/view`. When the error page fails to render,
-      it logs the render error and answers in plain text: the render error names files and template
-      lines, so it never reaches the client.
+    - The format follows content negotiation (HTML through `_error.ejs`, JSON, plain text),
+      negotiated with the `accepts` package directly (`src/acceptedType.ts`, shared with
+      `defaultRoutes()`), not through `request.accepts()`: `launcher()` always installs the handler,
+      and the caller may leave out `@fastify/accepts`. HTML needs `@fastify/view`. When the error
+      page fails to render (or `@fastify/view` is missing), it logs the render error and answers in
+      plain text: the render error names files and template lines, so it never reaches the client.
     - Every error response carries `Cache-Control: no-store`, as do `GET /api/` and `GET /health`
       (set in their handlers); the home page and static files keep their default caching.
 - `defaultPlugins()`:

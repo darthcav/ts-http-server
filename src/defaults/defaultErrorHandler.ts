@@ -1,6 +1,7 @@
 import { STATUS_CODES } from "node:http"
 import { isBoom } from "@hapi/boom"
 import type { FastifyReply, FastifyRequest } from "fastify"
+import acceptedType from "../acceptedType.ts"
 import escapeLogText from "../escapeLogText.ts"
 
 /** Returns `code` when it is an HTTP error status (4xx or 5xx). */
@@ -47,7 +48,7 @@ async function sendError(
     const { statusCode: status, message } = body
     // Error responses describe one request: no cache may keep or reuse them.
     reply.header("cache-control", "no-store")
-    switch (request.accepts().type(["html", "json"])) {
+    switch (acceptedType(request, ["html", "json"])) {
         case "html":
             try {
                 const html = await reply.viewAsync("_error", {
@@ -76,7 +77,8 @@ async function sendError(
 /**
  * Fastify error handler supporting Boom errors and generic errors.
  *
- * Negotiates the response format via `@fastify/accepts`:
+ * Negotiates the response format from the `Accept` header (with the
+ * `accepts` package, so the `@fastify/accepts` plugin is not required):
  * - `text/html` — renders `_error.ejs` (requires `@fastify/view`). When
  *   it fails to render, the render error is logged and the response falls
  *   back to plain text, so file paths and template source never reach the

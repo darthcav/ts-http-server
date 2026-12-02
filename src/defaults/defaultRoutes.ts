@@ -9,6 +9,7 @@ import type {
     RouteHandlerMethod,
     RouteOptions,
 } from "fastify"
+import acceptedType from "../acceptedType.ts"
 import escapeLogText from "../escapeLogText.ts"
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
 import type {
@@ -190,7 +191,7 @@ function setGetRoute(
 
 /** Throws a Boom 406 unless the request accepts `type`. */
 function requireType(request: FastifyRequest, type: "html" | "json"): void {
-    if (request.accepts().type([type]) !== type) {
+    if (acceptedType(request, [type]) !== type) {
         throw notAcceptable()
     }
 }

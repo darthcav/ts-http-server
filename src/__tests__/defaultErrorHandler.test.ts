@@ -244,3 +244,57 @@ suite("defaultErrorHandler [HTTP]", () => {
         equal(body.message, "Internal Server Error")
     })
 })
+
+// ---------------------------------------------------------------------------
+// Without @fastify/accepts and @fastify/view
+//
+// The launcher always installs the handler, so it must negotiate the format
+// without the plugins the caller may leave out, and never answer with the
+// message of its own failure.
+// ---------------------------------------------------------------------------
+
+suite("defaultErrorHandler [HTTP] without plugins", () => {
+    let base: string
+    let server: FastifyInstance
+
+    before(async () => {
+        ;({ server, base } = await startServer({
+            locals: {},
+            plugins: new Map(),
+            routes: new Map(),
+        }))
+    })
+
+    after(async () => {
+        await server.close()
+    })
+
+    test("Accept: application/json → the JSON body", async () => {
+        const res = await fetch(`${base}/missing`, {
+            headers: { accept: "application/json" },
+        })
+        const body = await readJson(res, isErrorBody)
+        equal(res.status, 404)
+        match(res.headers.get("content-type") ?? "", /application\/json/)
+        equal(body.error, "Not Found")
+        equal(body.message, "Not Found")
+    })
+
+    test("Accept: text/html without @fastify/view → plain text", async () => {
+        const res = await fetch(`${base}/missing`, {
+            headers: { accept: "text/html" },
+        })
+        const text = await res.text()
+        equal(res.status, 404)
+        match(res.headers.get("content-type") ?? "", /text\/plain/)
+        equal(text, "Not Found :: Not Found")
+    })
+
+    test("Accept: text/plain → plain text", async () => {
+        const res = await fetch(`${base}/missing`, {
+            headers: { accept: "text/plain" },
+        })
+        equal(await res.text(), "Not Found :: Not Found")
+        equal(res.status, 404)
+    })
+})

@@ -235,6 +235,10 @@ of a CDN. The launcher, the OpenAPI document, and several public types change in
 
 ### Fixed
 
+- `defaultErrorHandler` answered every error with `{"message":"request.accepts is not a function"}`
+  when the caller's plugins left out `@fastify/accepts`, since `launcher()` always installs it. It
+  now negotiates the format with the `accepts` package directly (a new dependency, already installed
+  with `@fastify/accepts`), as do the default routes
 - `/health` answered `500` when a health check was named after an `Object.prototype` member, such as
   `constructor` or `toString`: the results were grouped in a plain object. A check named `__proto__`
   was lost as well. Each name now gets its own entry in `checks`

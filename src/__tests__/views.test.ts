@@ -99,6 +99,11 @@ suite("views", () => {
             /<button type="button" class="nav-link" id="color-mode" hidden>/,
         )
         match(page, /<span id="color-mode-label">Auto<\/span>/)
+        // One icon per mode, from partials/color-mode-icons.ejs.
+        deepEqual(
+            Array.from(page.matchAll(/<svg data-mode="(\w+)"/g), (m) => m[1]),
+            ["auto", "light", "dark"],
+        )
     })
 
     test("_error.ejs shows the status, the message, and the escaped path", async () => {

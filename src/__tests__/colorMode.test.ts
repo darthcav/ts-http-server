@@ -19,7 +19,11 @@ const script = readFileSync(
 type Listener = (event?: unknown) => void
 
 /** Loads the script in a fake page, then fires `DOMContentLoaded`. */
-function page(options: { systemDark: boolean; stored?: string }) {
+function page(options: {
+    systemDark: boolean
+    stored?: string
+    withoutLabel?: boolean
+}) {
     const storage = new Map<string, string>()
     if (options.stored) {
         storage.set("color-mode", options.stored)
@@ -42,7 +46,7 @@ function page(options: { systemDark: boolean; stored?: string }) {
         title: "",
         click: (() => {}) as Listener,
         querySelectorAll: () => icons,
-        querySelector: () => label,
+        querySelector: () => (options.withoutLabel ? null : label),
         addEventListener: (_type: string, listener: Listener) => {
             button.click = listener
         },
@@ -82,6 +86,21 @@ function page(options: { systemDark: boolean; stored?: string }) {
 }
 
 suite("color-mode.js", () => {
+    test("still switches the mode when the button has no label", () => {
+        const { button, state } = page({
+            systemDark: false,
+            withoutLabel: true,
+        })
+        button.click()
+        deepEqual(state(), {
+            theme: "light",
+            label: "",
+            icon: ["light"],
+            stored: "light",
+        })
+        equal(button.title, "Switch to dark mode")
+    })
+
     test("defaults to the system mode and shows the button", () => {
         for (const systemDark of [false, true]) {
             const { button, state } = page({ systemDark })

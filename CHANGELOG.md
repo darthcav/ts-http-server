@@ -207,6 +207,9 @@ Bootstrap from the package instead of a CDN.
   `DefaultRoutesOptions.healthChecks` take `readonly` arrays, so `as const` tables can be passed;
   code that pushes to `fastify.locals.authPaths` no longer compiles
 - `readConfig()` returns `warnings` and `authPaths` as `readonly` arrays
+- Views: `defaultPlugins()` puts the navbar `menu` in the views' default context instead of
+  `layout.ejs` building it, the color mode icons are in `partials/color-mode-icons.ejs`, and
+  `color-mode.js` no longer fails when the button has no label
 
 ### Added
 

@@ -41,7 +41,10 @@
         for (const icon of button.querySelectorAll("[data-mode]")) {
             icon.toggleAttribute("hidden", icon.dataset.mode !== mode)
         }
-        button.querySelector("#color-mode-label").textContent = labels[mode]
+        const label = button.querySelector("#color-mode-label")
+        if (label) {
+            label.textContent = labels[mode]
+        }
         button.title = `Switch to ${labels[next(mode)].toLowerCase()} mode`
     }
 

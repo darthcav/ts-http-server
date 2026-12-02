@@ -34,6 +34,21 @@ const API_TAGS = [
     },
 ]
 
+/** An entry of the navbar menu of the views. */
+type MenuItem = { name: string; title: string; href: string }
+
+/**
+ * The navbar menu of the views: the home page, and the API docs when they
+ * are served. A view marks the entry named by its `menu_name` as current.
+ */
+function viewMenu(docs: boolean): MenuItem[] {
+    const menu: MenuItem[] = [{ name: "index", title: "Home", href: "/" }]
+    if (docs) {
+        menu.push({ name: "docs", title: "API docs", href: "/docs/" })
+    }
+    return menu
+}
+
 /** The `401` response of a route that requires a bearer token. */
 const UNAUTHORIZED_RESPONSE = {
     ...errorResponse("Missing or invalid bearer token"),
@@ -216,7 +231,12 @@ export default function defaultPlugins(
                 ? { layout: "layout.ejs" }
                 : {}),
             // The views read `pkg` fields, so it is never undefined.
-            defaultContext: { pkg: locals.pkg ?? {}, docs, production },
+            defaultContext: {
+                pkg: locals.pkg ?? {},
+                docs,
+                production,
+                menu: viewMenu(docs),
+            },
         }),
     )
     plugins.set(

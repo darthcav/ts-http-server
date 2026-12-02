@@ -87,7 +87,7 @@ suite("defaultPlugins", () => {
         equal(layout({ locals, baseDir, docs: false }), undefined)
     })
 
-    test("passes pkg, the docs flag, and the production flag to the views", async () => {
+    test("passes pkg, the docs and production flags, and the menu to the views", async () => {
         for (const nodeEnv of ["production", "development", undefined]) {
             for (const docs of [true, false]) {
                 const context = await withNodeEnv(
@@ -100,6 +100,18 @@ suite("defaultPlugins", () => {
                     pkg: locals.pkg,
                     docs,
                     production: nodeEnv === "production",
+                    menu: [
+                        { name: "index", title: "Home", href: "/" },
+                        ...(docs
+                            ? [
+                                  {
+                                      name: "docs",
+                                      title: "API docs",
+                                      href: "/docs/",
+                                  },
+                              ]
+                            : []),
+                    ],
                 })
             }
         }

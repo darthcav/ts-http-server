@@ -131,11 +131,11 @@ folder. To use your own, pass a `baseDir` whose `src/` folder holds `views/` and
 const plugins = defaultPlugins({ locals, baseDir: import.meta.dirname })
 ```
 
-The views get `pkg` (from `locals.pkg`, an empty object when unset), the `docs` flag, and
-`production` (`true` when `NODE_ENV` is `production`) as their default context; in production, the
-home page leaves out the Node.js binary path and the working directory. When the `views/` folder
-holds a `layout.ejs`, every view renders inside it: the layout gets the view's HTML as `body` (see
-[`src/views/`](src/views/README.md)). Without one, each view renders a whole page.
+The views get `pkg` (from `locals.pkg`, an empty object when unset), the `docs` flag, `production`
+(`true` when `NODE_ENV` is `production`), and `menu` (the navbar entries) as their default context;
+in production, the home page leaves out the Node.js binary path and the working directory. When the
+`views/` folder holds a `layout.ejs`, every view renders inside it: the layout gets the view's HTML
+as `body` (see [`src/views/`](src/views/README.md)). Without one, each view renders a whole page.
 
 `@fastify/swagger` builds the OpenAPI 3.1 document (`/docs/json`, shown by Swagger UI at `/docs`)
 from the route schemas, so it lists the routes you add next to the default ones; give a route

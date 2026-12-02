@@ -357,6 +357,11 @@ and several public types change incompatibly: read **Breaking changes** before u
   (`/.well-known/appspecific/com.chrome.devtools.json?v=1`), instead of a logged `404`; it is a
   hidden `DEVTOOLS_PROBE` route of `defaultRoutes()` (`GET` and `HEAD`) instead of a check in the
   request-logging hook, which ran for every request and method
+- `createServer()` drops the `fastifyOptions` set to `undefined` before merging them over
+  `defaultFastifyOptions()`: `{ requestTimeout: undefined }` turned the 120-second request timeout
+  off, and `{ logController: undefined }` or `{ loggerInstance: undefined }` brought back Fastify's
+  own request logging or left LogTape. The type of `fastifyOptions` allows `undefined` for each
+  option accordingly; any other value, `0` or `false` included, still replaces the default
 
 ### Refactored
 

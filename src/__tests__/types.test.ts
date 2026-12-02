@@ -40,11 +40,29 @@ suite("ServerOptions", () => {
             Equal<
                 Pick<ServerOptions, "fastifyOptions" | "decorators">,
                 {
-                    fastifyOptions?: FastifyServerOptions | undefined
+                    fastifyOptions?:
+                        | {
+                              [Key in keyof FastifyServerOptions]?:
+                                  | FastifyServerOptions[Key]
+                                  | undefined
+                          }
+                        | undefined
                     decorators?: ReadonlyMap<string, unknown> | undefined
                 }
             >
         >
+        // Every FastifyServerOptions fits, and so does an option set to
+        // undefined, which keeps the default of defaultFastifyOptions.
+        type _AcceptsFastifyOptions = Assert<
+            FastifyServerOptions extends ServerOptions["fastifyOptions"]
+                ? true
+                : false
+        >
+        const timeout: number | undefined = undefined
+        const fastifyOptions: ServerOptions["fastifyOptions"] = {
+            requestTimeout: timeout,
+        }
+        equal(fastifyOptions?.requestTimeout, undefined)
         const options: Omit<ServerOptions, "logger"> = {
             locals: {},
             plugins: new Map(),

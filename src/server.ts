@@ -45,8 +45,35 @@ export type ServerOptions = {
      * iterable of `[name, value]` pairs.
      */
     decorators?: ReadonlyMap<string, unknown> | undefined
-    /** Optional Fastify server options (merged over {@link defaultFastifyOptions}). */
-    fastifyOptions?: FastifyServerOptions | undefined
+    /**
+     * Optional Fastify server options, merged over
+     * {@link defaultFastifyOptions}. An option set to `undefined` keeps the
+     * default instead of erasing it (e.g. `requestTimeout: undefined` keeps
+     * 120 seconds, where Fastify would turn the timeout off); any other value,
+     * `0` or `false` included, replaces it.
+     */
+    fastifyOptions?:
+        | {
+              [Key in keyof FastifyServerOptions]?:
+                  | FastifyServerOptions[Key]
+                  | undefined
+          }
+        | undefined
+}
+
+/**
+ * Returns the options of `options` that are not `undefined`, so that
+ * spreading them over the defaults cannot replace a default with
+ * `undefined`.
+ */
+function definedOptions(
+    options: ServerOptions["fastifyOptions"],
+): FastifyServerOptions {
+    return Object.fromEntries(
+        Object.entries(options ?? {}).filter(
+            ([, value]) => value !== undefined,
+        ),
+    )
 }
 
 /**
@@ -54,8 +81,8 @@ export type ServerOptions = {
  * starting it.
  *
  * Steps performed:
- * 1. Creates a `FastifyInstance` from {@link defaultFastifyOptions} merged with `fastifyOptions`,
- *    and caps its connections at `maxConnections` (default `10000`).
+ * 1. Creates a `FastifyInstance` from {@link defaultFastifyOptions} merged with the options of
+ *    `fastifyOptions` that are not `undefined`, and caps its connections at `maxConnections` (default `10000`).
  * 2. Decorates the instance with `locals` and any extra `decorators`, and
  *    the requests with `tokenClaims` (`undefined` until the auth hook
  *    sets it).
@@ -92,7 +119,7 @@ export function createServer({
 }: ServerOptions): FastifyInstance {
     const fastify = Fastify({
         ...defaultFastifyOptions(logger),
-        ...fastifyOptions,
+        ...definedOptions(fastifyOptions),
     })
     fastify.server.maxConnections = maxConnections ?? 10_000
 

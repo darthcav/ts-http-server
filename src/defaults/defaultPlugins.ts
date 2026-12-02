@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs"
 import { join } from "node:path"
-import { env } from "node:process"
 import { asString, isRuntimeObject } from "@darthcav/ts-utils/core"
 import FastifyAccepts from "@fastify/accepts"
 import FastifyCompress from "@fastify/compress"
@@ -19,6 +18,7 @@ import type { FastifyPluginAsync } from "fastify"
 import { keycloakRealmUrl } from "../auth/keycloak.ts"
 import { definePlugin } from "../definePlugin.ts"
 import { matchAuthPaths } from "../hooks/authHook.ts"
+import resolveNodeEnv from "../nodeEnv.ts"
 import type { DefaultPluginsOptions, PluginEntry } from "../types.ts"
 import { errorResponse, SHARED_SCHEMAS, shareSchemas } from "./routeSchemas.ts"
 
@@ -161,7 +161,7 @@ function swaggerOptions({
  * `decompress: {}`), `@fastify/cors` (same-origin
  * only unless `opts.cors` says otherwise), `@fastify/etag`,
  * `@fastify/helmet` (a strict global CSP: scripts, styles, and fonts from
- * the server only; `upgrade-insecure-requests` only when `NODE_ENV` is
+ * the server only; `upgrade-insecure-requests` only when `opts.nodeEnv` is
  * `production`), `permissions-policy` (the `Permissions-Policy` header,
  * denying the camera, geolocation and the microphone; its `policy` option
  * holds the header value), `@fastify/view` (EJS views from `src/views/`, rendered inside
@@ -186,7 +186,7 @@ export default function defaultPlugins(
     opts: DefaultPluginsOptions,
 ): Map<string, PluginEntry> {
     const { locals, baseDir } = opts
-    const production = env["NODE_ENV"] === "production"
+    const production = resolveNodeEnv(opts.nodeEnv) === "production"
     const docs = opts.docs ?? !production
     const plugins = new Map<string, PluginEntry>()
     // The package ships its views and static assets in src/

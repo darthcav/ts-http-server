@@ -248,9 +248,9 @@ export type DefaultRoutesOptions = {
     healthCheckTimeout?: number | undefined
     /**
      * The `environment.nodeEnv` of the `/health` report. Defaults to
-     * `NODE_ENV` when {@link defaultRoutes} is called (`development` when
-     * unset or empty), so the report shows the environment the server
-     * started with.
+     * `NODE_ENV` when {@link defaultRoutes} is called, trimmed
+     * (`development` when unset or empty), so the report shows the
+     * environment the server started with.
      */
     nodeEnv?: string | undefined
 }
@@ -261,7 +261,7 @@ export type DefaultRoutesOptions = {
 export type DefaultPluginsOptions = {
     /**
      * Application locals. The EJS views get `locals.pkg` (with the `docs`
-     * flag, and `production`, which is `true` when `NODE_ENV` is
+     * flag, and `production`, which is `true` when `nodeEnv` is
      * `production`) as their default context, `locals.pkg.version`
      * becomes the `info.version` of the OpenAPI document.
      */
@@ -296,10 +296,18 @@ export type DefaultPluginsOptions = {
     /**
      * Whether to register Swagger UI (`/docs`) and the OpenAPI spec endpoints.
      * They publish the full endpoint map without authentication, so they
-     * default to `false` when `NODE_ENV` is `production`, and to `true`
+     * default to `false` when `nodeEnv` is `production`, and to `true`
      * otherwise.
      */
     docs?: boolean | undefined
+    /**
+     * The runtime environment. `production` turns off the `docs` by
+     * default, keeps the CSP's `upgrade-insecure-requests`, and sets the
+     * views' `production` flag (which leaves runtime paths out of the home
+     * page). Defaults to `NODE_ENV` when {@link defaultPlugins} is called,
+     * trimmed (`development` when unset or empty).
+     */
+    nodeEnv?: string | undefined
 }
 
 /**

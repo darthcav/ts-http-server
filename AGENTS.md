@@ -238,15 +238,18 @@ The rules below must not change by accident:
     - Every error response carries `Cache-Control: no-store`, as do `GET /api/` and `GET /health`
       (set in their handlers); the home page and static files keep their default caching.
 - `defaultPlugins()`:
-    - Swagger UI (`/docs`) and the OpenAPI document are off by default when `NODE_ENV` is
+    - Its `nodeEnv` option, like the one of `defaultRoutes()`, defaults to `NODE_ENV` through
+      `resolveNodeEnv()` (`src/nodeEnv.ts`); neither reads `process.env` otherwise. Test the
+      environments through the option; `withNodeEnv()` is for the default only.
+    - Swagger UI (`/docs`) and the OpenAPI document are off by default when `nodeEnv` is
       `production`; the `docs` option overrides that.
     - Every response carries `Permissions-Policy: camera=(), geolocation=(), microphone=()` (the
       `permissions-policy` entry of `defaultPlugins()`; Helmet sets none).
     - The global Helmet CSP stays strict: scripts, styles, and fonts from the server only (no CDN,
       no `'unsafe-inline'`), since the views load nothing from other origins and have no inline
       styles or scripts. Swagger UI gets its own CSP through the swagger-ui `staticCSP` option,
-      scoped to `/docs`. `upgrade-insecure-requests` (a Helmet default) stays only when `NODE_ENV`
-      is `production`, which is expected to run behind TLS; elsewhere it would break the page assets
+      scoped to `/docs`. `upgrade-insecure-requests` (a Helmet default) stays only when `nodeEnv` is
+      `production`, which is expected to run behind TLS; elsewhere it would break the page assets
       over plain HTTP.
     - The views get `pkg`, the `docs` flag, and `production` as their default context (`index.ejs`
       links to `/docs/` only when `docs` is on, and shows the Node.js binary path and the working

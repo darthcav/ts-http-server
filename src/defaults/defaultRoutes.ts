@@ -12,6 +12,7 @@ import type {
 import acceptedType from "../acceptedType.ts"
 import escapeLogText from "../escapeLogText.ts"
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
+import resolveNodeEnv from "../nodeEnv.ts"
 import type {
     DefaultRoutesOptions,
     HealthCheck,
@@ -237,7 +238,7 @@ export default function defaultRoutes(
     opts?: DefaultRoutesOptions,
 ): Map<string, RouteOptions> {
     const healthChecks = opts?.healthChecks ?? []
-    const nodeEnv = opts?.nodeEnv ?? (process.env["NODE_ENV"] || "development")
+    const nodeEnv = resolveNodeEnv(opts?.nodeEnv)
     const healthCheckTimeout =
         opts?.healthCheckTimeout ?? DEFAULT_HEALTH_CHECK_TIMEOUT
     if (

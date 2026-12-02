@@ -12,7 +12,7 @@ const denyAllTokens: TokenVerifier = async () => undefined
 /**
  * Builds the `createServer()` options of the bundled application
  * (`npm start` and the Docker image) from its configuration: the package's
- * `locals`, the auth settings, {@link defaultPlugins},
+ * `locals`, the auth settings, {@link defaultPlugins} and
  * {@link defaultRoutes} with the configured `NODE_ENV`, the `trustProxy`
  * option, and a Keycloak `verifyToken` when Keycloak is configured (one
  * rejecting every token otherwise, as the configuration warns). Logs the
@@ -34,7 +34,8 @@ export function createAppOptions(
         logger.warn`Configuration warning: ${warning}`
     }
 
-    const { authPaths, authRealm, keycloakAuth, docs, trustProxy } = config
+    const { authPaths, authRealm, keycloakAuth, docs, trustProxy, nodeEnv } =
+        config
     const locals = { pkg }
     const auth = authPaths && {
         paths: authPaths,
@@ -50,8 +51,8 @@ export function createAppOptions(
         logger,
         locals,
         auth,
-        plugins: defaultPlugins({ locals, auth, keycloakAuth, docs }),
-        routes: defaultRoutes({ nodeEnv: config.nodeEnv }),
+        plugins: defaultPlugins({ locals, auth, keycloakAuth, docs, nodeEnv }),
+        routes: defaultRoutes({ nodeEnv }),
         opts: trustProxy === undefined ? undefined : { trustProxy },
     }
 }

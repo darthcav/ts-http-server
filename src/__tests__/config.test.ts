@@ -267,6 +267,11 @@ suite("readConfig — Keycloak", () => {
         equal(config.keycloakAuth?.url, "http://auth.example.com")
         equal(config.warnings.length, 1)
         match(String(config.warnings[0]), /http: with NODE_ENV=production/)
+        // The same trimmed NODE_ENV as AppConfig.nodeEnv.
+        equal(
+            readConfig({ ...http, NODE_ENV: " production " }).warnings.length,
+            1,
+        )
     })
 
     test("trims surrounding whitespace on each value", () => {

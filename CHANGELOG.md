@@ -208,6 +208,10 @@ and several public types change incompatibly: read **Breaking changes** before u
 
 ### Changed
 
+- `defaultPlugins()` takes the environment as a `nodeEnv` option, as `defaultRoutes()` does, instead
+  of reading `NODE_ENV` itself; both default to `NODE_ENV` when called, now trimmed (`development`
+  when unset or empty). The bundled server passes the `NODE_ENV` it read to both, and its warning
+  about an `http:` `KEYCLOAK_URL` uses the same trimmed value
 - The optional properties of the exported types (`ServerOptions`, `AuthOptions`,
   `DefaultPluginsOptions`, `DefaultRoutesOptions`, `KeycloakVerifierOptions`, `PluginEntry`,
   `ServerLocals`, `PackageMetadata`, `HealthCheckResult`) accept `undefined`, so a value that may be

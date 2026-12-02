@@ -63,21 +63,31 @@ suite("defaultPlugins", () => {
         ok(plugins.has("@fastify/static"))
     })
 
-    test("docs default to off when NODE_ENV is production", async () => {
-        const plugins = await withNodeEnv("production", () =>
-            defaultPlugins({ locals }),
-        )
+    test("docs default to off when nodeEnv is production", () => {
+        const plugins = defaultPlugins({ locals, nodeEnv: "production" })
         ok(!plugins.has("@fastify/swagger"))
         ok(!plugins.has("@fastify/swagger-ui"))
     })
 
-    test("docs default to on outside production", async () => {
-        for (const nodeEnv of [undefined, "development"]) {
-            const plugins = await withNodeEnv(nodeEnv, () =>
-                defaultPlugins({ locals }),
-            )
+    test("docs default to on outside production", () => {
+        for (const nodeEnv of ["development", "test"]) {
+            const plugins = defaultPlugins({ locals, nodeEnv })
             ok(plugins.has("@fastify/swagger"))
             ok(plugins.has("@fastify/swagger-ui"))
+        }
+    })
+
+    test("nodeEnv defaults to NODE_ENV, trimmed, when the plugins are made", async () => {
+        for (const [value, docsOn] of [
+            ["production", false],
+            [" production ", false],
+            ["development", true],
+            [undefined, true],
+        ] as const) {
+            const plugins = await withNodeEnv(value, () =>
+                defaultPlugins({ locals }),
+            )
+            equal(plugins.has("@fastify/swagger"), docsOn, String(value))
         }
     })
 
@@ -97,14 +107,11 @@ suite("defaultPlugins", () => {
     })
 
     test("passes pkg, the docs and production flags, and the menu to the views", async () => {
-        for (const nodeEnv of ["production", "development", undefined]) {
+        for (const nodeEnv of ["production", "development"]) {
             for (const docs of [true, false]) {
-                const context = await withNodeEnv(
-                    nodeEnv,
-                    () =>
-                        defaultPlugins({ locals, docs }).get("@fastify/view")
-                            ?.opts?.["defaultContext"],
-                )
+                const context = defaultPlugins({ locals, docs, nodeEnv }).get(
+                    "@fastify/view",
+                )?.opts?.["defaultContext"]
                 deepEqual(context, {
                     pkg: locals.pkg,
                     docs,

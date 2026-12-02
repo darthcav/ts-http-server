@@ -131,10 +131,11 @@ const plugins = defaultPlugins({ locals, baseDir: import.meta.dirname })
 ```
 
 The views get `pkg` (from `locals.pkg`, an empty object when unset), the `docs` flag, `production`
-(`true` when `NODE_ENV` is `production`), and `menu` (the navbar entries) as their default context;
-in production, the home page leaves out the Node.js binary path and the working directory. When the
-`views/` folder holds a `layout.ejs`, every view renders inside it: the layout gets the view's HTML
-as `body` (see [`src/views/`](src/views/README.md)). Without one, each view renders a whole page.
+(`true` when the `nodeEnv` option, `NODE_ENV` by default, is `production`), and `menu` (the navbar
+entries) as their default context; in production, the home page leaves out the Node.js binary path
+and the working directory. When the `views/` folder holds a `layout.ejs`, every view renders inside
+it: the layout gets the view's HTML as `body` (see [`src/views/`](src/views/README.md)). Without
+one, each view renders a whole page.
 
 `@fastify/swagger` builds the OpenAPI 3.1 document (`/docs/json`, shown by Swagger UI at `/docs`)
 from the route schemas, so it lists the routes you add next to the default ones; give a route
@@ -432,7 +433,9 @@ Swagger UI (`/docs`) and the OpenAPI document publish the full endpoint map with
 so they are **disabled by default when `NODE_ENV=production`** and enabled otherwise. Set
 `ENABLE_DOCS=true` to force them on (e.g. for a protected staging environment) or
 `ENABLE_DOCS=false` to force them off. When calling `defaultPlugins` directly, pass the equivalent
-`docs` option.
+`docs` option. `defaultPlugins` and `defaultRoutes` take the environment as their `nodeEnv` option,
+which defaults to `NODE_ENV` (trimmed, `development` when unset or empty) when they are called; the
+bundled server passes the `NODE_ENV` it read to both.
 
 ## Project Structure
 

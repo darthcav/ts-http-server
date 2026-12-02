@@ -150,6 +150,7 @@ const KEYCLOAK_VARIABLES = [
  */
 function readKeycloak(
     env: Env,
+    nodeEnv: string,
     warnings: string[],
 ): Pick<AppConfig, "keycloakAuth" | "authRealm"> {
     const url = env["KEYCLOAK_URL"]?.trim()
@@ -163,7 +164,7 @@ function readKeycloak(
                 `KEYCLOAK_URL is not an http: or https: URL: ${url}`,
             )
         }
-        if (protocol === "http:" && env["NODE_ENV"] === "production") {
+        if (protocol === "http:" && nodeEnv === "production") {
             warnings.push(
                 `KEYCLOAK_URL uses http: with NODE_ENV=production, so the realm's signing keys are fetched without TLS: ${url}`,
             )
@@ -286,8 +287,9 @@ function readPort(env: Env): number {
  */
 export function readConfig(env: Record<string, string | undefined>): AppConfig {
     const warnings: string[] = []
+    const nodeEnv = env["NODE_ENV"]?.trim() || "development"
     const authPaths = readAuthPaths(env)
-    const { keycloakAuth, authRealm } = readKeycloak(env, warnings)
+    const { keycloakAuth, authRealm } = readKeycloak(env, nodeEnv, warnings)
     const trustProxy = readTrustProxy(env, warnings)
     const docs = readDocs(env, warnings)
     if (authPaths && !keycloakAuth) {
@@ -304,7 +306,7 @@ export function readConfig(env: Record<string, string | undefined>): AppConfig {
         docs,
         host: readHost(env),
         port: readPort(env),
-        nodeEnv: env["NODE_ENV"]?.trim() || "development",
+        nodeEnv,
         warnings,
     }
 }

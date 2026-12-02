@@ -47,7 +47,7 @@ suite("logRequest", () => {
                     },
                 ],
             ]),
-            opts: { loggerInstance: captureDebug(lines) },
+            fastifyOptions: { loggerInstance: captureDebug(lines) },
         })
         t.after(() => server.close())
 

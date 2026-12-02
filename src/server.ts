@@ -12,7 +12,7 @@ import type { ServerOptions } from "./types.ts"
  * starting it.
  *
  * Steps performed:
- * 1. Creates a `FastifyInstance` from {@link defaultFastifyOptions} merged with `opts`,
+ * 1. Creates a `FastifyInstance` from {@link defaultFastifyOptions} merged with `fastifyOptions`,
  *    and caps its connections at `maxConnections` (default `10000`).
  * 2. Decorates the instance with `locals` and any extra `decorators`, and
  *    the requests with `tokenClaims` (`undefined` until the auth hook
@@ -46,11 +46,11 @@ export function createServer({
     plugins,
     routes,
     decorators,
-    opts,
+    fastifyOptions,
 }: ServerOptions): FastifyInstance {
     const fastify = Fastify({
         ...defaultFastifyOptions(logger),
-        ...opts,
+        ...fastifyOptions,
     })
     fastify.server.maxConnections = maxConnections ?? 10_000
 

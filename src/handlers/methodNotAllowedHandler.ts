@@ -1,5 +1,5 @@
 import { methodNotAllowed } from "@hapi/boom"
-import type { RouteOptions } from "fastify"
+import type { HTTPMethods, RouteHandlerMethod } from "fastify"
 
 /**
  * Creates a Fastify route handler that responds with `405 Method Not Allowed`,
@@ -21,8 +21,8 @@ import type { RouteOptions } from "fastify"
  *   the `Allow` header, which {@link defaultErrorHandler} sends.
  */
 export function createMethodNotAllowedHandler(
-    allowedMethods: readonly string[],
-): RouteOptions["handler"] {
+    allowedMethods: readonly HTTPMethods[],
+): RouteHandlerMethod {
     const allow = [...allowedMethods]
     return async () => {
         throw methodNotAllowed(undefined, undefined, allow)

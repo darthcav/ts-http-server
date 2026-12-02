@@ -110,7 +110,8 @@ function documentAuth(
 
 /**
  * The `@fastify/swagger` options: a document built from the route schemas
- * (dynamic mode), with `info.version` from `locals.pkg.version`, the
+ * (dynamic mode), with `info` from `locals.pkg` (`name` as the title,
+ * `description`, and `version`), the
  * `HEAD` routes, and the bearer-token check of the routes that
  * `auth.paths` protects.
  */
@@ -120,6 +121,8 @@ function swaggerOptions({
     keycloakAuth,
 }: DefaultPluginsOptions): FastifyDynamicSwaggerOptions {
     // The document describes the running server, like /health does.
+    const title = asString(locals.pkg?.name) ?? "API"
+    const description = asString(locals.pkg?.description)
     const version = asString(locals.pkg?.version) ?? "0.0.0"
     const authPaths = auth?.paths ?? []
     return {
@@ -127,8 +130,8 @@ function swaggerOptions({
         openapi: {
             openapi: "3.1.0",
             info: {
-                title: "Basic API",
-                description: "Reference implementation of the HTTP server.",
+                title,
+                ...(description === undefined ? {} : { description }),
                 version,
             },
             tags: API_TAGS,

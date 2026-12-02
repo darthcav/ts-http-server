@@ -37,8 +37,8 @@ rules in this file take precedence for anything specific to this repository.
   entry point (the `"."` export of `package.json` and the TypeDoc entry point); `README.md` (Usage,
   Project Structure) documents what it exports.
 - `createServer()` in `src/server.ts` is the composition root: it creates the Fastify instance from
-  `defaultFastifyOptions(logger)` merged with the caller's `opts`, decorates `locals` and any extra
-  decorators, registers the plugin and route `Map`s, installs the Boom 404 handler,
+  `defaultFastifyOptions(logger)` merged with the caller's `fastifyOptions`, decorates `locals` and
+  any extra decorators, registers the plugin and route `Map`s, installs the Boom 404 handler,
   `defaultErrorHandler`, the auth hook as an `onRequest` hook (only when `auth.paths` is non-empty)
   and the logging hooks. It does not listen: the caller runs `fastify.listen()`.
 - `src/defaults/` holds the defaults callers use or replace (`defaultFastifyOptions`,

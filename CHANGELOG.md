@@ -62,6 +62,11 @@ and several public types change incompatibly: read **Breaking changes** before u
   probe moved from it to `defaultRoutes()`, so a server without the default routes answers it with a
   `404`
 - The `FSTPlugin` type is renamed `PluginEntry`; its shape is unchanged
+- The `opts` option of `createServer()` is renamed `fastifyOptions`, so it is not mistaken for the
+  options of a plugin (`PluginEntry.opts`)
+- The OpenAPI document takes its `info.title` and `info.description` from `locals.pkg` (`name` and
+  `description`) instead of the fixed "Basic API" and "Reference implementation of the HTTP
+  server."; without a `name`, the title is `API`, and without a `description`, the document has none
 
 ### Security
 
@@ -216,6 +221,10 @@ and several public types change incompatibly: read **Breaking changes** before u
   `DefaultPluginsOptions`, `DefaultRoutesOptions`, `KeycloakVerifierOptions`, `PluginEntry`,
   `ServerLocals`, `PackageMetadata`, `HealthCheckResult`) accept `undefined`, so a value that may be
   `undefined` can be passed under `exactOptionalPropertyTypes` without a conditional spread
+- `ServerOptions.plugins` and `ServerOptions.routes` are `ReadonlyMap`s: `createServer()` only reads
+  them, so a read-only map can be passed
+- `createMethodNotAllowedHandler()` takes Fastify's `HTTPMethods` and returns a
+  `RouteHandlerMethod`, so the method names autocomplete
 - Views: redesigned with Bootstrap 5.3.9 (was 5.3.8). The home page has a header with the package
   name, version, and description, links to the docs and `/health`, and a runtime card; the error
   page shows the status, message, and path, with a link back home. A navbar button switches between

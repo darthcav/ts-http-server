@@ -33,8 +33,9 @@ A TypeScript wrapper HTTP server for Node.js >= 26 based upon [Fastify](https://
   `application/health+json` (IETF Health Check Response Format), with pluggable dependency checks
   that downgrade the status and return `503` on failure
 - A 120-second request timeout (`408 Request Timeout`), so a client that stalls its request cannot
-  hold the connection open (override it through the `opts` of `createServer`), and a cap of 10 000
-  concurrent connections (the `maxConnections` option), kept below the file descriptor limit
+  hold the connection open (override it through the `fastifyOptions` of `createServer`), and a cap
+  of 10 000 concurrent connections (the `maxConnections` option), kept below the file descriptor
+  limit
 - `createServer` returns the `FastifyInstance` without listening, so the application chooses where
   it listens, tests can use `inject()`, and it can be closed on shutdown (e.g. from the `shutdown`
   option of `main()` in `@darthcav/ts-utils`)

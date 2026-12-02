@@ -40,7 +40,7 @@ suite("createAppOptions", () => {
         equal(options.auth, undefined)
         ok(options.plugins.has("@fastify/static"))
         ok(options.routes.has("HEALTH"))
-        equal(options.opts, undefined)
+        equal(options.fastifyOptions, undefined)
     })
 
     test("passes the auth, Keycloak, proxy and docs settings on", () => {
@@ -51,7 +51,7 @@ suite("createAppOptions", () => {
         equal(options.auth?.realm, "my-realm")
         // The Keycloak verifier.
         equal(options.auth?.verifyToken.name, "verifyToken")
-        deepEqual(options.opts, { trustProxy: "10.0.0.0/8" })
+        deepEqual(options.fastifyOptions, { trustProxy: "10.0.0.0/8" })
         // docs: true adds Swagger whatever NODE_ENV is.
         ok(options.plugins.has("@fastify/swagger"))
     })

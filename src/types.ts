@@ -159,10 +159,10 @@ export type ServerOptions = {
      * below the descriptor limit (`ulimit -n`).
      */
     maxConnections?: number | undefined
-    /** Map of named plugins to register. */
-    plugins: Map<string, PluginEntry>
-    /** Map of named routes to register. */
-    routes: Map<string, RouteOptions>
+    /** Map of named plugins to register, in insertion order. */
+    plugins: ReadonlyMap<string, PluginEntry>
+    /** Map of named routes to register, in insertion order. */
+    routes: ReadonlyMap<string, RouteOptions>
     /**
      * Map of named decorators to add to the Fastify instance, in insertion
      * order. It is iterated as given, so JavaScript callers may pass any
@@ -170,7 +170,7 @@ export type ServerOptions = {
      */
     decorators?: ReadonlyMap<string, unknown> | undefined
     /** Optional Fastify server options (merged over {@link defaultFastifyOptions}). */
-    opts?: FastifyServerOptions | undefined
+    fastifyOptions?: FastifyServerOptions | undefined
 }
 
 /**

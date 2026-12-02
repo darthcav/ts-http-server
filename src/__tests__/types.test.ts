@@ -33,12 +33,12 @@ suite("ServerLocals", () => {
 })
 
 suite("ServerOptions", () => {
-    test("keeps opts and decorators optional", () => {
+    test("keeps fastifyOptions and decorators optional", () => {
         type _Optional = Assert<
             Equal<
-                Pick<ServerOptions, "opts" | "decorators">,
+                Pick<ServerOptions, "fastifyOptions" | "decorators">,
                 {
-                    opts?: FastifyServerOptions | undefined
+                    fastifyOptions?: FastifyServerOptions | undefined
                     decorators?: ReadonlyMap<string, unknown> | undefined
                 }
             >
@@ -48,7 +48,7 @@ suite("ServerOptions", () => {
             plugins: new Map(),
             routes: new Map(),
         }
-        equal("opts" in options, false)
+        equal("fastifyOptions" in options, false)
     })
 })
 

@@ -141,11 +141,11 @@ suite("OpenAPI document [HTTP]", () => {
         await server.close()
     })
 
-    test("is OpenAPI 3.1 with the package version", () => {
+    test("is OpenAPI 3.1 with the package name, description and version", () => {
         equal(document.openapi, "3.1.0")
         deepEqual(document.info, {
-            title: "Basic API",
-            description: "Reference implementation of the HTTP server.",
+            title: "ts-http-server",
+            description: "Test",
             version: "1.2.3",
         })
     })
@@ -342,10 +342,10 @@ suite("OpenAPI document [HTTP] with auth", () => {
         equal(document.paths["/api/hidden"], undefined)
     })
 
-    test("versions the document 0.0.0 without a package version", async (t) => {
+    test("describes the document as API 0.0.0 without a package", async (t) => {
         const { server, document } = await serve({})
         t.after(() => server.close())
-        equal(document.info.version, "0.0.0")
+        deepEqual(document.info, { title: "API", version: "0.0.0" })
     })
 })
 

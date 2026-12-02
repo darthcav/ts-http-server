@@ -53,6 +53,6 @@ export function createAppOptions(
         auth,
         plugins: defaultPlugins({ locals, auth, keycloakAuth, docs, nodeEnv }),
         routes: defaultRoutes({ nodeEnv }),
-        opts: trustProxy === undefined ? undefined : { trustProxy },
+        fastifyOptions: trustProxy === undefined ? undefined : { trustProxy },
     }
 }

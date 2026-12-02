@@ -35,9 +35,12 @@ export function matchAuthPaths(
 }
 
 /**
- * Creates a Fastify `preHandler` hook enforcing bearer-token authentication
- * on the routes whose URL pattern matches one of the given glob patterns
- * ({@link launcher} registers it globally when `locals.authPaths` is set).
+ * Creates a Fastify hook enforcing bearer-token authentication on the
+ * routes whose URL pattern matches one of the given glob patterns.
+ * {@link launcher} registers it globally as an `onRequest` hook when
+ * `locals.authPaths` is set, so a request is rejected before its body is
+ * read, decompressed, or validated; register it as `onRequest` too when
+ * adding it yourself.
  *
  * It tests the route pattern (`request.routeOptions.url`, e.g.
  * `/api/users/:id`), not the request path, so requests that match no route
@@ -55,8 +58,8 @@ export function matchAuthPaths(
  *   (RFC 6750). Typically the Keycloak realm name. Defaults to `"api"`.
  * @throws {Error} When `realm` holds a character that an HTTP header value
  *   cannot carry (a control character, or one above U+00FF).
- * @returns An async Fastify `preHandler` hook that enforces bearer-token
- *   authentication on routes matching `authPaths`.
+ * @returns An async Fastify `onRequest` (or `preHandler`) hook that
+ *   enforces bearer-token authentication on routes matching `authPaths`.
  */
 export function createAuthPreHandler(
     authPaths: readonly string[],

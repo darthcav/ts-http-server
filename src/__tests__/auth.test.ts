@@ -32,11 +32,24 @@ suite("auth [HTTP] with authPaths=['/api/**'] and mock verifyToken", () => {
             logger: testLogger,
             locals: { ...locals, authPaths: ["/api/**"] },
             plugins,
-            routes: defaultRoutes().set("DOT_SEGMENT", {
-                method: "GET",
-                url: "/api/.well-known/thing",
-                handler: async () => ({ reached: true }),
-            }),
+            routes: defaultRoutes()
+                .set("DOT_SEGMENT", {
+                    method: "GET",
+                    url: "/api/.well-known/thing",
+                    handler: async () => ({ reached: true }),
+                })
+                .set("VALIDATED_BODY", {
+                    method: "POST",
+                    url: "/api/items",
+                    schema: {
+                        body: {
+                            type: "object",
+                            required: ["name"],
+                            properties: { name: { type: "string" } },
+                        },
+                    },
+                    handler: async () => ({ created: true }),
+                }),
             verifyToken,
         }))
     })
@@ -141,6 +154,44 @@ suite("auth [HTTP] with authPaths=['/api/**'] and mock verifyToken", () => {
         })
         deepEqual(await res.json(), { reached: true })
         equal(res.status, 200)
+    })
+
+    test("POST /api/items without Authorization → 401 before the body is parsed or validated", async () => {
+        for (const body of ["{not json", "{}"]) {
+            const res = await fetch(`${base}/api/items`, {
+                method: "POST",
+                headers: {
+                    accept: "application/json",
+                    "content-type": "application/json",
+                },
+                body,
+            })
+            await res.text()
+            equal(res.status, 401, body)
+            equal(res.headers.get("www-authenticate"), 'Bearer realm="api"')
+        }
+    })
+
+    test("POST /api/items with valid Authorization → the body is validated", async () => {
+        const headers = {
+            accept: "application/json",
+            authorization: "Bearer test-token",
+            "content-type": "application/json",
+        }
+        const invalid = await fetch(`${base}/api/items`, {
+            method: "POST",
+            headers,
+            body: "{}",
+        })
+        await invalid.text()
+        equal(invalid.status, 400)
+        const valid = await fetch(`${base}/api/items`, {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ name: "x" }),
+        })
+        deepEqual(await valid.json(), { created: true })
+        equal(valid.status, 200)
     })
 
     test("GET /api/missing without Authorization → 404 (no route to protect)", async () => {

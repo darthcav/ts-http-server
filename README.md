@@ -317,7 +317,8 @@ const fastify = launcher({ logger, locals, plugins, routes, verifyToken })
 When `locals.authPaths` is set, every request to a route whose URL pattern (e.g. `/api/users/:id`,
 not the request path) matches one of the globs must carry `Authorization: Bearer <token>`. Wildcards
 match segments that start with a dot as well: `/api/**` protects `/api/.well-known/jwks`. Requests
-that match no route get a `404` without a token check.
+that match no route get a `404` without a token check. The check runs as an `onRequest` hook, before
+the request body is read, so an unauthenticated request gets `401`, never a `400` for its body.
 
 Since the globs match route patterns, they also match the routes that plugins register:
 `@fastify/static` serves `src/public/` through a `/*` route, so `/**` protects the stylesheet,

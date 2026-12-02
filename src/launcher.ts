@@ -23,8 +23,10 @@ const denyAllTokens: TokenVerifier = async () => false
  *    loaded, so plugin `onRoute` hooks (e.g. per-route `helmet` or
  *    `decompress` options) apply to them.
  * 4. Sets a `notFound` handler (throws Boom 404) and {@link defaultErrorHandler}.
- * 5. Registers the {@link createAuthPreHandler} hook when `locals.authPaths`
- *    is non-empty, then the {@link preHandler} and {@link onResponse} hooks.
+ * 5. Registers the {@link createAuthPreHandler} hook as an `onRequest` hook
+ *    when `locals.authPaths` is non-empty, so requests without a valid
+ *    token are rejected before their body is read, decompressed or
+ *    validated; then the {@link preHandler} and {@link onResponse} hooks.
  * 6. Listens on `locals.host` (default `localhost`, also for an empty string,
  *    which would bind every interface) and `locals.port`
  *    (default `8888`), then calls `done`. If `listen` fails, it calls
@@ -81,9 +83,11 @@ export default function launcher({
 
     fastify.setErrorHandler(defaultErrorHandler)
 
+    // onRequest, not preHandler: the body of an unauthenticated request must
+    // not be parsed, decompressed or validated (a 400 would answer first).
     if (locals.authPaths?.length) {
         fastify.addHook(
-            "preHandler",
+            "onRequest",
             createAuthPreHandler(locals.authPaths, locals.authRealm),
         )
     }

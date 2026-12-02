@@ -39,8 +39,8 @@ rules in this file take precedence for anything specific to this repository.
 - `src/launcher.ts` is the composition root: it creates the Fastify instance from
   `defaultFastifyOptions(logger)` merged with the caller's `opts`, decorates `locals`, `verifyToken`
   and any extra decorators, registers the plugin and route `Map`s, installs the Boom 404 handler,
-  `defaultErrorHandler`, the auth `preHandler` (only when `locals.authPaths` is non-empty) and the
-  logging hooks, then listens.
+  `defaultErrorHandler`, the auth hook as an `onRequest` hook (only when `locals.authPaths` is
+  non-empty) and the logging hooks, then listens.
 - `src/defaults/` holds the defaults callers use or replace (`defaultFastifyOptions`,
   `defaultPlugins`, `defaultRoutes`, `defaultErrorHandler`); `src/hooks/` the access-log hooks
   (`preHandler`, `onResponse`) and `createAuthPreHandler`; `src/handlers/` the 405 handler factory;
@@ -262,11 +262,13 @@ The rules below must not change by accident:
       `matchAuthPaths()` test as the auth hook) get a `401` and, with `keycloakAuth`, the
       `openIdConnect` security requirement; the document has no global `security`. `openapi.test.ts`
       checks that every documented operation answers a documented status.
-- `createAuthPreHandler()`: matches the route pattern (`request.routeOptions.url`), not the request
-  path, against the picomatch globs, so requests without a route (404s) are not checked. The globs
-  are compiled with `dot: true`, since route patterns are URLs, not file names: `*` and `**` match
-  segments that start with a dot. A rejected request answers 401 with an RFC 6750 challenge set on
-  the Boom error: `Bearer realm="<realm>"` without bearer credentials, plus
+- `createAuthPreHandler()`: `launcher()` registers it as an `onRequest` hook, not `preHandler`, so
+  the body of an unauthenticated request is never parsed, decompressed, or validated (it would get a
+  `400` instead of `401`). It matches the route pattern (`request.routeOptions.url`), not the
+  request path, against the picomatch globs, so requests without a route (404s) are not checked. The
+  globs are compiled with `dot: true`, since route patterns are URLs, not file names: `*` and `**`
+  match segments that start with a dot. A rejected request answers 401 with an RFC 6750 challenge
+  set on the Boom error: `Bearer realm="<realm>"` without bearer credentials, plus
   `, error="invalid_token"` when a bearer token was rejected; the realm is a quoted-string (`"` and
   `\` escaped).
 - `createKeycloakVerifier()`: it accepts access tokens only (`requiredClaims` `exp` and `iat`,

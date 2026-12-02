@@ -86,7 +86,7 @@ const UNAUTHORIZED_RESPONSE = {
 /**
  * Returns a `@fastify/swagger` `transform` that documents the bearer-token
  * check on the routes whose URL pattern matches `authPaths`, as the auth
- * `preHandler` decides: a `401` response and, when `withScheme` is set,
+ * hook decides: a `401` response and, when `withScheme` is set,
  * the `openIdConnect` security requirement.
  */
 function documentAuth(

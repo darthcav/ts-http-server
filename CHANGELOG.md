@@ -38,6 +38,10 @@ of a CDN. The launcher, the OpenAPI document, and several public types change in
 
 ### Security
 
+- `launcher()` registers the auth hook as an `onRequest` hook instead of a `preHandler` hook. As a
+  `preHandler`, it ran after the request body had been parsed, decompressed, and validated, so an
+  unauthenticated request to a protected route with a body schema got `400 Bad Request` instead of
+  `401`, and the server did that work for anonymous clients
 - `@fastify/compress` no longer decompresses request bodies on every route
   (`ts-http-server/compress/request-decompression-unbounded-past-bodylimit`). A body of a few
   hundred bytes sent to the unauthenticated CORS preflight route (`OPTIONS` on any path) was

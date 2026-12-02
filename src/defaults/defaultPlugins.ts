@@ -53,7 +53,7 @@ const UNAUTHORIZED_RESPONSE = {
  * the `openIdConnect` security requirement.
  */
 function documentAuth(
-    authPaths: string[],
+    authPaths: readonly string[],
     withScheme: boolean,
 ): SwaggerTransform {
     const isProtected = matchAuthPaths(authPaths)

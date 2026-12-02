@@ -21,7 +21,7 @@ import type { RouteOptions } from "fastify"
  *   the `Allow` header, which {@link defaultErrorHandler} sends.
  */
 export function createMethodNotAllowedHandler(
-    allowedMethods: string[],
+    allowedMethods: readonly string[],
 ): RouteOptions["handler"] {
     const allow = [...allowedMethods]
     return async () => {

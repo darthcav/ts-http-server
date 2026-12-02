@@ -26,10 +26,12 @@ function quoted(value: string): string {
  * Not re-exported from `src/index.ts`: `defaultPlugins()` uses it to mark
  * the protected operations of the OpenAPI document.
  */
-export function matchAuthPaths(authPaths: string[]): (url: string) => boolean {
+export function matchAuthPaths(
+    authPaths: readonly string[],
+): (url: string) => boolean {
     // Route patterns are URLs, not file names: a segment starting with "."
     // (e.g. /api/.well-known/x) must match "*" and "**" like any other.
-    return picomatch(authPaths, { dot: true })
+    return picomatch([...authPaths], { dot: true })
 }
 
 /**
@@ -57,7 +59,7 @@ export function matchAuthPaths(authPaths: string[]): (url: string) => boolean {
  *   authentication on routes matching `authPaths`.
  */
 export function createAuthPreHandler(
-    authPaths: string[],
+    authPaths: readonly string[],
     realm = "api",
 ): (request: FastifyRequest, reply: FastifyReply) => Promise<void> {
     if (!isHeaderText(realm)) {

@@ -196,6 +196,9 @@ Bootstrap from the package instead of a CDN.
   and fail below 100% line, branch, and function coverage
 - The Docker image installs only the production dependencies (`npm ci --omit=dev --ignore-scripts`):
   it runs `src/start.ts` directly, so it no longer contains the dev dependencies or a build
+- `createAuthPreHandler()`, `createMethodNotAllowedHandler()`, `LauncherLocals.authPaths` and
+  `DefaultRoutesOptions.healthChecks` take `readonly` arrays, so `as const` tables can be passed;
+  code that pushes to `fastify.locals.authPaths` no longer compiles
 
 ### Added
 

@@ -89,7 +89,7 @@ export type LauncherLocals = {
      *
      * Example: `["/api/**"]`
      */
-    authPaths?: string[]
+    authPaths?: readonly string[]
     /**
      * Protection-space label used in the `WWW-Authenticate` challenge (RFC 6750).
      * Typically the Keycloak realm name. Defaults to `"api"` when omitted.
@@ -205,7 +205,7 @@ export type DefaultRoutesOptions = {
      * When omitted or empty, the report contains no `checks` object and the
      * service status is always `pass`.
      */
-    healthChecks?: HealthCheck[]
+    healthChecks?: readonly HealthCheck[]
     /**
      * Milliseconds each health check may run (default `5000`). A check still
      * running then is reported as `fail` with the `output`

@@ -1,5 +1,4 @@
-import { equal, match, ok } from "node:assert/strict"
-import { createServer as createNetServer, type Server } from "node:net"
+import { equal, ok, rejects } from "node:assert/strict"
 import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import { isBoolean } from "@darthcav/ts-utils/core"
@@ -10,7 +9,7 @@ import type { FastifyInstance, RouteOptions } from "fastify"
 import { definePlugin } from "../definePlugin.ts"
 import { createServer } from "../server.ts"
 import type { PluginEntry } from "../types.ts"
-import { isErrorBody, portOf, readJson, shape, startServer } from "./helpers.ts"
+import { isErrorBody, readJson, shape, startServer } from "./helpers.ts"
 
 /** The JSON body of the test routes. */
 const isOkBody = shape<{ ok: boolean }>({ ok: isBoolean })
@@ -335,98 +334,39 @@ suite("createServer plugin onRoute hooks [HTTP]", () => {
 })
 
 // ---------------------------------------------------------------------------
-// Empty host suite
+// Without listening
 // ---------------------------------------------------------------------------
 
-suite("createServer empty host [HTTP]", () => {
-    let server: FastifyInstance
-
-    before(async () => {
-        ;({ server } = await startServer({
+suite("createServer without listening", () => {
+    test("returns the instance without listening; inject serves requests", async (t) => {
+        const server = createServer({
             logger: testLogger,
-            locals: { host: "" },
+            locals: {},
             plugins,
             routes,
-        }))
-    })
-
-    after(async () => {
-        await server.close()
-    })
-
-    test("listens on localhost, not on every interface", () => {
-        const address = server.server.address()
-        ok(address !== null && typeof address === "object")
-        ok(
-            ["127.0.0.1", "::1"].includes(address.address),
-            `bound to ${address.address}`,
-        )
-    })
-})
-
-// ---------------------------------------------------------------------------
-// Listen failure suite
-// ---------------------------------------------------------------------------
-
-/** Listens on `port` of 127.0.0.1, or gives up when it is already taken. */
-async function holdPort(port: number): Promise<Server> {
-    const blocker = createNetServer()
-    await new Promise<void>((resolve) => {
-        blocker.once("error", () => resolve())
-        blocker.listen(port, "127.0.0.1", () => resolve())
-    })
-    return blocker
-}
-
-suite("createServer listen failure", () => {
-    test("passes the error to done, without logging, when the default port 8888 is taken", async (t) => {
-        // Hold port 8888, unless another process already does: either way the
-        // server, which listens on 8888 when locals has no port, cannot.
-        const blocker = await holdPort(8888)
-        t.after(() => blocker.close(() => undefined))
-
-        const logger = getDummyLogger()
-        const logError = t.mock.method(logger, "error")
-
-        const { server, error } = await new Promise<{
-            server: FastifyInstance
-            error: Error | undefined
-        }>((resolve) => {
-            const server = createServer({
-                logger,
-                locals: { host: "127.0.0.1" },
-                plugins: new Map(),
-                routes: new Map(),
-                done: (error) => resolve({ server, error }),
-            })
         })
         t.after(() => server.close())
 
-        match(error?.message ?? "", /EADDRINUSE.*8888/)
-        equal(logError.mock.callCount(), 0)
+        equal(server.server.listening, false)
+        const res = await server.inject({ url: "/" })
+        equal(res.statusCode, 200)
+        equal((await readJson(res, isOkBody)).ok, true)
+        equal(server.server.listening, false)
     })
 
-    test("logs the error when done is omitted", async (t) => {
-        const blocker = await holdPort(0)
-        t.after(() => blocker.close(() => undefined))
-
-        const logger = getDummyLogger()
-        const logged = new Promise<readonly unknown[]>((resolve) => {
-            t.mock.method(logger, "error", (...args: unknown[]) =>
-                resolve(args),
-            )
+    test("a listen failure rejects the promise of listen", async (t) => {
+        const { server: first, port } = await startServer({ plugins, routes })
+        t.after(() => first.close())
+        const second = createServer({
+            logger: testLogger,
+            locals: {},
+            plugins,
+            routes,
         })
+        t.after(() => second.close())
 
-        const server = createServer({
-            logger,
-            locals: { host: "127.0.0.1", port: portOf(blocker) },
-            plugins: new Map(),
-            routes: new Map(),
+        await rejects(second.listen({ host: "localhost", port }), {
+            code: "EADDRINUSE",
         })
-        t.after(() => server.close())
-
-        // A tagged template call: the message is the first substitution.
-        const args = await logged
-        match(String(args[1]), /EADDRINUSE/)
     })
 })

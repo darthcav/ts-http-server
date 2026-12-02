@@ -12,16 +12,14 @@ let fastify: FastifyInstance | undefined
 
 // main() handles SIGINT/SIGTERM, uncaught exceptions, unhandled rejections and
 // launcher failures, such as a configuration error thrown by readConfig() or a
-// listen error passed to `done`: it runs `shutdown` once (closing the server),
-// flushes the logs, then exits.
+// listen error (e.g. EADDRINUSE): it runs `shutdown` once (closing the
+// server), flushes the logs, then exits.
 main(pkg.name, logger, {
-    launcher: () =>
-        new Promise<void>((resolve, reject) => {
-            fastify = createServer({
-                ...createAppOptions(readConfig(env), logger),
-                done: (error) => (error ? reject(error) : resolve()),
-            })
-        }),
+    launcher: async () => {
+        const config = readConfig(env)
+        fastify = createServer(createAppOptions(config, logger))
+        await fastify.listen({ host: config.host, port: config.port })
+    },
     shutdown: async () => {
         await fastify?.close()
         logger.info`Server closed`

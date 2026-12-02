@@ -28,14 +28,13 @@ suite("ServerLocals", () => {
 })
 
 suite("ServerOptions", () => {
-    test("keeps opts, decorators and done optional", () => {
+    test("keeps opts and decorators optional", () => {
         type _Optional = Assert<
             Equal<
-                Pick<ServerOptions, "opts" | "decorators" | "done">,
+                Pick<ServerOptions, "opts" | "decorators">,
                 {
                     opts?: FastifyServerOptions
                     decorators?: ReadonlyMap<string, unknown>
-                    done?: (error?: Error) => void
                 }
             >
         >

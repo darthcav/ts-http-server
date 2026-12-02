@@ -35,8 +35,9 @@ A TypeScript wrapper HTTP server for Node.js >= 26 based upon [Fastify](https://
 - A 120-second request timeout (`408 Request Timeout`), so a client that stalls its request cannot
   hold the connection open (override it through the `opts` of `createServer`), and a cap of 10 000
   concurrent connections (`locals.maxConnections`), kept below the file descriptor limit
-- Returns the `FastifyInstance`, so the application can close it on shutdown (e.g. from the
-  `shutdown` option of `main()` in `@darthcav/ts-utils`)
+- `createServer` returns the `FastifyInstance` without listening, so the application chooses where
+  it listens, tests can use `inject()`, and it can be closed on shutdown (e.g. from the `shutdown`
+  option of `main()` in `@darthcav/ts-utils`)
 - Biome for linting and formatting
 - Built-in Node.js test runner
 - TypeDoc for API documentation
@@ -63,20 +64,14 @@ let fastify: FastifyInstance | undefined
 main(pkg.name, logger, {
     // Resolves once the server listens; a listen error (e.g. EADDRINUSE)
     // rejects it, so main() logs it, shuts down, and exits with status 1.
-    launcher: () =>
-        new Promise<void>((resolve, reject) => {
-            const locals = { pkg }
-            const plugins = defaultPlugins({ locals })
-            const routes = defaultRoutes()
+    launcher: async () => {
+        const locals = { pkg }
+        const plugins = defaultPlugins({ locals })
+        const routes = defaultRoutes()
 
-            fastify = createServer({
-                logger,
-                locals,
-                plugins,
-                routes,
-                done: (error) => (error ? reject(error) : resolve()),
-            })
-        }),
+        fastify = createServer({ logger, locals, plugins, routes })
+        await fastify.listen({ host: "localhost", port: 8888 })
+    },
     // Runs once on SIGINT/SIGTERM or a fatal error, before main() flushes the
     // logs and exits.
     shutdown: async () => {
@@ -84,6 +79,10 @@ main(pkg.name, logger, {
     },
 })
 ```
+
+`createServer` creates the Fastify instance without starting it, so the caller decides where it
+listens. Give `listen` a host that is not empty: Node listens on every interface for an empty one.
+In tests, `await fastify.ready()` and `fastify.inject()` serve requests without opening a port.
 
 ### Plugins
 
@@ -104,10 +103,9 @@ replaced (see the `dotfiles` example below); options changed that way are not ch
 
 ### Locals
 
-`locals` (`ServerLocals`) holds the settings of the server (`pkg`, `host`, `port`, `maxConnections`,
-`authPaths`, `authRealm`), and handlers read it as `request.server.locals`. It has no index
-signature, so a misspelled key does not compile. Declare the locals of your application by
-declaration merging:
+`locals` (`ServerLocals`) holds the settings of the server (`pkg`, `maxConnections`, `authPaths`,
+`authRealm`), and handlers read it as `request.server.locals`. It has no index signature, so a
+misspelled key does not compile. Declare the locals of your application by declaration merging:
 
 ```ts
 declare module "@darthcav/ts-http-server" {
@@ -430,7 +428,7 @@ src/
   config.ts         # Environment variable parser used by start.ts
   definePlugin.ts   # Typed plugin entries for the plugins Map
   escapeLogText.ts  # Escapes client and error text in log messages
-  server.ts         # createServer (returns the FastifyInstance)
+  server.ts         # createServer (returns the FastifyInstance, not listening)
   types.ts          # Shared type definitions
   auth/             # Authentication utilities
   defaults/         # Default Fastify options, plugins, routes, and error handler

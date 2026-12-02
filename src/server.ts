@@ -11,7 +11,8 @@ import type { ServerOptions, TokenVerifier } from "./types.ts"
 const denyAllTokens: TokenVerifier = async () => false
 
 /**
- * Creates and starts a Fastify HTTP server with the given configuration.
+ * Creates a Fastify HTTP server with the given configuration, without
+ * starting it.
  *
  * Steps performed:
  * 1. Creates a `FastifyInstance` from {@link defaultFastifyOptions} merged with `opts`,
@@ -27,15 +28,16 @@ const denyAllTokens: TokenVerifier = async () => false
  *    when `locals.authPaths` is non-empty, so requests without a valid
  *    token are rejected before their body is read, decompressed or
  *    validated; then the {@link preHandler} and {@link onResponse} hooks.
- * 6. Listens on `locals.host` (default `localhost`, also for an empty string,
- *    which would bind every interface) and `locals.port`
- *    (default `8888`), then calls `done`. If `listen` fails, it calls
- *    `done(error)`, or logs the error when `done` is omitted; it never
- *    exits the process.
+ *
+ * The plugins load when the server starts: call
+ * `await fastify.listen({ host, port })` to serve requests (with a `host`
+ * that is not empty, since Node listens on every interface for an empty
+ * one), or `await fastify.ready()` and `fastify.inject()` to test it
+ * without a socket. A `listen` failure (e.g. `EADDRINUSE`) rejects the
+ * promise `listen` returns.
  *
  * @param opts - Options object configuring the server; see {@link ServerOptions} for details.
- * @returns The `FastifyInstance`, right away, before it listens (e.g. to
- *   call `fastify.close()` on shutdown).
+ * @returns The `FastifyInstance`, not yet listening.
  */
 export function createServer({
     logger,
@@ -45,7 +47,6 @@ export function createServer({
     decorators,
     verifyToken,
     opts,
-    done,
 }: ServerOptions): FastifyInstance {
     const fastify = Fastify({
         ...defaultFastifyOptions(logger),
@@ -94,21 +95,6 @@ export function createServer({
 
     fastify.addHook("preHandler", preHandler)
     fastify.addHook("onResponse", onResponse)
-
-    // `||`, not `??`, for the host: an empty one makes Node listen on every
-    // interface.
-    fastify.listen(
-        { host: locals.host || "localhost", port: locals.port ?? 8888 },
-        (error) => {
-            if (!error) {
-                done?.()
-            } else if (done) {
-                done(error)
-            } else {
-                logger.error`Server failed to listen: ${error.message}`
-            }
-        },
-    )
 
     return fastify
 }

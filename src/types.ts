@@ -98,13 +98,6 @@ export interface ServerLocals {
     /** Package metadata (e.g. contents of `package.json`). */
     pkg?: PackageMetadata
     /**
-     * Hostname the server binds to. Defaults to `localhost`, also when empty:
-     * an empty host would bind every interface.
-     */
-    host?: string
-    /** Port the server listens on. Defaults to `8888`. */
-    port?: number
-    /**
      * Maximum number of concurrent connections; the server drops new ones
      * past it (`server.maxConnections`), so idle sockets of one client cannot
      * use up the process's file descriptors. Defaults to `10000`; keep it
@@ -128,7 +121,7 @@ export interface ServerLocals {
 }
 
 /**
- * Options passed to the {@link createServer} function.
+ * Options of {@link createServer}.
  */
 export type ServerOptions = {
     /**
@@ -157,13 +150,6 @@ export type ServerOptions = {
     verifyToken?: TokenVerifier
     /** Optional Fastify server options (merged over {@link defaultFastifyOptions}). */
     opts?: FastifyServerOptions
-    /**
-     * Optional callback invoked once the server is listening, or with the
-     * error when `listen` fails (e.g. `EADDRINUSE`). `createServer` neither
-     * logs that error nor exits the process when `done` is given; without
-     * `done`, it logs the error at `error` level.
-     */
-    done?: (error?: Error) => void
 }
 
 /**

@@ -14,45 +14,24 @@ import { createServer } from "../server.ts"
 import type { ServerLocals, ServerOptions } from "../types.ts"
 
 /**
- * Starts a server with {@link createServer} and resolves once it is listening,
- * through the `done` callback of {@link createServer}, instead of sleeping for a guessed
- * delay. It rejects with the error when `listen` fails.
+ * Creates a server with {@link createServer} and listens on a port the
+ * system picks (`0`) of `localhost`, so suites need no port registry and
+ * can run in parallel.
  *
- * @param options - The server options, without `done`.
- * @returns The listening Fastify instance.
- */
-export function listen(
-    options: Omit<ServerOptions, "done">,
-): Promise<FastifyInstance> {
-    return new Promise((resolve, reject) => {
-        const fastify = createServer({
-            ...options,
-            done: (error) => (error ? reject(error) : resolve(fastify)),
-        })
-    })
-}
-
-/**
- * Starts a server with {@link createServer} on a port the system picks (`0`),
- * so suites need no port registry and can run in parallel.
- *
- * @param options - The server options, without `done`; `locals.port` is
- *   ignored, and `logger` defaults to a dummy logger.
+ * @param options - The server options; `logger` defaults to a dummy logger
+ *   and `locals` to `{}`.
  * @returns The listening Fastify instance, its port, and its base URL
  *   (`http://localhost:<port>`, without a trailing slash).
  */
 export async function startServer(
-    options: Omit<ServerOptions, "done" | "logger" | "locals"> & {
+    options: Omit<ServerOptions, "logger" | "locals"> & {
         logger?: Logger
         locals?: ServerLocals
     },
 ): Promise<{ server: FastifyInstance; port: number; base: string }> {
-    const { logger = getDummyLogger(), locals, ...rest } = options
-    const server = await listen({
-        ...rest,
-        logger,
-        locals: { ...locals, port: 0 },
-    })
+    const { logger = getDummyLogger(), locals = {}, ...rest } = options
+    const server = createServer({ ...rest, logger, locals })
+    await server.listen({ host: "localhost", port: 0 })
     const port = portOf(server.server)
     return { server, port, base: `http://localhost:${port}` }
 }

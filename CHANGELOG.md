@@ -11,17 +11,19 @@ The first stable release. Alignment with `@darthcav/ts-utils` (package scripts, 
 instructions), fixes for the updated dependencies (`@darthcav/ts-utils` 1.x, `@fastify/static` 11,
 Fastify's `logController`, removed plugin options), the fixes of a full code review (security,
 simplification, tests, and types), and redesigned views that load Bootstrap from the package instead
-of a CDN. `createServer` (formerly `launcher`), the OpenAPI document, and several public types
-change incompatibly: read **Breaking changes** before upgrading.
+of a CDN. `launcher` is replaced by `createServer`, which does not listen, and the OpenAPI document
+and several public types change incompatibly: read **Breaking changes** before upgrading.
 
 ### Breaking changes
 
-- `launcher()` is renamed `createServer()` (in `src/server.ts`), and its types `LauncherOptions` and
+- `createServer()` is replaced by `createServer()`, which creates the Fastify instance without
+  listening: call `await fastify.listen({ host, port })` yourself, as `src/start.ts` and the README
+  example do (or `await fastify.ready()` and `fastify.inject()` in tests). The `done` option and
+  `locals.host` and `locals.port` are removed, with their `localhost` and `8888` defaults. A listen
+  failure (e.g. `EADDRINUSE`) rejects the promise of `listen`; the process no longer exits on its
+  own, so reject the `main()` launcher with it to shut down and exit with status `1`. Pass a host
+  that is not empty: Node listens on every interface for an empty one. `LauncherOptions` and
   `LauncherLocals` are renamed `ServerOptions` and `ServerLocals`
-- `createServer` no longer exits the process when `listen` fails: it calls `done(error)`, or logs
-  the error when `done` is omitted. `done` now takes an optional `Error`. Callers that relied on the
-  exit should reject their `main()` launcher from `done`, as `src/start.ts` and the README example
-  do, so `main()` shuts down and exits with status `1`
 - The OpenAPI document is built by `@fastify/swagger` in dynamic mode from the route schemas,
   instead of `src/openapi/api.yaml`: a custom `openapi/api.yaml` under `baseDir` is no longer read,
   and the routes you add appear in the document (`schema: { hide: true }` leaves one out).
@@ -112,8 +114,8 @@ change incompatibly: read **Breaking changes** before upgrading.
   outside the `npm` environment's approval, so a `v*` tag push repointed the GHCR image tags without
   that approval. The image is now pushed after the npm package is published
 - An empty `HOST` (e.g. `HOST=` in an env file) binds `localhost` instead of every interface.
-  `readConfig()` trims `HOST` and `createServer()` treats an empty `locals.host` as unset: Node
-  listens on `::` for an empty host, which exposed the server on the network
+  `readConfig()` trims `HOST` and turns an empty one into `localhost`: Node listens on `::` for an
+  empty host, which exposed the server on the network
 - `readConfig()` validates the environment instead of accepting bad values silently. The server
   refuses to start when `CONTAINER_EXPOSE_PORT` is not an integer from 1 to 65535 (`8888.5`,
   `70000`, `0x1f` or `abc` were accepted or replaced by `8888`), when `KEYCLOAK_URL` is not an
@@ -307,12 +309,12 @@ change incompatibly: read **Breaking changes** before upgrading.
 - `readConfig()`: one small parser per environment variable group instead of one long function
 - `defaultRoutes`: the `/health` status is the worst check status by rank, in the same pass that
   groups the checks, instead of a separate `worstStatus()` comparison
-- `createServer`: the default `verifyToken` is a named `denyAllTokens` function, `decorators` is
-  typed as a `ReadonlyMap` and iterated without the `instanceof Map` check, and the host and port
-  defaults are written in the `listen` call
-- `src/start.ts` only reads the environment and runs the launcher in `main()`; the launcher options
-  (locals, plugins, routes, `trustProxy`, the Keycloak verifier, and the configuration warnings) are
-  built by `createAppOptions(config, logger)` in the new `src/app.ts`, which is not exported
+- `createServer`: the default `verifyToken` is a named `denyAllTokens` function, and `decorators` is
+  typed as a `ReadonlyMap` and iterated without the `instanceof Map` check
+- `src/start.ts` only reads the environment, creates the server and listens in `main()`; the server
+  options (locals, plugins, routes, `trustProxy`, the Keycloak verifier, and the configuration
+  warnings) are built by `createAppOptions(config, logger)` in the new `src/app.ts`, which is not
+  exported
 - `readConfig()` and `createAppOptions()` drop `undefined` options with an internal `compact()`
   helper instead of `...(x ? { key: x } : {})` spreads
 - `src/index.ts` re-exports the public API directly (`export { createServer } from …`) instead of
@@ -322,12 +324,11 @@ change incompatibly: read **Breaking changes** before upgrading.
 
 ### Tests
 
-- The HTTP suites wait for the server to listen through a `listen()` helper instead of fixed sleeps,
-  so the suite runs in about a second instead of ten. The Swagger UI suite moved off port 19010,
-  which the Keycloak mock JWKS server also binds
+- The HTTP suites wait for the server to listen instead of fixed sleeps, so the suite runs in about
+  a second instead of ten. The Swagger UI suite moved off port 19010, which the Keycloak mock JWKS
+  server also binds
 - The HTTP suites and the mock JWKS server listen on port `0`, through a `startServer()` helper that
-  returns the server and its base URL, instead of fixed ports from a registry in `AGENTS.md`; only
-  the listen-failure test holds `8888`
+  returns the server and its base URL, instead of fixed ports from a registry in `AGENTS.md`
 - `defaultRoutes.test.ts` is split into `defaultRoutes.test.ts` (routes, negotiation, 405s),
   `health.test.ts` (`/health`), and `auth.test.ts` (the auth `preHandler`)
 - Tests read JSON bodies through `readJson(res, guard)`, which checks them with type guards
@@ -347,7 +348,8 @@ change incompatibly: read **Breaking changes** before upgrading.
 - New `defaultErrorHandler` and `staticFiles` suites, and tests for the Boom messages, the Keycloak
   path prefix, the Swagger UI layout, the default asset folders, `NODE_ENV` in `/health` and in the
   docs default, health checks rejecting with a non-Error, 404s under a protected glob, and the
-  default port and listen failure of `createServer()`. Coverage is 100% and enforced
+  listen failure of `createServer()`, and a server that answers `inject()` without listening.
+  Coverage is 100% and enforced
 - Type-level tests (`types.test.ts`, `config.test.ts`) for the `ServerLocals` key check and
   `readonly` decorator, the optional fields of `AppConfig` and `ServerOptions`, and the `readonly`
   array parameters
@@ -388,9 +390,9 @@ change incompatibly: read **Breaking changes** before upgrading.
   matches the route's URL pattern, not the request path; `authPaths` has no default glob; the Docker
   app folder is `/home/<APP_USER>/app`, not `/app`
 - JSDoc: `defaultRoutes` lists `OPTIONS /health` and the 406 of `/api/`; `createServer` lists the
-  auth hook, the default host and port, and the listen failure; `createAuthPreHandler` describes the
-  route-pattern match and the 401. `defaultPlugins` refers to `DefaultPluginsOptions` instead of
-  repeating it (without `cors`), and inline comments that repeated the JSDoc are gone
+  auth hook and how to listen; `createAuthPreHandler` describes the route-pattern match and the 401.
+  `defaultPlugins` refers to `DefaultPluginsOptions` instead of repeating it (without `cors`), and
+  inline comments that repeated the JSDoc are gone
 - README: the runtime details of the `/health` report and how to protect it
   (`API_AUTH_PATHS=/api/**,/health`, with the Docker `HEALTHCHECK` caveat), and how `authPaths`
   globs meet plugin routes: `/**` also protects the static files of `@fastify/static`, and `401`

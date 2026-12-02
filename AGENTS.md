@@ -40,7 +40,7 @@ rules in this file take precedence for anything specific to this repository.
   `defaultFastifyOptions(logger)` merged with the caller's `opts`, decorates `locals`, `verifyToken`
   and any extra decorators, registers the plugin and route `Map`s, installs the Boom 404 handler,
   `defaultErrorHandler`, the auth hook as an `onRequest` hook (only when `locals.authPaths` is
-  non-empty) and the logging hooks, then listens.
+  non-empty) and the logging hooks. It does not listen: the caller runs `fastify.listen()`.
 - `src/defaults/` holds the defaults callers use or replace (`defaultFastifyOptions`,
   `defaultPlugins`, `defaultRoutes`, `defaultErrorHandler`); `src/hooks/` the access-log hooks
   (`preHandler`, `onResponse`) and `createAuthPreHandler`; `src/handlers/` the 405 handler factory;
@@ -48,15 +48,16 @@ rules in this file take precedence for anything specific to this repository.
   creates the entries of the plugins `Map`; `src/types.ts` the shared types.
 - `src/start.ts` is the application entry point (`npm start` and the Docker image): it reads the
   environment with `readConfig(env)` from `src/config.ts`, builds the server options with
-  `createAppOptions(config, logger)` from `src/app.ts`, and runs `createServer()` inside `main()`
-  from `@darthcav/ts-utils`. Keep `src/start.ts` to that: wiring belongs in `src/app.ts`, which is
-  tested, while `src/start.ts` is not. `src/config.ts` is pure: it neither reads `process.env` nor
-  logs, and returns `warnings` for the caller to log. Values that would make the server listen or
-  verify tokens other than intended throw, so the server fails closed: a malformed `API_AUTH_PATHS`
-  glob, a port that is not an integer from 1 to 65535, a `KEYCLOAK_URL` that is not
-  `http:`/`https:`, and a `KEYCLOAK_REALM` with `/`, `\`, `?` or `#`. None of `src/config.ts`,
-  `src/app.ts`, or `keycloakRealmUrl` in `src/auth/keycloak.ts` is re-exported from `src/index.ts`;
-  `src/__tests__/index.test.ts` lists the runtime exports, so update it with the public API.
+  `createAppOptions(config, logger)` from `src/app.ts`, creates the server, and listens on
+  `config.host` and `config.port`, inside the `launcher` of `main()` from `@darthcav/ts-utils`. Keep
+  `src/start.ts` to that: wiring belongs in `src/app.ts`, which is tested, while `src/start.ts` is
+  not. `src/config.ts` is pure: it neither reads `process.env` nor logs, and returns `warnings` for
+  the caller to log. Values that would make the server listen or verify tokens other than intended
+  throw, so the server fails closed: a malformed `API_AUTH_PATHS` glob, a port that is not an
+  integer from 1 to 65535, a `KEYCLOAK_URL` that is not `http:`/`https:`, and a `KEYCLOAK_REALM`
+  with `/`, `\`, `?` or `#`. None of `src/config.ts`, `src/app.ts`, or `keycloakRealmUrl` in
+  `src/auth/keycloak.ts` is re-exported from `src/index.ts`; `src/__tests__/index.test.ts` lists the
+  runtime exports, so update it with the public API.
 - Runtime assets live in `src/`: EJS views in `src/views/` (`layout.ejs` wraps `index.ejs` and
   `_error.ejs`) and static files in `src/public/` (with the vendored Bootstrap CSS). The package
   publishes `dist/` and `src/` (excluding `src/__tests__`), so `defaultPlugins()` finds them from
@@ -198,11 +199,11 @@ The rules below must not change by accident:
       in the root scope with its hooks and handlers.
     - It caps the server's connections at `locals.maxConnections` (default `10000`), so idle sockets
       cannot use up the file descriptors.
-    - It returns the instance before the server listens: wait for the `done` callback (as the
-      `listen()` test helper does) before sending requests. A failing `listen` goes to
-      `done(error)`, or is logged when there is no `done`; `createServer()` never exits the process.
-      `src/start.ts` turns the error into a rejected launcher promise, so `main()` shuts down and
-      exits with status `1`.
+    - It never listens: the caller calls `fastify.listen()` (or `ready()` and `inject()` in tests),
+      with a `host` that is not empty, since Node listens on every interface for an empty one
+      (`readConfig()` turns an empty `HOST` into `localhost`). A failing `listen` rejects; in
+      `src/start.ts` that rejects the `main()` launcher, so `main()` shuts down and exits with
+      status `1`.
 - `defaultFastifyOptions()`: proxy trust is off by default (`trustProxy: false`), and
   `requestTimeout` is 120 s (Fastify's `0` would turn off Node's limit, so stalled requests would
   never be closed). Fastify's own request logging is disabled through a `LogController` (not the
@@ -291,16 +292,17 @@ The rules below must not change by accident:
   `describe` and `it`.
 - Test files go in `src/__tests__/` with the `*.test.ts` suffix and are named after the module or
   feature they cover (e.g. `server.test.ts`, `defaultErrorHandler.test.ts`, `staticFiles.test.ts`).
-- HTTP suites start real servers with `startServer()` from `src/__tests__/helpers.ts`: it listens on
-  port `0`, so the system picks a free port, and returns `{ server, port, base }`. Don't hard-code
-  ports; other servers a test needs (e.g. the mock JWKS server of `keycloak.test.ts`) listen on `0`
-  too. Only the listen-failure test in `server.test.ts` holds a fixed port, the default `8888`.
+- HTTP suites start real servers with `startServer()` from `src/__tests__/helpers.ts`: it creates
+  the server with `createServer()`, listens on port `0` of `localhost`, so the system picks a free
+  port, and returns `{ server, port, base }`. Don't hard-code ports; other servers a test needs
+  (e.g. the mock JWKS server of `keycloak.test.ts`) listen on `0` too. A suite that needs no socket
+  can call `createServer()`, `await server.ready()`, and `server.inject()` instead.
 - Read JSON bodies with `readJson(res, guard)` from `helpers.ts` instead of casting `res.json()`:
   the guards (`isErrorBody`, `isMessageBody`, `isHealthBody`, or one built with `shape()`) check the
   body at run time.
 - Shared test helpers live in `src/__tests__/helpers.ts`; reuse them instead of redefining them per
-  file: `listen()` starts a server and resolves once it listens (never sleep instead), and
-  `withNodeEnv()` runs a function with `NODE_ENV` set or unset, then restores it.
+  file: `startServer()` resolves once the server listens (never sleep instead), and `withNodeEnv()`
+  runs a function with `NODE_ENV` set or unset, then restores it.
 - Tests import source files from `src/` directly; they do not test compiled output from `dist/` (the
   `check:exports` script covers the built entry point).
 - To test `defaultPlugins()` against other files, pass a temporary `baseDir` (`mkdtempSync`) with

@@ -36,7 +36,7 @@ suite("createAppOptions", () => {
         const options = createAppOptions(minimal, logger)
 
         equal(options.logger, logger)
-        deepEqual(options.locals, { pkg, host: "localhost", port: 8888 })
+        deepEqual(options.locals, { pkg })
         ok(options.plugins.has("@fastify/static"))
         ok(options.routes.has("HEALTH"))
         equal(options.opts, undefined)
@@ -48,8 +48,6 @@ suite("createAppOptions", () => {
 
         deepEqual(options.locals, {
             pkg,
-            host: "localhost",
-            port: 8888,
             authPaths: ["/api/**"],
             authRealm: "my-realm",
         })

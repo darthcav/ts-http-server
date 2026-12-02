@@ -8,9 +8,9 @@ import defaultRoutes from "./defaults/defaultRoutes.ts"
 import type { ServerOptions } from "./types.ts"
 
 /**
- * Builds the `createServer()` options of the bundled application (`npm start`
- * and the Docker image) from its configuration: the package's `locals` with
- * the host, port and auth settings, {@link defaultPlugins},
+ * Builds the `createServer()` options of the bundled application
+ * (`npm start` and the Docker image) from its configuration: the package's
+ * `locals` with the auth settings, {@link defaultPlugins},
  * {@link defaultRoutes} with the configured `NODE_ENV`, the `trustProxy`
  * option, and a Keycloak `verifyToken` when Keycloak is configured. Logs the
  * configuration warnings at `warn` level.
@@ -20,24 +20,19 @@ import type { ServerOptions } from "./types.ts"
  *
  * @param config - The configuration read by `readConfig(env)`.
  * @param logger - The application logger.
- * @returns The server options, without `done`.
+ * @returns The server options. The caller listens on `config.host` and
+ *   `config.port`.
  */
 export function createAppOptions(
     config: AppConfig,
     logger: Logger,
-): Omit<ServerOptions, "done"> {
+): ServerOptions {
     for (const warning of config.warnings) {
         logger.warn`Configuration warning: ${warning}`
     }
 
     const { authPaths, authRealm, keycloakAuth, docs, trustProxy } = config
-    const locals = compact({
-        pkg,
-        host: config.host,
-        port: config.port,
-        authPaths,
-        authRealm,
-    })
+    const locals = compact({ pkg, authPaths, authRealm })
 
     return compact({
         logger,

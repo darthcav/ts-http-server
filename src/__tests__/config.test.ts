@@ -248,11 +248,48 @@ suite("readConfig — Keycloak", () => {
         }
     })
 
+    test("throws when KEYCLOAK_URL has a query or a fragment", () => {
+        for (const url of [
+            "https://auth.example.com?x=1",
+            "https://auth.example.com/auth#top",
+        ]) {
+            throws(
+                () => readConfig({ ...full, KEYCLOAK_URL: url }),
+                new RegExp(
+                    `^Error: KEYCLOAK_URL must not contain a query or a fragment: ${RegExp.escape(url)}$`,
+                ),
+                url,
+            )
+        }
+    })
+
+    test("throws when KEYCLOAK_URL has credentials, without repeating them", () => {
+        throws(
+            () =>
+                readConfig({
+                    ...full,
+                    KEYCLOAK_URL: "https://user:secret@auth.example.com",
+                }),
+            (error: unknown) =>
+                error instanceof Error &&
+                error.message ===
+                    "KEYCLOAK_URL must not contain credentials (user:password@)",
+        )
+    })
+
     test("throws when KEYCLOAK_REALM would change the URL structure", () => {
-        for (const realm of ["a/b", "a\\b", "a?b", "a#b", "../master"]) {
+        for (const realm of [
+            "a/b",
+            "a\\b",
+            "a?b",
+            "a#b",
+            "../master",
+            ".",
+            "..",
+        ]) {
             throws(
                 () => readConfig({ ...full, KEYCLOAK_REALM: realm }),
-                /^Error: KEYCLOAK_REALM must not contain/,
+                /^Error: KEYCLOAK_REALM must not be "\." or "\.\.", or contain/,
                 realm,
             )
         }

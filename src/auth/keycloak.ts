@@ -49,9 +49,11 @@ function describe(error: unknown): string {
 }
 
 /**
- * Tells whether `realm` can name a Keycloak realm in a URL path: it holds no
- * `/`, `\\`, `?` or `#`, which would change the realm URL (e.g.
- * `../master`).
+ * Tells whether `realm` can name a Keycloak realm in a URL path: it is not
+ * empty, `.` or `..` (dot segments, which the URL parser resolves when the
+ * JWKS URL is built, so the keys would come from another path than the
+ * issuer names), and holds no `/`, `\\`, `?` or `#`, which would change
+ * the realm URL (e.g. `../master`).
  *
  * Not re-exported from `src/index.ts`: `readConfig()` checks
  * `KEYCLOAK_REALM` with it.
@@ -60,28 +62,71 @@ function describe(error: unknown): string {
  * @returns Whether the realm name is safe in a URL path.
  */
 export function isKeycloakRealm(realm: string): boolean {
-    return !/[/\\?#]/.test(realm)
+    return (
+        realm !== "" &&
+        realm !== "." &&
+        realm !== ".." &&
+        !/[/\\?#]/.test(realm)
+    )
+}
+
+/**
+ * Parses the base URL of a Keycloak server: an `http:` or `https:` URL
+ * without credentials, query or fragment. The realm URL is appended to its
+ * path, so a query or a fragment would swallow it, and credentials would end
+ * up in the expected issuer, the JWKS URL, and the logs.
+ *
+ * Not re-exported from `src/index.ts`: `readConfig()` checks
+ * `KEYCLOAK_URL` with it.
+ *
+ * @param url - The Keycloak server URL.
+ * @param name - What the error message calls the URL (e.g. `KEYCLOAK_URL`).
+ * @returns The parsed URL.
+ * @throws {Error} When `url` is not an `http:` or `https:` URL, or holds
+ *   credentials (the message then leaves the URL out), a query, or a
+ *   fragment.
+ */
+export function parseKeycloakUrl(url: string, name: string): URL {
+    const parsed = URL.parse(url)
+    if (parsed?.protocol !== "http:" && parsed?.protocol !== "https:") {
+        throw new Error(`${name} is not an http: or https: URL: ${url}`)
+    }
+    if (parsed.username !== "" || parsed.password !== "") {
+        throw new Error(`${name} must not contain credentials (user:password@)`)
+    }
+    if (parsed.search !== "" || parsed.hash !== "") {
+        throw new Error(
+            `${name} must not contain a query or a fragment: ${url}`,
+        )
+    }
+    return parsed
 }
 
 /**
  * Returns the URL of a Keycloak realm, `<url>/realms/<realm>`: the issuer of
- * its tokens and the base of its OpenID Connect endpoints. The trailing slashes
- * of `config.url` are dropped, and its path (e.g. the `/auth` context path of
- * Keycloak deployments behind a path prefix) is kept.
+ * its tokens and the base of its OpenID Connect endpoints. `config.url` is
+ * parsed and normalized (e.g. the host in lowercase), its trailing slashes are
+ * dropped, and its path (e.g. the `/auth` context path of Keycloak
+ * deployments behind a path prefix) is kept. The realm is percent-encoded, as
+ * Keycloak encodes it in the issuer (`my realm` becomes `my%20realm`).
  *
  * @param config - The Keycloak server URL and realm name.
  * @returns The realm URL, without a trailing slash.
- * @throws {Error} When the realm holds `/`, `\\`, `?` or `#`.
+ * @throws {Error} When `config.url` is not an `http:` or `https:` URL, or
+ *   holds credentials, a query, or a fragment; or when the realm is empty,
+ *   `.` or `..`, or holds `/`, `\\`, `?` or `#`.
  */
 export function keycloakRealmUrl(
     config: Pick<KeycloakAuthConfig, "url" | "realm">,
 ): string {
+    const base = parseKeycloakUrl(config.url, "The Keycloak URL")
     if (!isKeycloakRealm(config.realm)) {
         throw new Error(
-            `The Keycloak realm must not contain "/", "\\", "?" or "#": ${config.realm}`,
+            `The Keycloak realm must not be empty, "." or "..", or contain "/", "\\", "?" or "#": ${config.realm}`,
         )
     }
-    return `${config.url.replace(/\/+$/, "")}/realms/${config.realm}`
+    const path = base.pathname.replace(/\/+$/, "")
+    return `${base.origin}${path}/realms/${encodeURIComponent(config.realm)}`
 }
 
 /**
@@ -105,7 +150,9 @@ export function keycloakRealmUrl(
  *
  * @param config - Keycloak realm and client configuration.
  * @param options - Optional logger for verification failures.
- * @throws {Error} When `config.realm` holds `/`, `\\`, `?` or `#`.
+ * @throws {Error} When `config.url` is not an `http:` or `https:` URL, or
+ *   holds credentials, a query, or a fragment; or when `config.realm` is
+ *   empty, `.` or `..`, or holds `/`, `\\`, `?` or `#`.
  * @returns An async {@link TokenVerifier} that returns the payload of the
  * bearer JWT (its claims, e.g. `sub`, `preferred_username` and
  * `realm_access`) when it is valid, `undefined` otherwise.

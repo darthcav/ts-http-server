@@ -147,11 +147,12 @@ and several public types change incompatibly: read **Breaking changes** before u
 - `readConfig()` validates the environment instead of accepting bad values silently. The server
   refuses to start when `CONTAINER_EXPOSE_PORT` is not an integer from 1 to 65535 (`8888.5`,
   `70000`, `0x1f` or `abc` were accepted or replaced by `8888`), when `KEYCLOAK_URL` is not an
-  `http:` or `https:` URL, or when `KEYCLOAK_REALM` contains `/`, `\`, `?` or `#`, which changed the
-  JWKS URL and the expected issuer. It warns when `ENABLE_DOCS` is neither `true` nor `false` (now
-  accepted in any letter case), when only some `KEYCLOAK_*` variables are set, when `API_AUTH_PATHS`
-  is set without a complete Keycloak configuration (every protected route answered `401` without a
-  word), and when `KEYCLOAK_URL` uses `http:` with `NODE_ENV=production`
+  `http:` or `https:` URL or holds credentials, a query, or a fragment, or when `KEYCLOAK_REALM` is
+  `.` or `..` or contains `/`, `\`, `?` or `#`, which changed the JWKS URL and the expected issuer.
+  It warns when `ENABLE_DOCS` is neither `true` nor `false` (now accepted in any letter case), when
+  only some `KEYCLOAK_*` variables are set, when `API_AUTH_PATHS` is set without a complete Keycloak
+  configuration (every protected route answered `401` without a word), and when `KEYCLOAK_URL` uses
+  `http:` with `NODE_ENV=production`
 - Docker image: the base image is pinned by digest (`node:26-alpine@sha256:…`), and Dependabot
   updates the digest (`docker` ecosystem, monthly, Node.js majors excluded); `BUILD_IMAGE` still
   replaces it. The image sets `HOST=0.0.0.0`, so `docker run -p` works without `-e HOST`, has a
@@ -233,9 +234,13 @@ and several public types change incompatibly: read **Breaking changes** before u
   text body is `<error> :: <message>`, as for Boom errors
 - A health check's `run` gets an `AbortSignal` that aborts when the check outlives
   `healthCheckTimeout`, so a check that passes it on (e.g. to `fetch`) stops instead of running on
-- `keycloakRealmUrl()` and `createKeycloakVerifier()` throw for a realm holding `/`, `\`, `?` or
-  `#`, as `readConfig()` did for `KEYCLOAK_REALM`: such a realm changed the URL of the keys and the
-  expected issuer
+- `keycloakRealmUrl()` and `createKeycloakVerifier()` throw for a realm that is empty, `.` or `..`,
+  or holds `/`, `\`, `?` or `#`, as `readConfig()` does for `KEYCLOAK_REALM`: such a realm changed
+  the URL of the keys and the expected issuer. They also throw for a Keycloak URL holding
+  credentials, a query, or a fragment (`https://auth.example.com?x=1` gave the issuer
+  `https://auth.example.com?x=1/realms/<realm>`, and credentials ended up in the JWKS URL and the
+  logs); the error message leaves the credentials out. The realm URL is built from the parsed URL
+  (host in lowercase) and percent-encodes the realm, as Keycloak does in the issuer
 - `createMethodNotAllowedHandler()` takes Fastify's `HTTPMethods` and returns a
   `RouteHandlerMethod`, so the method names autocomplete
 - Views: redesigned with Bootstrap 5.3.9 (was 5.3.8). The home page has a header with the package

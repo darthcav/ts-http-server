@@ -56,10 +56,11 @@ rules in this file take precedence for anything specific to this repository.
   not. `src/config.ts` is pure: it neither reads `process.env` nor logs, and returns `warnings` for
   the caller to log. Values that would make the server listen or verify tokens other than intended
   throw, so the server fails closed: a malformed `API_AUTH_PATHS` glob, a port that is not an
-  integer from 1 to 65535, a `KEYCLOAK_URL` that is not `http:`/`https:`, and a `KEYCLOAK_REALM`
-  with `/`, `\`, `?` or `#`. None of `src/config.ts`, `src/app.ts`, or `keycloakRealmUrl` in
-  `src/auth/keycloak.ts` is re-exported from `src/index.ts`; `src/__tests__/index.test.ts` lists the
-  runtime exports, so update it with the public API.
+  integer from 1 to 65535, a `KEYCLOAK_URL` that is not `http:`/`https:` or holds credentials, a
+  query or a fragment, and a `KEYCLOAK_REALM` that is `.` or `..` or holds `/`, `\`, `?` or `#`.
+  None of `src/config.ts`, `src/app.ts`, or `keycloakRealmUrl` in `src/auth/keycloak.ts` is
+  re-exported from `src/index.ts`; `src/__tests__/index.test.ts` lists the runtime exports, so
+  update it with the public API.
 - Runtime assets live in `src/`: EJS views in `src/views/` (`layout.ejs` wraps `index.ejs` and
   `_error.ejs`) and static files in `src/public/` (with the vendored Bootstrap CSS). The package
   publishes `dist/` and `src/` (excluding `src/__tests__`), so `defaultPlugins()` finds them from
@@ -290,11 +291,12 @@ The rules below must not change by accident:
 - `createKeycloakVerifier()`: it accepts access tokens only (`requiredClaims` `exp` and `iat`,
   payload `typ` `Bearer`; the header `typ` is `JWT` for every Keycloak token), and returns the JWT
   payload as the claims, `undefined` on any failure. The realm URL keeps any path prefix of the
-  Keycloak URL (e.g. `/auth`) for the JWKS endpoint and the expected issuer; `defaultPlugins()`
-  derives the OpenID Connect discovery URL from the same `keycloakRealmUrl()`. The `Bearer` scheme
-  matches in any letter case and `clockTolerance` is 5 seconds. With `options.logger`, `jose` errors
-  whose code is in `TOKEN_ERRORS` (the token was rejected) log at `debug`, anything else (JWKS fetch
-  or key set failures) at `warn`; never log the token.
+  Keycloak URL (e.g. `/auth`) for the JWKS endpoint and the expected issuer, and percent-encodes the
+  realm, as Keycloak does in `iss`; `defaultPlugins()` derives the OpenID Connect discovery URL from
+  the same `keycloakRealmUrl()`. The `Bearer` scheme matches in any letter case and `clockTolerance`
+  is 5 seconds. With `options.logger`, `jose` errors whose code is in `TOKEN_ERRORS` (the token was
+  rejected) log at `debug`, anything else (JWKS fetch or key set failures) at `warn`; never log the
+  token.
 - `src/start.ts`: shutdown goes through the `shutdown` option of `main()`, which closes the server
   once, flushes the logs, then exits; don't add `process.on("SIGINT" | "SIGTERM")` handlers next to
   it.

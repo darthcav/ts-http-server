@@ -1,4 +1,4 @@
-import { isKeycloakRealm } from "./auth/keycloak.ts"
+import { isKeycloakRealm, parseKeycloakUrl } from "./auth/keycloak.ts"
 import type { KeycloakAuthConfig } from "./types.ts"
 
 /**
@@ -139,10 +139,11 @@ const KEYCLOAK_VARIABLES = [
  * the `WWW-Authenticate` realm label. Warns when only some of them are set,
  * and when the URL uses `http:` in production.
  *
- * @throws {Error} When `KEYCLOAK_URL` is not an `http:` or `https:` URL,
- *   or `KEYCLOAK_REALM` holds a character that changes the URL structure
- *   (`/`, `\\`, `?`, `#`): the JWKS URL and the expected issuer are built
- *   from both.
+ * @throws {Error} When `KEYCLOAK_URL` is not an `http:` or `https:` URL or
+ *   holds credentials, a query, or a fragment, or when `KEYCLOAK_REALM` is
+ *   `.` or `..` or holds a character that changes the URL structure (`/`,
+ *   `\\`, `?`, `#`): the JWKS URL and the expected issuer are built from
+ *   both.
  */
 function readKeycloak(
     env: Env,
@@ -154,12 +155,7 @@ function readKeycloak(
     const clientId = env["KEYCLOAK_CLIENT_ID"]?.trim()
 
     if (url) {
-        const protocol = URL.parse(url)?.protocol
-        if (protocol !== "http:" && protocol !== "https:") {
-            throw new Error(
-                `KEYCLOAK_URL is not an http: or https: URL: ${url}`,
-            )
-        }
+        const { protocol } = parseKeycloakUrl(url, "KEYCLOAK_URL")
         if (protocol === "http:" && nodeEnv === "production") {
             warnings.push(
                 `KEYCLOAK_URL uses http: with NODE_ENV=production, so the realm's signing keys are fetched without TLS: ${url}`,
@@ -168,7 +164,7 @@ function readKeycloak(
     }
     if (realm && !isKeycloakRealm(realm)) {
         throw new Error(
-            `KEYCLOAK_REALM must not contain "/", "\\", "?" or "#": ${realm}`,
+            `KEYCLOAK_REALM must not be "." or "..", or contain "/", "\\", "?" or "#": ${realm}`,
         )
     }
     const missing = KEYCLOAK_VARIABLES.filter((name) => !env[name]?.trim())
@@ -278,8 +274,9 @@ function readPort(env: Env): number {
  * @throws {Error} When an `API_AUTH_PATHS` entry does not start with `/`
  *   or `**`, or has unbalanced braces (it could never match a route, leaving
  *   it public); when `CONTAINER_EXPOSE_PORT` is not an integer from 1 to
- *   65535; when `KEYCLOAK_URL` is not an `http:` or `https:` URL; or when
- *   `KEYCLOAK_REALM` contains `/`, `\\`, `?` or `#`.
+ *   65535; when `KEYCLOAK_URL` is not an `http:` or `https:` URL, or holds
+ *   credentials, a query, or a fragment; or when `KEYCLOAK_REALM` is `.` or
+ *   `..`, or contains `/`, `\\`, `?` or `#`.
  */
 export function readConfig(env: Record<string, string | undefined>): AppConfig {
     const warnings: string[] = []

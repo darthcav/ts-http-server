@@ -490,18 +490,96 @@ suite("keycloakRealmUrl", () => {
         )
     })
 
+    test("keeps a path prefix behind a port and lowercases the host", () => {
+        equal(
+            keycloakRealmUrl({
+                url: "HTTPS://Auth.Example.com:8443/auth",
+                realm: "r",
+            }),
+            "https://auth.example.com:8443/auth/realms/r",
+        )
+    })
+
+    test("percent-encodes the realm", () => {
+        equal(
+            keycloakRealmUrl({
+                url: "https://example.com",
+                realm: "my realm%",
+            }),
+            "https://example.com/realms/my%20realm%25",
+        )
+    })
+
     test("rejects a realm that would change the realm URL", () => {
-        for (const realm of ["a/b", "a\\b", "a?b", "a#b", "../master"]) {
+        for (const realm of [
+            "a/b",
+            "a\\b",
+            "a?b",
+            "a#b",
+            "../master",
+            "",
+            ".",
+            "..",
+        ]) {
             const config = { url: "https://example.com", realm, clientId: "c" }
             throws(
                 () => keycloakRealmUrl(config),
-                /The Keycloak realm must not contain/,
+                /The Keycloak realm must not be empty, "\." or "\.\."/,
                 realm,
             )
             throws(
                 () => createKeycloakVerifier(config),
-                /The Keycloak realm must not contain/,
+                /The Keycloak realm must not be empty/,
                 realm,
+            )
+        }
+    })
+
+    test("rejects a URL that is not http: or https:", () => {
+        for (const url of ["auth.example.com", "ftp://auth.example.com"]) {
+            throws(
+                () => keycloakRealmUrl({ url, realm: "r" }),
+                new RegExp(
+                    `^Error: The Keycloak URL is not an http: or https: URL: ${RegExp.escape(url)}$`,
+                ),
+                url,
+            )
+        }
+    })
+
+    test("rejects a URL with a query or a fragment", () => {
+        for (const url of [
+            "https://auth.example.com?x=1",
+            "https://auth.example.com/auth#top",
+        ]) {
+            const config = { url, realm: "r", clientId: "c" }
+            throws(
+                () => keycloakRealmUrl(config),
+                new RegExp(
+                    `^Error: The Keycloak URL must not contain a query or a fragment: ${RegExp.escape(url)}$`,
+                ),
+                url,
+            )
+            throws(
+                () => createKeycloakVerifier(config),
+                /query or a fragment/,
+                url,
+            )
+        }
+    })
+
+    test("rejects a URL with credentials without repeating them", () => {
+        for (const url of [
+            "https://user:secret@auth.example.com",
+            "https://user@auth.example.com",
+        ]) {
+            throws(
+                () => keycloakRealmUrl({ url, realm: "r" }),
+                (error: unknown) =>
+                    error instanceof Error &&
+                    error.message ===
+                        "The Keycloak URL must not contain credentials (user:password@)",
+                url,
             )
         }
     })

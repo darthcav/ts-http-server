@@ -149,7 +149,7 @@ function swaggerOptions(
 export default function defaultPlugins(
     opts: DefaultPluginsOptions,
 ): Map<string, FSTPlugin> {
-    const { locals, baseDir = null } = opts
+    const { locals, baseDir } = opts
     const production = env["NODE_ENV"] === "production"
     const docs = opts.docs ?? !production
     const plugins = new Map<string, FSTPlugin>()

@@ -242,7 +242,7 @@ export type DefaultPluginsOptions = {
      * When `views/` holds a `layout.ejs`, every view renders inside it (the
      * view's HTML is the layout's `body`).
      */
-    baseDir?: string | null
+    baseDir?: string
     /**
      * Optional Keycloak configuration. When given, the OpenAPI document
      * defines the realm's `openIdConnect` security scheme, and the

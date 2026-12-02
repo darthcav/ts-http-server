@@ -24,6 +24,8 @@ Bootstrap from the package instead of a CDN.
   `src/openapi/` is removed from the package, and `yaml` is no longer a dependency
 - The default routes serialize their responses with their schemas, so a `/health` check result keeps
   only the `HealthCheckResult` fields
+- `DefaultPluginsOptions.baseDir` no longer accepts `null`: omit it (or pass `undefined`) for the
+  package's own `src/`
 
 ### Security
 

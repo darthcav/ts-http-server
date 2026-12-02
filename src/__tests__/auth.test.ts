@@ -4,7 +4,7 @@ import { getDummyLogger } from "@darthcav/ts-utils"
 import type { FastifyInstance } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
-import { createAuthPreHandler } from "../hooks/authPreHandler.ts"
+import { createAuthHook } from "../hooks/authHook.ts"
 import { isErrorBody, isMessageBody, readJson, startServer } from "./helpers.ts"
 
 /** A verifier that rejects every token. */
@@ -257,11 +257,11 @@ suite("auth [HTTP] with auth.paths and a custom auth.realm", () => {
         )
     })
 
-    test("createAuthPreHandler rejects a realm a header cannot carry", () => {
+    test("createAuthHook rejects a realm a header cannot carry", () => {
         for (const realm of ["a\nb", "a\x00b", "a\u{20ac}b"]) {
             throws(
                 () =>
-                    createAuthPreHandler({
+                    createAuthHook({
                         paths: ["/api/**"],
                         realm,
                         verifyToken: denyAllTokens,
@@ -270,7 +270,7 @@ suite("auth [HTTP] with auth.paths and a custom auth.realm", () => {
             )
         }
         // Latin-1 letters are fine.
-        createAuthPreHandler({
+        createAuthHook({
             paths: ["/api/**"],
             realm: "Zürich",
             verifyToken: denyAllTokens,

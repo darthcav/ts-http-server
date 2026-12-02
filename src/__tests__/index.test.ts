@@ -9,7 +9,7 @@ import * as api from "../index.ts"
 suite("index exports", () => {
     test("exports exactly the documented functions", () => {
         deepEqual(Object.keys(api).sort(), [
-            "createAuthPreHandler",
+            "createAuthHook",
             "createKeycloakVerifier",
             "createMethodNotAllowedHandler",
             "createServer",

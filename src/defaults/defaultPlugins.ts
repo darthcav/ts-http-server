@@ -18,7 +18,7 @@ import Ejs from "ejs"
 import type { FastifyPluginAsync } from "fastify"
 import { keycloakRealmUrl } from "../auth/keycloak.ts"
 import { definePlugin } from "../definePlugin.ts"
-import { matchAuthPaths } from "../hooks/authPreHandler.ts"
+import { matchAuthPaths } from "../hooks/authHook.ts"
 import type { DefaultPluginsOptions, PluginEntry } from "../types.ts"
 import { errorResponse, SHARED_SCHEMAS, shareSchemas } from "./routeSchemas.ts"
 

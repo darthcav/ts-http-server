@@ -46,9 +46,10 @@ and several public types change incompatibly: read **Breaking changes** before u
 - The token verifier is part of `auth`: `AuthOptions.verifyToken` (required) replaces the
   `verifyToken` option of `createServer()`, and the `verifyToken` decorator and its
   `FastifyInstance` augmentation are removed; the auth hook calls the verifier it was given.
-  `createAuthPreHandler(authPaths, realm)` becomes
-  `createAuthPreHandler({ paths, verifyToken, realm })`. `DefaultPluginsOptions.auth` reads only
-  `paths`, so the same `auth` object can be passed to it
+  `createAuthPreHandler(authPaths, realm)` is renamed `createAuthHook`, after what it does rather
+  than the hook it was once registered as, and takes the `AuthOptions`:
+  `createAuthHook({ paths, verifyToken, realm })`. `DefaultPluginsOptions.auth` reads only `paths`,
+  so the same `auth` object can be passed to it
 - The `FSTPlugin` type is renamed `PluginEntry`; its shape is unchanged
 
 ### Security
@@ -67,7 +68,7 @@ and several public types change incompatibly: read **Breaking changes** before u
   (`ts-http-server/launcher/routes-map-registered-before-plugin-onroute-hooks`). The routes were
   added before any plugin loaded, so `onRoute`-based controls (a per-route `helmet` option, rate
   limiting, per-route `compress`/`decompress`) silently skipped them
-- `createAuthPreHandler()`: `authPaths` wildcards now match route segments that start with a dot
+- `createAuthHook()`: `authPaths` wildcards now match route segments that start with a dot
   (`ts-http-server/auth/authpaths-glob-skips-dot-segment-routes`). picomatch applied its dotfile
   rule to the route patterns, so with `/api/**` a route such as `/api/.well-known/x` answered
   without a token
@@ -152,8 +153,8 @@ and several public types change incompatibly: read **Breaking changes** before u
 - The `401` challenge of the auth `preHandler` follows RFC 6750: a rejected bearer token gets
   `Bearer realm="<realm>", error="invalid_token"`, a request without one keeps
   `Bearer realm="<realm>"`. The realm is now a quoted-string with `"` and `\` escaped (a realm such
-  as `a", error="x` changed the challenge), and `createAuthPreHandler()` throws for a realm that a
-  header cannot carry
+  as `a", error="x` changed the challenge), and `createAuthHook()` throws for a realm that a header
+  cannot carry
 - `createKeycloakVerifier()` accepts the `Bearer` scheme in any letter case (auth schemes are
   case-insensitive) and allows 5 seconds of clock skew on `exp`, `iat` and `nbf`. It takes an
   optional `{ logger }` (type `KeycloakVerifierOptions`), which `npm start` passes: failures to get
@@ -227,7 +228,7 @@ and several public types change incompatibly: read **Breaking changes** before u
   and fail below 100% line, branch, and function coverage
 - The Docker image installs only the production dependencies (`npm ci --omit=dev --ignore-scripts`):
   it runs `src/start.ts` directly, so it no longer contains the dev dependencies or a build
-- `createAuthPreHandler()`, `createMethodNotAllowedHandler()`, `AuthOptions.paths` and
+- `createAuthHook()`, `createMethodNotAllowedHandler()`, `AuthOptions.paths` and
   `DefaultRoutesOptions.healthChecks` take `readonly` arrays, so `as const` tables can be passed
 - `readConfig()` returns `warnings` and `authPaths` as `readonly` arrays
 - Views: `defaultPlugins()` puts the navbar `menu` in the views' default context instead of
@@ -401,7 +402,7 @@ and several public types change incompatibly: read **Breaking changes** before u
   matches the route's URL pattern, not the request path; `authPaths` has no default glob; the Docker
   app folder is `/home/<APP_USER>/app`, not `/app`
 - JSDoc: `defaultRoutes` lists `OPTIONS /health` and the 406 of `/api/`; `createServer` lists the
-  auth hook and how to listen; `createAuthPreHandler` describes the route-pattern match and the 401.
+  auth hook and how to listen; `createAuthHook` describes the route-pattern match and the 401.
   `defaultPlugins` refers to `DefaultPluginsOptions` instead of repeating it (without `cors`), and
   inline comments that repeated the JSDoc are gone
 - README: the runtime details of the `/health` report and how to protect it

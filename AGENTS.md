@@ -43,7 +43,7 @@ rules in this file take precedence for anything specific to this repository.
   and the logging hooks. It does not listen: the caller runs `fastify.listen()`.
 - `src/defaults/` holds the defaults callers use or replace (`defaultFastifyOptions`,
   `defaultPlugins`, `defaultRoutes`, `defaultErrorHandler`); `src/hooks/` the access-log hooks
-  (`preHandler`, `onResponse`) and `createAuthPreHandler`; `src/handlers/` the 405 handler factory;
+  (`preHandler`, `onResponse`) and `createAuthHook`; `src/handlers/` the 405 handler factory;
   `src/auth/keycloak.ts` `createKeycloakVerifier`; `src/definePlugin.ts` `definePlugin`, which
   creates the entries of the plugins `Map`; `src/types.ts` the shared types.
 - `src/start.ts` is the application entry point (`npm start` and the Docker image): it reads the
@@ -177,10 +177,10 @@ code and tests, build paths with `node:path` and temporary folders with `os.tmpd
 - Formatting (indentation, line endings, semicolons, import order, block statements) is enforced by
   Biome, `.editorconfig`, and Prettier; run `npm run lint:fix` instead of formatting by hand.
 - Name modules in camelCase after their main function (`src/defaults/defaultPlugins.ts`), after what
-  a `create…` factory creates (`src/hooks/authPreHandler.ts` for `createAuthPreHandler`), or after
-  their topic (`src/config.ts`, `src/auth/keycloak.ts`). The main function of a module is its
-  default export, except for the `create…` factories and `readConfig`, which are named exports;
-  `src/index.ts` re-exports the public API by name.
+  a `create…` factory creates (`src/hooks/authHook.ts` for `createAuthHook`), or after their topic
+  (`src/config.ts`, `src/auth/keycloak.ts`). The main function of a module is its default export,
+  except for the `create…` factories and `readConfig`, which are named exports; `src/index.ts`
+  re-exports the public API by name.
 - Prefer existing APIs (Node.js built-ins, Fastify, the plugins, `@hapi/boom`, `jose`,
   `@darthcav/ts-utils`) over hand-written equivalents, and narrow, typed code over casts: create
   plugin entries with `definePlugin()`, which checks the options against the plugin's own options
@@ -266,16 +266,16 @@ The rules below must not change by accident:
       `matchAuthPaths()` test as the auth hook) get a `401` and, with `keycloakAuth`, the
       `openIdConnect` security requirement; the document has no global `security`. `openapi.test.ts`
       checks that every documented operation answers a documented status.
-- `createAuthPreHandler()` takes the `AuthOptions` and calls their `verifyToken` directly; there is
-  no `verifyToken` decorator. `createServer()` registers it as an `onRequest` hook, not
-  `preHandler`, so the body of an unauthenticated request is never parsed, decompressed, or
-  validated (it would get a `400` instead of `401`). It matches the route pattern
-  (`request.routeOptions.url`), not the request path, against the picomatch globs, so requests
-  without a route (404s) are not checked. The globs are compiled with `dot: true`, since route
-  patterns are URLs, not file names: `*` and `**` match segments that start with a dot. A rejected
-  request answers 401 with an RFC 6750 challenge set on the Boom error: `Bearer realm="<realm>"`
-  without bearer credentials, plus `, error="invalid_token"` when a bearer token was rejected; the
-  realm is a quoted-string (`"` and `\` escaped).
+- `createAuthHook()` takes the `AuthOptions` and calls their `verifyToken` directly; there is no
+  `verifyToken` decorator. `createServer()` registers it as an `onRequest` hook, not `preHandler`,
+  so the body of an unauthenticated request is never parsed, decompressed, or validated (it would
+  get a `400` instead of `401`). It matches the route pattern (`request.routeOptions.url`), not the
+  request path, against the picomatch globs, so requests without a route (404s) are not checked. The
+  globs are compiled with `dot: true`, since route patterns are URLs, not file names: `*` and `**`
+  match segments that start with a dot. A rejected request answers 401 with an RFC 6750 challenge
+  set on the Boom error: `Bearer realm="<realm>"` without bearer credentials, plus
+  `, error="invalid_token"` when a bearer token was rejected; the realm is a quoted-string (`"` and
+  `\` escaped).
 - `createKeycloakVerifier()`: it accepts access tokens only (`requiredClaims` `exp` and `iat`,
   payload `typ` `Bearer`; the header `typ` is `JWT` for every Keycloak token). The realm URL keeps
   any path prefix of the Keycloak URL (e.g. `/auth`) for the JWKS endpoint and the expected issuer;

@@ -4,7 +4,7 @@ import type { Assert, Equal } from "@darthcav/ts-utils/type-testing"
 import type { FastifyInstance, FastifyServerOptions } from "fastify"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
-import { createAuthPreHandler } from "../hooks/authPreHandler.ts"
+import { createAuthHook } from "../hooks/authHook.ts"
 import type {
     AuthOptions,
     HealthCheck,
@@ -63,7 +63,7 @@ suite("readonly array parameters", () => {
             paths: authPaths,
             verifyToken: async () => false,
         }
-        equal(typeof createAuthPreHandler(auth), "function")
+        equal(typeof createAuthHook(auth), "function")
         equal(typeof createMethodNotAllowedHandler(methods), "function")
         equal(defaultRoutes({ healthChecks }).has("HEALTH"), true)
         equal(auth.paths, authPaths)

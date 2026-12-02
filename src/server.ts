@@ -2,7 +2,7 @@ import { notFound } from "@hapi/boom"
 import Fastify, { type FastifyInstance } from "fastify"
 import defaultErrorHandler from "./defaults/defaultErrorHandler.ts"
 import defaultFastifyOptions from "./defaults/defaultFastifyOptions.ts"
-import { createAuthPreHandler } from "./hooks/authPreHandler.ts"
+import { createAuthHook } from "./hooks/authHook.ts"
 import onResponse from "./hooks/onResponse.ts"
 import preHandler from "./hooks/preHandler.ts"
 import type { ServerOptions } from "./types.ts"
@@ -20,7 +20,7 @@ import type { ServerOptions } from "./types.ts"
  *    loaded, so plugin `onRoute` hooks (e.g. per-route `helmet` or
  *    `decompress` options) apply to them.
  * 4. Sets a `notFound` handler (throws Boom 404) and {@link defaultErrorHandler}.
- * 5. Registers the {@link createAuthPreHandler} hook as an `onRequest` hook
+ * 5. Registers the {@link createAuthHook} hook as an `onRequest` hook
  *    when `auth.paths` is non-empty, so requests without a valid
  *    token are rejected before their body is read, decompressed or
  *    validated; then the {@link preHandler} and {@link onResponse} hooks.
@@ -83,7 +83,7 @@ export function createServer({
     // onRequest, not preHandler: the body of an unauthenticated request must
     // not be parsed, decompressed or validated (a 400 would answer first).
     if (auth?.paths.length) {
-        fastify.addHook("onRequest", createAuthPreHandler(auth))
+        fastify.addHook("onRequest", createAuthHook(auth))
     }
 
     fastify.addHook("preHandler", preHandler)

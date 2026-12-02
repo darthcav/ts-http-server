@@ -101,7 +101,7 @@ export interface ServerLocals {
 
 /**
  * Bearer-token authentication settings of {@link createServer} and
- * {@link createAuthPreHandler}. {@link defaultPlugins} takes the same
+ * {@link createAuthHook}. {@link defaultPlugins} takes the same
  * object to document the protected routes in the OpenAPI document.
  */
 export type AuthOptions = {

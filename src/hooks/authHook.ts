@@ -21,7 +21,7 @@ function quoted(value: string): string {
 
 /**
  * Returns a function telling whether a route pattern (e.g. `/api/users/:id`)
- * matches one of the `paths` globs, as {@link createAuthPreHandler}
+ * matches one of the `paths` globs, as {@link createAuthHook}
  * tests it. Wildcards also match segments that start with a dot.
  *
  * Not re-exported from `src/index.ts`: `defaultPlugins()` uses it to mark
@@ -63,7 +63,7 @@ export function matchAuthPaths(
  * @returns An async Fastify `onRequest` (or `preHandler`) hook that
  *   enforces bearer-token authentication on routes matching `paths`.
  */
-export function createAuthPreHandler({
+export function createAuthHook({
     paths,
     verifyToken,
     realm = "api",
@@ -78,7 +78,7 @@ export function createAuthPreHandler({
     }
     const challenge = `Bearer realm=${quoted(realm)}`
     const isProtected = matchAuthPaths(paths)
-    return async function authPreHandler(
+    return async function authHook(
         request: FastifyRequest,
         _reply: FastifyReply,
     ): Promise<void> {

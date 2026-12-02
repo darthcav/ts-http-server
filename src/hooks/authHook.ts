@@ -1,10 +1,18 @@
 import { unauthorized } from "@hapi/boom"
 import type { FastifyReply, FastifyRequest } from "fastify"
 import picomatch from "picomatch"
+import bearerToken from "../auth/bearerToken.ts"
+import quotedString from "../quotedString.ts"
 import type { AuthOptions } from "../types.ts"
 
-/** An `Authorization` header with the `Bearer` scheme, in any letter case. */
-const BEARER_CREDENTIALS = /^bearer /i
+/**
+ * The message of the `401` response to a request on a protected route
+ * without a valid bearer token.
+ *
+ * Not re-exported from `src/index.ts`: `defaultPlugins()` documents the
+ * response with it.
+ */
+export const UNAUTHORIZED_MESSAGE = "Missing or invalid bearer token"
 
 /**
  * Tells whether `value` can be sent in an HTTP header: tabs, visible ASCII,
@@ -12,11 +20,6 @@ const BEARER_CREDENTIALS = /^bearer /i
  */
 function isHeaderText(value: string): boolean {
     return /^[\t\x20-\x7e\x80-\xff]*$/.test(value)
-}
-
-/** Returns `value` as an HTTP quoted-string, escaping `"` and `\`. */
-function quoted(value: string): string {
-    return `"${value.replace(/["\\]/g, "\\$&")}"`
 }
 
 /**
@@ -77,7 +80,7 @@ export function createAuthHook({
             `The auth realm holds a character an HTTP header cannot carry: ${JSON.stringify(realm)}`,
         )
     }
-    const challenge = `Bearer realm=${quoted(realm)}`
+    const challenge = `Bearer realm=${quotedString(realm)}`
     const isProtected = matchAuthPaths(paths)
     return async function authHook(
         request: FastifyRequest,
@@ -90,14 +93,13 @@ export function createAuthHook({
         // Fail closed: only an object of claims lets the request through,
         // whatever a JavaScript verifier returns (e.g. `true` or `null`).
         if (typeof claims !== "object" || claims === null) {
-            const error = unauthorized("Missing or invalid bearer token")
+            const error = unauthorized(UNAUTHORIZED_MESSAGE)
             // RFC 6750 §3.1: no error code when the request carries no
-            // bearer credentials at all.
-            error.output.headers["WWW-Authenticate"] = BEARER_CREDENTIALS.test(
-                request.headers.authorization ?? "",
-            )
-                ? `${challenge}, error="invalid_token"`
-                : challenge
+            // bearer token at all.
+            error.output.headers["WWW-Authenticate"] =
+                bearerToken(request.headers.authorization) === undefined
+                    ? challenge
+                    : `${challenge}, error="invalid_token"`
             throw error
         }
         request.tokenClaims = claims

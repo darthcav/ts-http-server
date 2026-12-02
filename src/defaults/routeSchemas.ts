@@ -3,6 +3,7 @@ import { isRuntimeObject } from "@darthcav/ts-utils/core"
 import type { SwaggerTransformObject } from "@fastify/swagger"
 import type { FastifySchema } from "fastify"
 import type { OpenAPIV3_1 } from "openapi-types"
+import type { HealthStatus } from "../types.ts"
 
 // ---------------------------------------------------------------------------
 // JSON schemas of the default routes. Fastify serializes the responses with
@@ -41,10 +42,16 @@ export function errorResponse(description: string): {
     }
 }
 
+/**
+ * The health statuses, from best to worst: the overall status of the
+ * `/health` report is the worst of its checks.
+ */
+export const HEALTH_STATUSES: readonly HealthStatus[] = ["pass", "warn", "fail"]
+
 /** The status of a health report or of one check. */
 const healthStatus = {
     type: "string",
-    enum: ["pass", "warn", "fail"],
+    enum: [...HEALTH_STATUSES],
 } satisfies OpenAPIV3_1.SchemaObject
 
 /** The integer figure of a memory report, in bytes. */

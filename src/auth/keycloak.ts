@@ -5,12 +5,7 @@ import type {
     KeycloakVerifierOptions,
     TokenVerifier,
 } from "../types.ts"
-
-/**
- * An `Authorization` header with the `Bearer` scheme in any letter case
- * (RFC 9110 §11.1) and its token.
- */
-const BEARER_CREDENTIALS = /^bearer +(\S+)$/i
+import bearerToken from "./bearerToken.ts"
 
 /**
  * Seconds of clock skew allowed between this server and Keycloak when
@@ -96,7 +91,7 @@ export function createKeycloakVerifier(
     return async function verifyToken(
         authorizationHeader: string | undefined,
     ): Promise<JWTPayload | undefined> {
-        const token = BEARER_CREDENTIALS.exec(authorizationHeader ?? "")?.[1]
+        const token = bearerToken(authorizationHeader)
         if (token === undefined) {
             return undefined
         }

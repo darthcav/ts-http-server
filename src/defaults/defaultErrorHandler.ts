@@ -1,5 +1,5 @@
 import { STATUS_CODES } from "node:http"
-import { isBoom } from "@hapi/boom"
+import { isBoom, type Payload } from "@hapi/boom"
 import type { FastifyReply, FastifyRequest } from "fastify"
 import acceptedType from "../acceptedType.ts"
 import escapeLogText from "../escapeLogText.ts"
@@ -32,9 +32,6 @@ function toError(thrown: unknown): Error & { statusCode?: unknown } {
     return error
 }
 
-/** The JSON body of an error response, as Boom's `output.payload`. */
-type ErrorBody = { statusCode: number; error: string; message: string }
-
 /**
  * Sends an error response in the format the request accepts: the
  * `_error` view for HTML, `body` for JSON, and `plainText` otherwise.
@@ -43,7 +40,7 @@ type ErrorBody = { statusCode: number; error: string; message: string }
 async function sendError(
     request: FastifyRequest,
     reply: FastifyReply,
-    { body, plainText }: { body: ErrorBody; plainText: string },
+    { body, plainText }: { body: Payload; plainText: string },
 ): Promise<void> {
     const { statusCode: status, message } = body
     // Error responses describe one request: no cache may keep or reuse them.

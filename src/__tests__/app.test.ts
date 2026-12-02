@@ -4,7 +4,7 @@ import { getDummyLogger } from "@darthcav/ts-utils"
 import pkg from "../../package.json" with { type: "json" }
 import { createAppOptions } from "../app.ts"
 import type { AppConfig } from "../config.ts"
-import { isHealthBody, readJson, startServer } from "./helpers.ts"
+import { isHealthReport, readJson, startServer } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // The wiring of src/start.ts, which coverage leaves out
@@ -89,7 +89,7 @@ suite("createAppOptions", () => {
         t.after(() => server.close())
 
         const res = await fetch(`${base}/health`)
-        const body = await readJson(res, isHealthBody)
+        const body = await readJson(res, isHealthReport)
         equal(body.environment.nodeEnv, "staging")
         match(res.headers.get("content-type") ?? "", /json/)
     })

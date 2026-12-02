@@ -1,5 +1,4 @@
 import process from "node:process"
-import { asString } from "@darthcav/ts-utils/core"
 import { notAcceptable } from "@hapi/boom"
 import type {
     FastifyBaseLogger,
@@ -13,14 +12,17 @@ import acceptedType from "../acceptedType.ts"
 import escapeLogText from "../escapeLogText.ts"
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
 import resolveNodeEnv from "../nodeEnv.ts"
+import packageInfo from "../packageInfo.ts"
 import type {
     DefaultRoutesOptions,
     HealthCheck,
     HealthCheckResult,
+    HealthReport,
     HealthStatus,
 } from "../types.ts"
 import {
     apiIndexSchema,
+    HEALTH_STATUSES,
     healthSchema,
     hiddenSchema,
     methodNotAllowedSchema,
@@ -31,9 +33,7 @@ import {
  * `process.memoryUsage()` fails, as it does with `EMFILE` once the process
  * runs out of file descriptors: the report must not fail then.
  */
-function memoryReport():
-    | Pick<NodeJS.MemoryUsage, "rss" | "heapTotal" | "heapUsed" | "external">
-    | undefined {
+function memoryReport(): HealthReport["memory"] {
     try {
         const { rss, heapTotal, heapUsed, external } = process.memoryUsage()
         return { rss, heapTotal, heapUsed, external }
@@ -44,13 +44,6 @@ function memoryReport():
 
 /** A check result as `/health` reports it, stamped with its evaluation time. */
 type StampedHealthCheckResult = HealthCheckResult & { time: string }
-
-/** Orders the health statuses from best to worst. */
-const STATUS_RANK = {
-    pass: 0,
-    warn: 1,
-    fail: 2,
-} as const satisfies Record<HealthStatus, number>
 
 /** What {@link runCheck} resolves to when a check outlives its timeout. */
 const TIMED_OUT: unique symbol = Symbol("timed out")
@@ -146,7 +139,9 @@ async function evaluateChecks(
     )
     const status = entries.reduce<HealthStatus>(
         (worst, [, { status }]) =>
-            STATUS_RANK[status] > STATUS_RANK[worst] ? status : worst,
+            HEALTH_STATUSES.indexOf(status) > HEALTH_STATUSES.indexOf(worst)
+                ? status
+                : worst,
         "pass",
     )
     return { status, checks }
@@ -274,7 +269,7 @@ export default function defaultRoutes(
         apiIndexSchema,
         async (request, reply) => {
             requireType(request, "json")
-            const name = asString(request.server.locals.pkg?.name)
+            const { name } = packageInfo(request.server.locals.pkg)
             const welcome = "Welcome to the index page of the server API"
             return reply
                 .type("application/json")
@@ -292,7 +287,9 @@ export default function defaultRoutes(
         "health",
         healthSchema,
         async (request, reply) => {
-            const { pkg } = request.server.locals
+            const { name, version, description } = packageInfo(
+                request.server.locals.pkg,
+            )
             const memory = memoryReport()
             const { status, checks } = await evaluateChecks(
                 healthChecks,
@@ -305,10 +302,10 @@ export default function defaultRoutes(
                 .code(status === "fail" ? 503 : 200)
                 .send({
                     status,
-                    version: asString(pkg?.version),
-                    releaseId: asString(pkg?.version),
-                    serviceId: asString(pkg?.name),
-                    description: asString(pkg?.description),
+                    version,
+                    releaseId: version,
+                    serviceId: name,
+                    description,
                     timestamp: new Date().toISOString(),
                     uptime: process.uptime(),
                     ...(healthChecks.length > 0 ? { checks } : {}),
@@ -320,7 +317,7 @@ export default function defaultRoutes(
                         nodeEnv,
                     },
                     ...(memory ? { memory } : {}),
-                })
+                } satisfies HealthReport)
         },
     )
 

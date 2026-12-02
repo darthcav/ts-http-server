@@ -62,49 +62,43 @@ export type AppConfig = {
 /** The environment variables {@link readConfig} reads. */
 type Env = Readonly<Record<string, string | undefined>>
 
+/** An entry of `API_AUTH_PATHS`, and whether its braces balance. */
+type GlobEntry = { glob: string; balanced: boolean }
+
 /**
  * Splits a comma-separated glob list on the commas outside `{...}`, so
  * picomatch brace lists such as `/{api,docs}/**` stay whole, then trims the
- * entries and drops the empty ones.
+ * entries and drops the empty ones. Each entry tells whether its braces
+ * balance.
  */
-function splitGlobs(value: string): string[] {
-    const parts: string[] = []
+function splitGlobs(value: string): GlobEntry[] {
+    const entries: GlobEntry[] = []
     let depth = 0
+    let balanced = true
     let current = ""
     for (const ch of value) {
-        if (ch === "{") {
-            depth++
-        } else if (ch === "}" && depth > 0) {
-            depth--
-        }
         if (ch === "," && depth === 0) {
-            parts.push(current)
+            entries.push({ glob: current, balanced })
             current = ""
-        } else {
-            current += ch
+            balanced = true
+            continue
         }
-    }
-    parts.push(current)
-    return parts.map((p) => p.trim()).filter((p) => p.length > 0)
-}
-
-/**
- * Tells whether a glob can match a route pattern: it starts with `/` or
- * `**`, and its braces are balanced.
- */
-function isRouteGlob(glob: string): boolean {
-    if (!glob.startsWith("/") && !glob.startsWith("**")) {
-        return false
-    }
-    let depth = 0
-    for (const ch of glob) {
+        current += ch
         if (ch === "{") {
             depth++
-        } else if (ch === "}" && --depth < 0) {
-            return false
+        } else if (ch === "}") {
+            // A "}" that closes no brace unbalances its entry only.
+            if (depth === 0) {
+                balanced = false
+            } else {
+                depth--
+            }
         }
     }
-    return depth === 0
+    entries.push({ glob: current, balanced: balanced && depth === 0 })
+    return entries
+        .map((entry) => ({ ...entry, glob: entry.glob.trim() }))
+        .filter((entry) => entry.glob.length > 0)
 }
 
 /**
@@ -118,16 +112,17 @@ function readAuthPaths(env: Env): string[] | undefined {
     if (value === undefined) {
         return undefined
     }
-    const authPaths = splitGlobs(value)
-    for (const glob of authPaths) {
-        if (!isRouteGlob(glob)) {
+    const entries = splitGlobs(value)
+    for (const { glob, balanced } of entries) {
+        // A glob matches route patterns when it starts with "/" or "**".
+        if (!(glob.startsWith("/") || glob.startsWith("**")) || !balanced) {
             // Fail closed: a glob that never matches leaves its routes public.
             throw new Error(
                 `API_AUTH_PATHS entry is not a route glob (it must start with "/" or "**" and balance its braces): ${glob}`,
             )
         }
     }
-    return authPaths.length > 0 ? authPaths : undefined
+    return entries.length > 0 ? entries.map(({ glob }) => glob) : undefined
 }
 
 /** The Keycloak variables, in the order the warnings name them. */

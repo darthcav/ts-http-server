@@ -8,10 +8,12 @@ import {
     isString,
     type TypeGuard,
 } from "@darthcav/ts-utils/core"
+import type { Payload } from "@hapi/boom"
 import type { Logger } from "@logtape/logtape"
 import type { FastifyInstance } from "fastify"
+import { HEALTH_STATUSES } from "../defaults/routeSchemas.ts"
 import { createServer } from "../server.ts"
-import type { ServerLocals, ServerOptions } from "../types.ts"
+import type { HealthReport, ServerLocals, ServerOptions } from "../types.ts"
 
 /**
  * Creates a server with {@link createServer} and listens on a port the
@@ -140,7 +142,7 @@ export async function readJson<T>(
 }
 
 /** The JSON body of an error response (Boom's payload, or the generic one). */
-export type ErrorBody = { statusCode: number; error: string; message: string }
+export type ErrorBody = Pick<Payload, "statusCode" | "error" | "message">
 
 /** Checks an {@link ErrorBody}. */
 export const isErrorBody: TypeGuard<ErrorBody> = shape<ErrorBody>({
@@ -157,56 +159,44 @@ export const isMessageBody: TypeGuard<MessageBody> = shape<MessageBody>({
     message: isString,
 })
 
-/** One result of the `checks` object of the `/health` report. */
-export type CheckResultBody = {
-    status: string
-    time: string
-    output?: string | undefined
-    observedValue?: unknown
-    observedUnit?: string | undefined
-    componentType?: string | undefined
+/**
+ * Builds a type guard for one of the given values.
+ *
+ * @param values - The accepted values.
+ * @returns A type guard for the union of `values`.
+ */
+export function oneOf<const T extends readonly unknown[]>(
+    ...values: T
+): TypeGuard<T[number]> {
+    const accepted: ReadonlySet<unknown> = new Set(values)
+    return (value: unknown): value is T[number] => accepted.has(value)
 }
 
-/** The JSON body of `GET /health`. */
-export type HealthBody = {
-    status: string
-    version?: string | undefined
-    serviceId?: string | undefined
-    timestamp: string
-    uptime: number
-    checks?: Record<string, CheckResultBody[]> | undefined
-    environment: {
-        nodeVersion: string
-        platform: string
-        arch: string
-        pid: number
-        nodeEnv: string
-    }
-    memory?: { rss: number; heapTotal: number; heapUsed: number } | undefined
-}
-
-/** Checks a {@link HealthBody}. */
-export const isHealthBody: TypeGuard<HealthBody> = shape<HealthBody>({
-    status: isString,
+/** Checks a {@link HealthReport}, the JSON body of `GET /health`. */
+export const isHealthReport: TypeGuard<HealthReport> = shape<HealthReport>({
+    status: oneOf(...HEALTH_STATUSES),
     version: optional(isString),
+    releaseId: optional(isString),
     serviceId: optional(isString),
+    description: optional(isString),
     timestamp: isString,
     uptime: isFiniteNumber,
     checks: optional(
         recordOf(
             arrayOf(
-                shape<CheckResultBody>({
-                    status: isString,
-                    time: isString,
-                    output: optional(isString),
+                shape<NonNullable<HealthReport["checks"]>[string][number]>({
+                    status: oneOf(...HEALTH_STATUSES),
+                    componentId: optional(isString),
+                    componentType: optional(isString),
                     observedValue: isAnything,
                     observedUnit: optional(isString),
-                    componentType: optional(isString),
+                    output: optional(isString),
+                    time: isString,
                 }),
             ),
         ),
     ),
-    environment: shape<HealthBody["environment"]>({
+    environment: shape<HealthReport["environment"]>({
         nodeVersion: isString,
         platform: isString,
         arch: isString,
@@ -214,10 +204,11 @@ export const isHealthBody: TypeGuard<HealthBody> = shape<HealthBody>({
         nodeEnv: isString,
     }),
     memory: optional(
-        shape<{ rss: number; heapTotal: number; heapUsed: number }>({
+        shape<NonNullable<HealthReport["memory"]>>({
             rss: isFiniteNumber,
             heapTotal: isFiniteNumber,
             heapUsed: isFiniteNumber,
+            external: isFiniteNumber,
         }),
     ),
 })

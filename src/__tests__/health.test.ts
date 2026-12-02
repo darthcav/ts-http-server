@@ -7,7 +7,12 @@ import type { FastifyInstance, RouteOptions } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
 import type { HealthCheckResult, PackageMetadata } from "../types.ts"
-import { isHealthBody, readJson, startServer, withNodeEnv } from "./helpers.ts"
+import {
+    isHealthReport,
+    readJson,
+    startServer,
+    withNodeEnv,
+} from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // Health report suite
@@ -35,7 +40,7 @@ suite("/health [HTTP]", () => {
 
     test("GET /health → 200 application/health+json with status pass", async () => {
         const res = await fetch(`${base}/health`)
-        const body = await readJson(res, isHealthBody)
+        const body = await readJson(res, isHealthReport)
         equal(res.status, 200)
         equal(res.statusText, "OK")
         match(
@@ -66,7 +71,7 @@ suite("/health [HTTP]", () => {
         })
         try {
             const res = await app.inject({ url: "/health" })
-            const body = await readJson(res, isHealthBody)
+            const body = await readJson(res, isHealthReport)
             for (const key of [
                 "version",
                 "releaseId",
@@ -100,7 +105,7 @@ suite("/health [HTTP]", () => {
         })
         try {
             const res = await app.inject({ url: "/health" })
-            const body = await readJson(res, isHealthBody)
+            const body = await readJson(res, isHealthReport)
             const time = body.checks?.["clock:offset"]?.[0]?.time
             ok(typeof time === "string")
             ok(time !== stale)
@@ -131,7 +136,7 @@ suite("/health [HTTP]", () => {
             })
             try {
                 const res = await app.inject({ url: "/health" })
-                const body = await readJson(res, isHealthBody)
+                const body = await readJson(res, isHealthReport)
                 equal(body.environment.nodeEnv, expected)
             } finally {
                 await app.close()
@@ -147,7 +152,7 @@ suite("/health [HTTP]", () => {
             })
         })
         const res = await fetch(`${base}/health`)
-        const body = await readJson(res, isHealthBody)
+        const body = await readJson(res, isHealthReport)
         equal(res.status, 200)
         equal(body.status, "pass")
         equal(body.memory, undefined)
@@ -266,7 +271,7 @@ suite("/health [HTTP] with dependency checks", () => {
 
     test("GET /health → 503 when a check fails, aggregating all checks", async () => {
         const res = await fetch(`${base}/health`)
-        const body = await readJson(res, isHealthBody)
+        const body = await readJson(res, isHealthReport)
         equal(res.status, 503)
         equal(res.statusText, "Service Unavailable")
         match(
@@ -388,7 +393,7 @@ suite("/health [HTTP] with only passing/warning checks", () => {
 
     test("GET /health → 200 with status warn when worst check is warn", async () => {
         const res = await fetch(`${base}/health`)
-        const body = await readJson(res, isHealthBody)
+        const body = await readJson(res, isHealthReport)
         equal(res.status, 200)
         equal(body.status, "warn")
         ok(Array.isArray(body.checks?.["disk:utilization"]))
@@ -421,7 +426,7 @@ suite("/health [HTTP] with checks named after Object.prototype members", () => {
 
     test("GET /health → 200 with an own checks entry for each name", async () => {
         const res = await fetch(`${base}/health`)
-        const body = await readJson(res, isHealthBody)
+        const body = await readJson(res, isHealthReport)
         equal(res.status, 200)
         equal(body.status, "pass")
         for (const name of ["constructor", "__proto__", "toString"]) {

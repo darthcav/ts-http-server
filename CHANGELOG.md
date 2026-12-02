@@ -223,6 +223,9 @@ and several public types change incompatibly: read **Breaking changes** before u
   `undefined` can be passed under `exactOptionalPropertyTypes` without a conditional spread
 - `ServerOptions.plugins` and `ServerOptions.routes` are `ReadonlyMap`s: `createServer()` only reads
   them, so a read-only map can be passed
+- The auth hook reads the bearer token as the Keycloak verifier does: an `Authorization` header with
+  the `Bearer` scheme but without one token (`Bearer`, or `Bearer a b`) gets the challenge without
+  `error="invalid_token"`, like a request without credentials
 - `createMethodNotAllowedHandler()` takes Fastify's `HTTPMethods` and returns a
   `RouteHandlerMethod`, so the method names autocomplete
 - Views: redesigned with Bootstrap 5.3.9 (was 5.3.8). The home page has a header with the package
@@ -275,6 +278,7 @@ and several public types change incompatibly: read **Breaking changes** before u
   `description` that is not a string; `/health` sent it as is before
 - `definePlugin(plugin, opts)` creates an entry of the plugins `Map`, checking `opts` against the
   plugin's own options type; `defaultPlugins()` uses it
+- `HealthReport`, the type of the `/health` body
 
 ### Fixed
 
@@ -348,6 +352,12 @@ and several public types change incompatibly: read **Breaking changes** before u
 - Package scripts: Node built-ins (`node -e`) replace `shx`, and test globs are quoted with escaped
   double quotes, so the scripts also run under `cmd.exe`
 - `readConfig()`: one small parser per environment variable group instead of one long function
+- Duplicated code merged: one `bearerToken()` reads the `Authorization` header for the auth hook and
+  the Keycloak verifier, one `quotedString()` quotes the realm and the logged headers, one
+  `packageInfo()` reads the string fields of `locals.pkg`, the `401` message is one constant, the
+  `API_AUTH_PATHS` parser checks the braces in the same pass that splits the list, the error handler
+  uses Boom's `Payload` type, and one ordered list of the health statuses gives the schema `enum`
+  and the worst status
 - `defaultRoutes`: the `/health` status is the worst check status by rank, in the same pass that
   groups the checks, instead of a separate `worstStatus()` comparison
 - `createServer`: `decorators` is typed as a `ReadonlyMap` and iterated without the `instanceof Map`

@@ -208,6 +208,58 @@ export type HealthCheckResult = {
 }
 
 /**
+ * The body of the default `GET /health` route (`application/health+json`),
+ * following the IETF "Health Check Response Format for HTTP APIs" draft, with
+ * the runtime environment and memory figures.
+ */
+export type HealthReport = {
+    /**
+     * Overall status: the worst of the check statuses, `pass` without
+     * checks.
+     */
+    status: HealthStatus
+    /** Version of the service (`locals.pkg.version`). */
+    version?: string | undefined
+    /** Release of the running build (`locals.pkg.version`). */
+    releaseId?: string | undefined
+    /** Name of the service (`locals.pkg.name`). */
+    serviceId?: string | undefined
+    /** Description of the service (`locals.pkg.description`). */
+    description?: string | undefined
+    /** ISO 8601 time the report was generated. */
+    timestamp: string
+    /** Process uptime, in seconds. */
+    uptime: number
+    /**
+     * The check results by check name, each stamped with `time`, the
+     * ISO 8601 time the checks were evaluated. Omitted without checks.
+     */
+    checks?:
+        | Record<string, (HealthCheckResult & { time: string })[]>
+        | undefined
+    /** The runtime environment. */
+    environment: {
+        /** Node.js version. */
+        nodeVersion: string
+        /** Operating system platform. */
+        platform: string
+        /** CPU architecture. */
+        arch: string
+        /** Process identifier. */
+        pid: number
+        /** The `nodeEnv` of {@link DefaultRoutesOptions}. */
+        nodeEnv: string
+    }
+    /** Process memory usage, in bytes. Omitted when Node.js cannot read it. */
+    memory?:
+        | Pick<
+              NodeJS.MemoryUsage,
+              "rss" | "heapTotal" | "heapUsed" | "external"
+          >
+        | undefined
+}
+
+/**
  * A named dependency health check evaluated by the default `/health` route.
  *
  * Checks run concurrently on every request. A check that throws is reported as

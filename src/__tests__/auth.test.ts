@@ -125,6 +125,21 @@ suite("auth [HTTP] with auth.paths=['/api/**'] and mock verifyToken", () => {
         equal(res.headers.get("www-authenticate"), 'Bearer realm="api"')
     })
 
+    test("GET /api/ with the Bearer scheme but no single token → 401 without an error code", async () => {
+        for (const authorization of ["Bearer", "Bearer ", "Bearer a b"]) {
+            const res = await fetch(`${base}/api/`, {
+                headers: { authorization },
+            })
+            await res.text()
+            equal(res.status, 401, authorization)
+            equal(
+                res.headers.get("www-authenticate"),
+                'Bearer realm="api"',
+                authorization,
+            )
+        }
+    })
+
     test("GET /api/ with valid Authorization → 200 welcome message", async () => {
         const res = await fetch(`${base}/api/`, {
             headers: {

@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs"
 import { join } from "node:path"
-import { asString, isRuntimeObject } from "@darthcav/ts-utils/core"
+import { isRuntimeObject } from "@darthcav/ts-utils/core"
 import FastifyAccepts from "@fastify/accepts"
 import FastifyCompress from "@fastify/compress"
 import FastifyCors from "@fastify/cors"
@@ -17,8 +17,9 @@ import Ejs from "ejs"
 import type { FastifyPluginAsync } from "fastify"
 import { keycloakRealmUrl } from "../auth/keycloak.ts"
 import { definePlugin } from "../definePlugin.ts"
-import { matchAuthPaths } from "../hooks/authHook.ts"
+import { matchAuthPaths, UNAUTHORIZED_MESSAGE } from "../hooks/authHook.ts"
 import resolveNodeEnv from "../nodeEnv.ts"
+import packageInfo from "../packageInfo.ts"
 import type { DefaultPluginsOptions, PluginEntry } from "../types.ts"
 import { errorResponse, SHARED_SCHEMAS, shareSchemas } from "./routeSchemas.ts"
 
@@ -70,7 +71,7 @@ function viewMenu(docs: boolean): MenuItem[] {
 
 /** The `401` response of a route that requires a bearer token. */
 const UNAUTHORIZED_RESPONSE = {
-    ...errorResponse("Missing or invalid bearer token"),
+    ...errorResponse(UNAUTHORIZED_MESSAGE),
     headers: {
         "WWW-Authenticate": {
             description: "The Bearer challenge (RFC 6750).",
@@ -121,18 +122,16 @@ function swaggerOptions({
     keycloakAuth,
 }: DefaultPluginsOptions): FastifyDynamicSwaggerOptions {
     // The document describes the running server, like /health does.
-    const title = asString(locals.pkg?.name) ?? "API"
-    const description = asString(locals.pkg?.description)
-    const version = asString(locals.pkg?.version) ?? "0.0.0"
+    const { name, description, version } = packageInfo(locals.pkg)
     const authPaths = auth?.paths ?? []
     return {
         mode: "dynamic",
         openapi: {
             openapi: "3.1.0",
             info: {
-                title,
+                title: name ?? "API",
                 ...(description === undefined ? {} : { description }),
-                version,
+                version: version ?? "0.0.0",
             },
             tags: API_TAGS,
             components: {

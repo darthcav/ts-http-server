@@ -21,6 +21,7 @@ export type {
     DefaultRoutesOptions,
     HealthCheck,
     HealthCheckResult,
+    HealthReport,
     HealthStatus,
     KeycloakAuthConfig,
     KeycloakVerifierOptions,

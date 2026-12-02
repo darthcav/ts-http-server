@@ -1,11 +1,12 @@
 import { isIP } from "node:net"
 import type { FastifyReply, FastifyRequest } from "fastify"
 import escapeLogText from "../escapeLogText.ts"
+import quotedString from "../quotedString.ts"
 import { logPath, logReferer } from "./logUrl.ts"
 
-/** Escapes a value logged between double quotes, quotes included. */
+/** Quotes a logged value, escaping its quotes, then escapes it for the log. */
 function quoted(value: string): string {
-    return `"${escapeLogText(value.replace(/["\\]/g, "\\$&"))}"`
+    return escapeLogText(quotedString(value))
 }
 
 /**

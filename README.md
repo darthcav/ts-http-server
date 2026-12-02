@@ -220,7 +220,7 @@ The default `GET /health` route returns an `application/health+json` report foll
 [Health Check Response Format for HTTP APIs][health-check-rfc]. By default it reports
 `status: "pass"` together with service metadata (`version`, `serviceId`, …), process `uptime`, and
 runtime `environment` and `memory` information (left out when the process cannot read it, e.g. once
-it runs out of file descriptors).
+it runs out of file descriptors). The `HealthReport` type describes the body.
 
 To monitor dependencies, pass `healthChecks` to `defaultRoutes`. Each check is an object with a
 `name` (conventionally `componentName:measurementName`) and a `run` function returning a

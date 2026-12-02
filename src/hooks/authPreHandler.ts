@@ -19,6 +19,20 @@ function quoted(value: string): string {
 }
 
 /**
+ * Returns a function telling whether a route pattern (e.g. `/api/users/:id`)
+ * matches one of the `authPaths` globs, as {@link createAuthPreHandler}
+ * tests it. Wildcards also match segments that start with a dot.
+ *
+ * Not re-exported from `src/index.ts`: `defaultPlugins()` uses it to mark
+ * the protected operations of the OpenAPI document.
+ */
+export function matchAuthPaths(authPaths: string[]): (url: string) => boolean {
+    // Route patterns are URLs, not file names: a segment starting with "."
+    // (e.g. /api/.well-known/x) must match "*" and "**" like any other.
+    return picomatch(authPaths, { dot: true })
+}
+
+/**
  * Creates a Fastify `preHandler` hook enforcing bearer-token authentication
  * on the routes whose URL pattern matches one of the given glob patterns
  * ({@link launcher} registers it globally when `locals.authPaths` is set).
@@ -46,15 +60,13 @@ export function createAuthPreHandler(
     authPaths: string[],
     realm = "api",
 ): (request: FastifyRequest, reply: FastifyReply) => Promise<void> {
-    // Route patterns are URLs, not file names: a segment starting with "."
-    // (e.g. /api/.well-known/x) must match "*" and "**" like any other.
     if (!isHeaderText(realm)) {
         throw new Error(
             `The auth realm holds a character an HTTP header cannot carry: ${JSON.stringify(realm)}`,
         )
     }
     const challenge = `Bearer realm=${quoted(realm)}`
-    const isProtected = picomatch(authPaths, { dot: true })
+    const isProtected = matchAuthPaths(authPaths)
     return async function authPreHandler(
         request: FastifyRequest,
         _reply: FastifyReply,

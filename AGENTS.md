@@ -57,10 +57,9 @@ rules in this file take precedence for anything specific to this repository.
   `src/app.ts`, or `keycloakRealmUrl` in `src/auth/keycloak.ts` is re-exported from `src/index.ts`;
   `src/__tests__/index.test.ts` lists the runtime exports, so update it with the public API.
 - Runtime assets live in `src/`: EJS views in `src/views/` (`layout.ejs` wraps `index.ejs` and
-  `_error.ejs`), static files in `src/public/` (with the vendored Bootstrap CSS), and the OpenAPI
-  document in `src/openapi/`. The package publishes `dist/` and `src/` (excluding `src/__tests__`),
-  so `defaultPlugins()` finds them from `dist/` too. The root `public/` folder is unrelated: it is
-  the TypeDoc output.
+  `_error.ejs`) and static files in `src/public/` (with the vendored Bootstrap CSS). The package
+  publishes `dist/` and `src/` (excluding `src/__tests__`), so `defaultPlugins()` finds them from
+  `dist/` too. The root `public/` folder is unrelated: it is the TypeDoc output.
 - The Docker image installs with `npm ci --omit=dev --ignore-scripts` and runs `src/start.ts`
   directly, so code under `src/` (except `src/__tests__`) may use dev dependencies only through
   `import type`.
@@ -146,9 +145,9 @@ since they use `src/` directly; CI runs the check too (`tests.yml` and `publish.
 - **Update tests** — if the change adds, removes, or modifies user-visible features, add or update
   tests in `src/__tests__/` to cover the new behavior.
 - **Update documentation** — for the same kind of change, update `README.md` (feature descriptions,
-  routes, environment variables, usage examples, project structure), `src/openapi/` when a route
-  changes, the JSDoc, the Module Conventions below when one of their rules changes, and add an entry
-  under `[Unreleased]` in `CHANGELOG.md`.
+  routes, environment variables, usage examples, project structure), the route schemas in
+  `src/defaults/routeSchemas.ts` when a route changes, the JSDoc, the Module Conventions below when
+  one of their rules changes, and add an entry under `[Unreleased]` in `CHANGELOG.md`.
 
 ## Cross-Platform
 
@@ -242,18 +241,23 @@ The rules below must not change by accident:
       links to `/docs/` only when `docs` is on, and shows the Node.js binary path and the working
       directory only when `production` is off), and render inside `layout.ejs` when the views folder
       has one. The view data of the routes and the error handler (`header`, `menu_name`, and
-      `status`, `message`, `uri` for errors) is what views of a `baseDir` rely on. The OpenAPI
-      document's `info.version` is `locals.pkg.version`.
+      `status`, `message`, `uri` for errors) is what views of a `baseDir` rely on.
     - `@fastify/compress` decompresses request bodies only on routes that set `decompress`
       (`globalDecompression: false`), and only `gzip` and `deflate`: `bodyLimit` does not bound the
       inflation work.
     - `@fastify/static` keeps its default `dotfiles: "ignore"`: a request for a dotfile in
       `src/public/` gets a 404 response.
-    - `src/openapi/api.yaml` is the public baseline. `defaultPlugins()` inlines the top-level
-      `$ref`s of `components.schemas` from `src/openapi/schemas/`, and adds the OpenID Connect
-      security scheme to the `/api/` operations only when `keycloakAuth` is given. Keep the document
-      aligned with the routes (methods, status codes), the runtime auth behavior, and the error
-      body: the `Error` schema is Boom's payload (`statusCode`, `error`, `message`).
+    - The OpenAPI document is built by `@fastify/swagger` in dynamic mode from the route schemas
+      (`src/defaults/routeSchemas.ts`), with `info.version` from `locals.pkg.version` and the `HEAD`
+      routes. There is no YAML document to keep in sync: change a route's `schema` with the route.
+      The schemas also serialize the responses, so a field missing from a response schema is dropped
+      from the body (the `/health` check items list every `HealthCheckResult` field, and
+      `observedValue` has no type). The `Error` schema is Boom's payload (`statusCode`, `error`,
+      `message`). `shareSchemas` moves the schemas the routes repeat to `components.schemas`, only
+      where they are equal. The operations of the routes that `locals.authPaths` protects (the same
+      `matchAuthPaths()` test as the auth hook) get a `401` and, with `keycloakAuth`, the
+      `openIdConnect` security requirement; the document has no global `security`. `openapi.test.ts`
+      checks that every documented operation answers a documented status.
 - `createAuthPreHandler()`: matches the route pattern (`request.routeOptions.url`), not the request
   path, against the picomatch globs, so requests without a route (404s) are not checked. The globs
   are compiled with `dot: true`, since route patterns are URLs, not file names: `*` and `**` match
@@ -292,7 +296,7 @@ The rules below must not change by accident:
 - Tests import source files from `src/` directly; they do not test compiled output from `dist/` (the
   `check:exports` script covers the built entry point).
 - To test `defaultPlugins()` against other files, pass a temporary `baseDir` (`mkdtempSync`) with
-  its own `src/public/` or `src/openapi/`, as `staticFiles.test.ts` does.
+  its own `src/public/` or `src/views/`, as `staticFiles.test.ts` does.
 - Type-level assertions use `Assert` and `Equal` from `@darthcav/ts-utils/type-testing`, declared as
   unused type aliases. They are checked by `npm run typecheck`, not by `npm test`, since Node.js
   strips types without checking them.

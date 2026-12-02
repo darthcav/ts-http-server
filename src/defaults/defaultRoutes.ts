@@ -3,6 +3,7 @@ import { notAcceptable } from "@hapi/boom"
 import type {
     FastifyBaseLogger,
     FastifyRequest,
+    FastifySchema,
     HTTPMethods,
     RouteHandlerMethod,
     RouteOptions,
@@ -15,6 +16,12 @@ import type {
     HealthCheckResult,
     HealthStatus,
 } from "../types.ts"
+import {
+    apiIndexSchema,
+    healthSchema,
+    hiddenSchema,
+    methodNotAllowedSchema,
+} from "./routeSchemas.ts"
 
 /**
  * Returns the memory figures of the health report, or `undefined` when
@@ -144,18 +151,28 @@ const NOT_ALLOWED: readonly HTTPMethods[] = [
 /**
  * Adds a `GET` route that also answers `HEAD`, under `name`, and a route
  * answering the other methods with `405` and `Allow: GET, HEAD`, under
- * `<name>_405`.
+ * `<name>_405`. Both are tagged `tag` in the OpenAPI document, or left out
+ * of it when `tag` is `undefined`.
  */
 function setGetRoute(
     routes: Map<string, RouteOptions>,
     name: string,
     url: string,
+    tag: string | undefined,
+    schema: FastifySchema,
     handler: RouteHandlerMethod,
 ): void {
-    routes.set(name, { method: "GET", url, exposeHeadRoute: true, handler })
+    routes.set(name, {
+        method: "GET",
+        url,
+        exposeHeadRoute: true,
+        schema,
+        handler,
+    })
     routes.set(`${name}_405`, {
         method: [...NOT_ALLOWED],
         url,
+        schema: tag ? methodNotAllowedSchema(tag) : hiddenSchema,
         handler: createMethodNotAllowedHandler(["GET", "HEAD"]),
     })
 }
@@ -218,58 +235,79 @@ export default function defaultRoutes(
     }
     const routes = new Map<string, RouteOptions>()
 
-    setGetRoute(routes, "INDEX", "/", async (request, reply) => {
-        requireType(request, "html")
-        return reply.type("text/html").view("index.ejs", {
-            menu_name: "index",
-            header: "Welcome page",
-        })
-    })
-    setGetRoute(routes, "API_INDEX", "/api/", async (request, reply) => {
-        requireType(request, "json")
-        const name = request.server.locals.pkg?.["name"]
-        const welcome = "Welcome to the index page of the server API"
-        return reply
-            .type("application/json")
-            .header("cache-control", "no-store")
-            .send({
-                message:
-                    typeof name === "string"
-                        ? `${welcome} :: ${name}`
-                        : welcome,
+    setGetRoute(
+        routes,
+        "INDEX",
+        "/",
+        undefined,
+        hiddenSchema,
+        async (request, reply) => {
+            requireType(request, "html")
+            return reply.type("text/html").view("index.ejs", {
+                menu_name: "index",
+                header: "Welcome page",
             })
-    })
-    setGetRoute(routes, "HEALTH", "/health", async (request, reply) => {
-        const { pkg } = request.server.locals
-        const memory = memoryReport()
-        const { status, checks } = await evaluateChecks(
-            healthChecks,
-            healthCheckTimeout,
-            request.log,
-        )
-        return reply
-            .type("application/health+json")
-            .header("cache-control", "no-store")
-            .code(status === "fail" ? 503 : 200)
-            .send({
-                status,
-                version: pkg?.["version"],
-                releaseId: pkg?.["version"],
-                serviceId: pkg?.["name"],
-                description: pkg?.["description"],
-                timestamp: new Date().toISOString(),
-                uptime: process.uptime(),
-                ...(healthChecks.length > 0 ? { checks } : {}),
-                environment: {
-                    nodeVersion: process.version,
-                    platform: process.platform,
-                    arch: process.arch,
-                    pid: process.pid,
-                    nodeEnv,
-                },
-                ...(memory ? { memory } : {}),
-            })
-    })
+        },
+    )
+    setGetRoute(
+        routes,
+        "API_INDEX",
+        "/api/",
+        "index",
+        apiIndexSchema,
+        async (request, reply) => {
+            requireType(request, "json")
+            const name = request.server.locals.pkg?.["name"]
+            const welcome = "Welcome to the index page of the server API"
+            return reply
+                .type("application/json")
+                .header("cache-control", "no-store")
+                .send({
+                    message:
+                        typeof name === "string"
+                            ? `${welcome} :: ${name}`
+                            : welcome,
+                })
+        },
+    )
+    setGetRoute(
+        routes,
+        "HEALTH",
+        "/health",
+        "health",
+        healthSchema,
+        async (request, reply) => {
+            const { pkg } = request.server.locals
+            const memory = memoryReport()
+            const { status, checks } = await evaluateChecks(
+                healthChecks,
+                healthCheckTimeout,
+                request.log,
+            )
+            return reply
+                .type("application/health+json")
+                .header("cache-control", "no-store")
+                .code(status === "fail" ? 503 : 200)
+                .send({
+                    status,
+                    version: pkg?.["version"],
+                    releaseId: pkg?.["version"],
+                    serviceId: pkg?.["name"],
+                    description: pkg?.["description"],
+                    timestamp: new Date().toISOString(),
+                    uptime: process.uptime(),
+                    ...(healthChecks.length > 0 ? { checks } : {}),
+                    environment: {
+                        nodeVersion: process.version,
+                        platform: process.platform,
+                        arch: process.arch,
+                        pid: process.pid,
+                        nodeEnv,
+                    },
+                    ...(memory ? { memory } : {}),
+                })
+        },
+    )
 
     return routes
 }

@@ -1,6 +1,7 @@
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { env } from "node:process"
+import { isRuntimeObject } from "@darthcav/ts-utils/core"
 import FastifyAccepts from "@fastify/accepts"
 import FastifyCompress, { type FastifyCompressOptions } from "@fastify/compress"
 import FastifyCors, { type FastifyCorsOptions } from "@fastify/cors"
@@ -8,96 +9,114 @@ import FastifyEtag, { type FastifyEtagOptions } from "@fastify/etag"
 import FastifyHelmet, { type FastifyHelmetOptions } from "@fastify/helmet"
 import FastifyStatic, { type FastifyStaticOptions } from "@fastify/static"
 import FastifySwagger, {
-    type FastifyStaticSwaggerOptions,
+    type FastifyDynamicSwaggerOptions,
+    type SwaggerTransform,
 } from "@fastify/swagger"
 import FastifySwaggerUi, {
     type FastifySwaggerUiOptions,
 } from "@fastify/swagger-ui"
 import FastifyView, { type FastifyViewOptions } from "@fastify/view"
 import Ejs from "ejs"
-import type { OpenAPIV3_1 } from "openapi-types"
-import { parse } from "yaml"
 import { keycloakRealmUrl } from "../auth/keycloak.ts"
+import { matchAuthPaths } from "../hooks/authPreHandler.ts"
 import type {
     DefaultPluginsOptions,
     FSTPlugin,
     KeycloakAuthConfig,
 } from "../types.ts"
+import { errorResponse, SHARED_SCHEMAS, shareSchemas } from "./routeSchemas.ts"
+
+/** The tags of the OpenAPI document, in display order. */
+const API_TAGS = [
+    { name: "index", description: "Operations related to the root of the API" },
+    {
+        name: "health",
+        description: "Operations related to service health and status",
+    },
+]
+
+/** The `401` response of a route that requires a bearer token. */
+const UNAUTHORIZED_RESPONSE = {
+    ...errorResponse("Missing or invalid bearer token"),
+    headers: {
+        "WWW-Authenticate": {
+            description: "The Bearer challenge (RFC 6750).",
+            type: "string",
+        },
+    },
+}
 
 /**
- * `@fastify/swagger` static-mode options for an OpenAPI 3.1 document. The
- * plugin serves any document as is, but its `StaticDocumentSpec` type only
- * admits OpenAPI 2.0 and 3.0 documents.
+ * Returns a `@fastify/swagger` `transform` that documents the bearer-token
+ * check on the routes whose URL pattern matches `authPaths`, as the auth
+ * `preHandler` decides: a `401` response and, when `withScheme` is set,
+ * the `openIdConnect` security requirement.
  */
-type StaticOpenApi31SwaggerOptions = Omit<
-    FastifyStaticSwaggerOptions,
-    "specification"
-> & {
-    specification: { document: OpenAPIV3_1.Document }
-}
-
-function isOperationObject(
-    operation: unknown,
-): operation is OpenAPIV3_1.OperationObject {
-    return (
-        !!operation && typeof operation === "object" && "responses" in operation
-    )
-}
-
-function configureApiDocumentAuth(
-    apiDoc: OpenAPIV3_1.Document,
-    keycloakAuth?: KeycloakAuthConfig,
-): void {
-    const apiPath = apiDoc.paths?.["/api/"]
-    if (!apiPath) {
-        return
-    }
-
-    if (keycloakAuth) {
-        const openIdConnectUrl = `${keycloakRealmUrl(keycloakAuth)}/.well-known/openid-configuration`
-
-        apiDoc.components ??= {}
-        apiDoc.components.securitySchemes = {
-            openIdConnect: {
-                type: "openIdConnect",
-                openIdConnectUrl,
+function documentAuth(
+    authPaths: string[],
+    withScheme: boolean,
+): SwaggerTransform {
+    const isProtected = matchAuthPaths(authPaths)
+    return ({ schema, url, route }) => {
+        if (!isProtected(route.url)) {
+            return { schema, url }
+        }
+        const response = isRuntimeObject(schema?.response)
+            ? schema.response
+            : {}
+        return {
+            url,
+            schema: {
+                ...schema,
+                ...(withScheme ? { security: [{ openIdConnect: [] }] } : {}),
+                response: { ...response, 401: UNAUTHORIZED_RESPONSE },
             },
         }
-        apiDoc.security = [{ openIdConnect: [] }]
-
-        for (const operation of Object.values(apiPath)) {
-            if (!isOperationObject(operation)) {
-                continue
-            }
-
-            operation.security = [{ openIdConnect: [] }]
-            operation.responses ??= {}
-            operation.responses["401"] = {
-                description: "Unauthorized",
-                content: {
-                    "application/json": {
-                        schema: { $ref: "#/components/schemas/Error" },
-                        examples: {
-                            "401": { $ref: "#/components/examples/http_401" },
-                        },
-                    },
-                },
-            }
-        }
-        return
     }
+}
 
-    delete apiDoc.security
-    if (apiDoc.components?.securitySchemes) {
-        delete apiDoc.components.securitySchemes["openIdConnect"]
-    }
-    for (const operation of Object.values(apiPath)) {
-        if (!isOperationObject(operation)) {
-            continue
-        }
-
-        delete operation.security
-        delete operation.responses?.["401"]
+/**
+ * The `@fastify/swagger` options: a document built from the route schemas
+ * (dynamic mode), with `info.version` from `locals.pkg.version`, the
+ * `HEAD` routes, and the bearer-token check of the routes that
+ * `locals.authPaths` protects.
+ */
+function swaggerOptions(
+    locals: DefaultPluginsOptions["locals"],
+    keycloakAuth: KeycloakAuthConfig | undefined,
+): FastifyDynamicSwaggerOptions {
+    // The document describes the running server, like /health does.
+    const version = locals.pkg?.["version"]
+    const authPaths = locals.authPaths ?? []
+    return {
+        mode: "dynamic",
+        openapi: {
+            openapi: "3.1.0",
+            info: {
+                title: "Basic API",
+                description: "Reference implementation of the HTTP server.",
+                version: typeof version === "string" ? version : "0.0.0",
+            },
+            tags: API_TAGS,
+            components: {
+                schemas: SHARED_SCHEMAS,
+                ...(keycloakAuth
+                    ? {
+                          securitySchemes: {
+                              openIdConnect: {
+                                  type: "openIdConnect",
+                                  openIdConnectUrl: `${keycloakRealmUrl(keycloakAuth)}/.well-known/openid-configuration`,
+                              },
+                          },
+                      }
+                    : {}),
+            },
+        },
+        exposeHeadRoutes: true,
+        transformObject: shareSchemas,
+        ...(authPaths.length > 0
+            ? { transform: documentAuth(authPaths, keycloakAuth !== undefined) }
+            : {}),
     }
 }
 
@@ -115,10 +134,13 @@ function configureApiDocumentAuth(
  * when `opts.docs` is enabled, `@fastify/swagger` and `@fastify/swagger-ui`
  * (`/docs`, with its own CSP).
  *
- * With `opts.docs` enabled, it synchronously reads `src/openapi/api.yaml`,
- * sets its `info.version` to `locals.pkg.version` (when it is a string), and
- * inlines the files that the top-level `$ref`s of its `components.schemas`
- * point to, so `@fastify/swagger` receives a self-contained document.
+ * With `opts.docs` enabled, `@fastify/swagger` builds the OpenAPI 3.1
+ * document from the route schemas (dynamic mode), so routes added by the
+ * caller appear in it too; a route with `schema: { hide: true }` is left
+ * out. Its `info.version` is `locals.pkg.version` (when it is a string,
+ * `0.0.0` otherwise). The operations of the routes that `locals.authPaths`
+ * protects get a `401` response, and, with `opts.keycloakAuth`, the
+ * `openIdConnect` security scheme of the realm.
  *
  * @param opts - The plugin options; see {@link DefaultPluginsOptions}.
  * @returns A `Map` of plugin names to plugin entries, suitable for passing as
@@ -131,7 +153,7 @@ export default function defaultPlugins(
     const production = env["NODE_ENV"] === "production"
     const docs = opts.docs ?? !production
     const plugins = new Map<string, FSTPlugin>()
-    // The package ships its views, static assets and OpenAPI document in src/
+    // The package ships its views and static assets in src/
     // (see "files" in package.json). This module runs from src/defaults/ or,
     // once built, from dist/defaults/: two levels up is the package root.
     const srcDir = join(baseDir || join(import.meta.dirname, "..", ".."), "src")
@@ -208,38 +230,9 @@ export default function defaultPlugins(
         } satisfies FastifyStaticOptions,
     })
     if (docs) {
-        const apiDoc = parse(
-            readFileSync(join(srcDir, "openapi", "api.yaml"), "utf8"),
-        ) as OpenAPIV3_1.Document
-        // The document describes the running server, like /health does.
-        const version = locals.pkg?.["version"]
-        if (typeof version === "string") {
-            apiDoc.info.version = version
-        }
-        const schemas = apiDoc.components?.schemas
-        if (schemas) {
-            for (const key of Object.keys(schemas)) {
-                const schema = schemas[key]
-                if (schema && "$ref" in schema) {
-                    const refPath = join(
-                        srcDir,
-                        "openapi",
-                        (schema as { $ref: string }).$ref,
-                    )
-                    schemas[key] = parse(
-                        readFileSync(refPath, "utf8"),
-                    ) as OpenAPIV3_1.SchemaObject
-                }
-            }
-        }
-        configureApiDocumentAuth(apiDoc, opts.keycloakAuth)
-
         plugins.set("@fastify/swagger", {
             plugin: FastifySwagger,
-            opts: {
-                mode: "static",
-                specification: { document: apiDoc },
-            } satisfies StaticOpenApi31SwaggerOptions,
+            opts: swaggerOptions(locals, opts.keycloakAuth),
         })
         plugins.set("@fastify/swagger-ui", {
             plugin: FastifySwaggerUi,

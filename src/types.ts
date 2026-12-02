@@ -230,21 +230,23 @@ export type DefaultPluginsOptions = {
     /**
      * Application locals. The EJS views get `locals.pkg` (with the `docs`
      * flag, and `production`, which is `true` when `NODE_ENV` is
-     * `production`) as their default context, and `locals.pkg.version`
-     * becomes the `info.version` of the OpenAPI document.
+     * `production`) as their default context, `locals.pkg.version`
+     * becomes the `info.version` of the OpenAPI document, and the operations
+     * of the routes that `locals.authPaths` protects get a `401` response
+     * in it.
      */
     locals: LauncherLocals
     /**
-     * Optional base directory whose `src/` folder holds the `views/`,
-     * `public/` and `openapi/` folders; defaults to the package's own `src/`.
+     * Optional base directory whose `src/` folder holds the `views/` and
+     * `public/` folders; defaults to the package's own `src/`.
      * When `views/` holds a `layout.ejs`, every view renders inside it (the
      * view's HTML is the layout's `body`).
      */
     baseDir?: string | null
     /**
-     * Optional Keycloak configuration. When given, the `/api/` operations of
-     * the OpenAPI document are marked as OpenID Connect–protected; otherwise
-     * their security requirements are removed.
+     * Optional Keycloak configuration. When given, the OpenAPI document
+     * defines the realm's `openIdConnect` security scheme, and the
+     * operations of the routes that `locals.authPaths` protects require it.
      */
     keycloakAuth?: KeycloakAuthConfig
     /**

@@ -87,9 +87,8 @@ main(pkg.name, logger, {
 
 ### Views, static files, and OpenAPI document
 
-The `defaultPlugins` function serves the EJS views, static files, and OpenAPI document shipped in
-the package's `src/` folder. To use your own, pass a `baseDir` whose `src/` folder holds `views/`,
-`public/`, and `openapi/`:
+The `defaultPlugins` function serves the EJS views and static files shipped in the package's `src/`
+folder. To use your own, pass a `baseDir` whose `src/` folder holds `views/` and `public/`:
 
 ```ts
 const plugins = defaultPlugins({ locals, baseDir: import.meta.dirname })
@@ -97,10 +96,17 @@ const plugins = defaultPlugins({ locals, baseDir: import.meta.dirname })
 
 The views get `pkg` (from `locals.pkg`, an empty object when unset), the `docs` flag, and
 `production` (`true` when `NODE_ENV` is `production`) as their default context; in production, the
-home page leaves out the Node.js binary path and the working directory. The OpenAPI document takes
-its `info.version` from `locals.pkg.version`. When the `views/` folder holds a `layout.ejs`, every
-view renders inside it: the layout gets the view's HTML as `body` (see
+home page leaves out the Node.js binary path and the working directory. When the `views/` folder
+holds a `layout.ejs`, every view renders inside it: the layout gets the view's HTML as `body` (see
 [`src/views/`](src/views/README.md)). Without one, each view renders a whole page.
+
+`@fastify/swagger` builds the OpenAPI 3.1 document (`/docs/json`, shown by Swagger UI at `/docs`)
+from the route schemas, so it lists the routes you add next to the default ones; give a route
+`schema: { hide: true }` to leave it out. The default routes declare their responses, which Fastify
+also uses to serialize them, and the document shares their error, health report, and welcome message
+schemas in `components.schemas`. Its `info.version` is `locals.pkg.version`. The operations of the
+routes that `locals.authPaths` protects get a `401` response, and, with `keycloakAuth`, the realm's
+`openIdConnect` security scheme.
 
 The default views use Bootstrap's CSS from `/vendor/bootstrap/bootstrap.min.css`, a copy in
 `src/public/vendor/bootstrap/`, so the global Content Security Policy allows scripts, styles, and
@@ -256,7 +262,7 @@ const locals = {
     authPaths: ["/api/**"],
     authRealm: keycloakAuth.realm,   // used in WWW-Authenticate challenge
 }
-const plugins = defaultPlugins({ locals, keycloakAuth })   // marks /api/ as protected in OpenAPI
+const plugins = defaultPlugins({ locals, keycloakAuth })   // documents the security scheme
 const routes = defaultRoutes()
 
 const fastify = launcher({ logger, locals, plugins, routes, verifyToken })
@@ -373,7 +379,6 @@ src/
   defaults/         # Default Fastify options, plugins, routes, and error handler
   handlers/         # Reusable route handlers (e.g. createMethodNotAllowedHandler)
   hooks/            # Fastify hooks (preHandler, onResponse, auth)
-  openapi/          # OpenAPI document served by Swagger UI
   public/           # Static files (favicon.ico, js/, vendor/ with Bootstrap's CSS)
   views/            # EJS views (layout.ejs, index.ejs, _error.ejs)
   __tests__/        # Test files

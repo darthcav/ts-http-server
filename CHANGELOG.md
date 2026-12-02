@@ -18,6 +18,12 @@ Bootstrap from the package instead of a CDN.
   error when `done` is omitted. `done` now takes an optional `Error`. Callers that relied on the
   exit should reject their `main()` launcher from `done`, as `src/start.ts` and the README example
   do, so `main()` shuts down and exits with status `1`
+- The OpenAPI document is built by `@fastify/swagger` in dynamic mode from the route schemas,
+  instead of `src/openapi/api.yaml`: a custom `openapi/api.yaml` under `baseDir` is no longer read,
+  and the routes you add appear in the document (`schema: { hide: true }` leaves one out).
+  `src/openapi/` is removed from the package, and `yaml` is no longer a dependency
+- The default routes serialize their responses with their schemas, so a `/health` check result keeps
+  only the `HealthCheckResult` fields
 
 ### Security
 
@@ -60,6 +66,11 @@ Bootstrap from the package instead of a CDN.
   template source and internal error text. The handler now logs the render error and answers in
   plain text. The views get an empty `pkg` when `locals.pkg` is unset, so the default layout no
   longer fails without it, and the HTML error page is sent as `text/html; charset=utf-8`
+- The OpenAPI document no longer declares a document-level `security` requirement. With
+  `keycloakAuth`, it marked every operation, `/health` included, as requiring a token, although only
+  the `authPaths` routes do. Now only the operations of the routes that `locals.authPaths` protects
+  carry the `openIdConnect` requirement and a `401` response, decided by the same glob test as the
+  auth hook
 - The Docker image sets `NODE_ENV=production`
   (`ts-http-server/docker/image-omits-node-env-production`). Without it, a container started as the
   README showed served `/docs`, the OpenAPI document (with the Keycloak discovery URL), and the
@@ -215,11 +226,11 @@ Bootstrap from the package instead of a CDN.
   typecheck
 - `npm run build` compiles with `tsconfig.build.json`, so the published `dist/` no longer contains
   the compiled tests (`dist/__tests__`)
-- `src/openapi/`: the `Error` schema and its examples described `{ code, message }`, but error
+- OpenAPI document: the `Error` schema and its examples described `{ code, message }`, but error
   responses carry Boom's `{ statusCode, error, message }`. The `/health` path now also lists its
   `OPTIONS` 405 response
-- `src/openapi/api.yaml`: `info.version` was stuck at `0.6.0`. `defaultPlugins()` now sets it to
-  `locals.pkg.version`, as `/health` reports it
+- OpenAPI document: `info.version` was stuck at `0.6.0`; it is now `locals.pkg.version`, as
+  `/health` reports it
 - Views: on error pages, the Home link pointed to `/index.html`, a 404; it now points to `/`. The
   navbar used Bootstrap 4 attributes and classes (`data-toggle`, `data-target`, `font-weight-bold`),
   so its toggle button did nothing with Bootstrap 5. The home page linked to `/docs/` even with the
@@ -280,7 +291,10 @@ Bootstrap from the package instead of a CDN.
   `src/index.ts`, and a `modules` suite that imports every module under `src/` except `start.ts`:
   Node's coverage only reports loaded modules, so `src/index.ts` was missing from the report, and a
   module no test imported would not have failed the 100% threshold- Type-level assertions use
-  `Assert` and `Equal` from `@darthcav/ts-utils/type-testing` instead of `asserttt`
+- New `openapi` suite that reads the served document (`/docs/json`) instead of the plugin options:
+  its paths, shared schemas, security, and the routes of the caller, and a contract check that every
+  documented operation answers one of its documented statuses `Assert` and `Equal` from
+  `@darthcav/ts-utils/type-testing` instead of `asserttt`
 - New `defaultErrorHandler` and `staticFiles` suites, and tests for the Boom messages, the Keycloak
   path prefix, the Swagger UI layout, the default asset folders, `NODE_ENV` in `/health` and in the
   docs default, health checks rejecting with a non-Error, 404s under a protected glob, and the
@@ -316,8 +330,6 @@ Bootstrap from the package instead of a CDN.
   hook, the default host and port, and the listen failure; `createAuthPreHandler` describes the
   route-pattern match and the 401. `defaultPlugins` refers to `DefaultPluginsOptions` instead of
   repeating it (without `cors`), and inline comments that repeated the JSDoc are gone
-- `src/openapi/api.yaml`: the 405 responses share one `MethodNotAllowed` response that documents the
-  `Allow` header; unused examples removed
 
 ### Dependencies
 

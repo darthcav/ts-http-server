@@ -258,8 +258,17 @@ The results are grouped under the `checks` object keyed by `name`. The overall `
 of all check statuses (`fail` > `warn` > `pass`). The endpoint responds with HTTP `200` for `pass`
 and `warn`, and `503 Service Unavailable` for `fail`, so load balancers and orchestrators can probe
 it directly. `/health` stays public unless one of the `authPaths` globs matches it (`/api/**` does
-not). The report is sent with `Cache-Control: no-store`, as are `/api/` and every error response of
-`defaultErrorHandler`, so no cache keeps it.
+not).
+
+Besides the service metadata, the report shows runtime details: the Node.js version, platform,
+architecture, process ID, `NODE_ENV`, uptime, and memory figures. They help operators, and attackers
+too. To keep them from anonymous clients, protect `/health` with the API:
+`authPaths: ["/api/**", "/health"]`, or `API_AUTH_PATHS=/api/**,/health` for the bundled server.
+Load balancer and orchestrator probes then need a token, or get a `401`: the `HEALTHCHECK` of the
+Docker image expects a `2xx`, so run a container whose `/health` is protected with
+`--no-healthcheck` or a `HEALTHCHECK` of your own. The report is sent with
+`Cache-Control: no-store`, as are `/api/` and every error response of `defaultErrorHandler`, so no
+cache keeps it.
 
 Each check has 5 seconds to finish; set `healthCheckTimeout` (milliseconds) to change it:
 `defaultRoutes({ healthChecks, healthCheckTimeout: 2000 })`. A check still running then is reported
@@ -308,13 +317,20 @@ const fastify = launcher({ logger, locals, plugins, routes, verifyToken })
 When `locals.authPaths` is set, every request to a route whose URL pattern (e.g. `/api/users/:id`,
 not the request path) matches one of the globs must carry `Authorization: Bearer <token>`. Wildcards
 match segments that start with a dot as well: `/api/**` protects `/api/.well-known/jwks`. Requests
-that match no route get a `404` without a token check. Missing or invalid tokens receive
-`401 Unauthorized` with an RFC 6750 challenge: `WWW-Authenticate: Bearer realm="<authRealm>"` when
-the request carries no bearer token, and `Bearer realm="<authRealm>", error="invalid_token"` when
-the token is rejected (the realm defaults to `"api"` when `authRealm` is not set). The launcher
-refuses an `authRealm` that an HTTP header cannot carry (control characters, or characters above
-U+00FF). When `authPaths` is `undefined` (the default), all routes are public regardless of any
-token in the request.
+that match no route get a `404` without a token check.
+
+Since the globs match route patterns, they also match the routes that plugins register:
+`@fastify/static` serves `src/public/` through a `/*` route, so `/**` protects the stylesheet,
+scripts, and favicon of the pages too (anonymous visitors get unstyled pages), and every `GET` path
+answers `401`, missing files included. List what to protect instead, e.g. `/api/**` and `/health`,
+rather than `/**`. A protected route answers `401` while a path that no route matches answers `404`,
+so anonymous clients can tell which protected routes exist: keep secrets out of route paths. Missing
+or invalid tokens receive `401 Unauthorized` with an RFC 6750 challenge:
+`WWW-Authenticate: Bearer realm="<authRealm>"` when the request carries no bearer token, and
+`Bearer realm="<authRealm>", error="invalid_token"` when the token is rejected (the realm defaults
+to `"api"` when `authRealm` is not set). The launcher refuses an `authRealm` that an HTTP header
+cannot carry (control characters, or characters above U+00FF). When `authPaths` is `undefined` (the
+default), all routes are public regardless of any token in the request.
 
 You can supply any custom `verifyToken` function instead of `createKeycloakVerifier` — it receives
 the raw `Authorization` header value and should return `true` to allow the request or `false` to
@@ -386,7 +402,9 @@ peer.
 `API_AUTH_PATHS` keeps the commas of a picomatch brace list inside its glob:
 `/api/**,/{health,docs}` holds two globs. The server refuses to start when an entry does not start
 with `/` or `**`, or has unbalanced braces, since such a glob would match no route and leave it
-public.
+public. The globs match route patterns, not request paths (see
+[Keycloak authentication](#keycloak-authentication)): prefer `/api/**,/health` over `/**`, which
+also protects the static files of the pages.
 
 The server also refuses to start when `CONTAINER_EXPOSE_PORT` is not an integer from 1 to 65535,
 when `KEYCLOAK_URL` is not an `http:` or `https:` URL, or when `KEYCLOAK_REALM` contains `/`, `\`,

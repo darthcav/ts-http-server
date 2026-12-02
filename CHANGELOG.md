@@ -375,6 +375,10 @@ Bootstrap from the package instead of a CDN.
   hook, the default host and port, and the listen failure; `createAuthPreHandler` describes the
   route-pattern match and the 401. `defaultPlugins` refers to `DefaultPluginsOptions` instead of
   repeating it (without `cors`), and inline comments that repeated the JSDoc are gone
+- README: the runtime details of the `/health` report and how to protect it
+  (`API_AUTH_PATHS=/api/**,/health`, with the Docker `HEALTHCHECK` caveat), and how `authPaths`
+  globs meet plugin routes: `/**` also protects the static files of `@fastify/static`, and `401`
+  versus `404` tells anonymous clients which protected routes exist
 
 ### Dependencies
 

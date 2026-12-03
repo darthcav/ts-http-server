@@ -150,11 +150,15 @@ suite("defaultRoutes [HTTP]", () => {
         const res = await fetch(`${base}/error`, {
             headers: { accept: "application/json" },
         })
-        const body = await res.json()
         equal(res.status, 500)
         equal(res.statusText, "Internal Server Error")
         match(res.headers.get("content-type") ?? "", /application\/json/)
-        ok(body)
+        // Boom's generic message: the thrown error's own message never leaks.
+        deepEqual(await readJson(res, isErrorBody), {
+            statusCode: 500,
+            error: "Internal Server Error",
+            message: "An internal server error occurred",
+        })
     })
 
     test("GET /favicon.ico → 200 (the browsers' default icon path)", async () => {

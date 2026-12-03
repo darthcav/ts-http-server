@@ -356,7 +356,9 @@ The rules below must not change by accident:
   socket can call `createServer()`, `await server.ready()`, and `server.inject()` instead.
 - Read JSON bodies with `readJson(res, guard)` from `helpers.ts` instead of casting `res.json()`:
   the guards (`isErrorBody`, `isMessageBody`, `isHealthBody`, or one built with `shape()`) check the
-  body at run time.
+  body at run time. A test that only compares the whole body with an exact value
+  (`deepEqual(await res.json(), { … })`) needs no guard; one that reads fields of the body, or
+  asserts less than all of it, does.
 - Shared test helpers live in `src/__tests__/helpers.ts`; reuse them instead of redefining them per
   file: `startServer()` resolves once the server listens (never sleep instead), `testLocals()`
   returns a new `locals` with the test package metadata (write a fixture of your own only when the

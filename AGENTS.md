@@ -45,9 +45,10 @@ rules in this file take precedence for anything specific to this repository.
 - `src/defaults/` holds the defaults callers use or replace (`defaultFastifyOptions`,
   `defaultPlugins`, `defaultRoutes`, `defaultErrorHandler`); `src/hooks/` the access-log hooks
   (`logRequest`, `logResponse`) and `createAuthHook`; `src/handlers/` the 405 handler factory;
-  `src/auth/keycloak.ts` `createKeycloakVerifier`; `src/definePlugin.ts` `definePlugin`, which
-  creates the plugin entries; `src/types.ts` the types several modules share. An option type lives
-  next to its function (e.g. `ServerOptions` in `src/server.ts`), and `src/index.ts` re-exports it.
+  `src/auth/keycloak.ts` `createKeycloakVerifier`; `src/utils/` the helper functions shared across
+  modules (`definePlugin`, which creates the plugin entries, is the only public one); `src/types.ts`
+  the types several modules share. An option type lives next to its function (e.g. `ServerOptions`
+  in `src/server.ts`), and `src/index.ts` re-exports it.
 - `src/start.ts` is the application entry point (`npm start` and the Docker image): it reads the
   environment with `readConfig(env)` from `src/config.ts`, builds the server options with
   `createAppOptions(config, logger)` from `src/app.ts`, creates the server, and listens on
@@ -178,8 +179,8 @@ code and tests, build paths with `node:path` and temporary folders with `os.tmpd
   and `noPropertyAccessFromIndexSignature` (use bracket access for index signatures).
 - Declare the optional properties of option and result types as `key?: T`, never
   `key?: T | undefined`: an optional property is omitted, not set to `undefined`. To pass a value
-  that may be `undefined`, build the object with `omitUndefined()` (`src/omitUndefined.ts`, not
-  exported), which drops the `undefined` properties, instead of conditional spreads. Still read
+  that may be `undefined`, build the object with `omitUndefined()` (`src/utils/omitUndefined.ts`,
+  not exported), which drops the `undefined` properties, instead of conditional spreads. Still read
   optional properties with `??`, never with `in` or `Object.hasOwn`: a JavaScript caller can set one
   to `undefined`.
 - Use `type` instead of `interface` whenever possible and not conflicting with TypeScript best
@@ -231,9 +232,9 @@ The rules below must not change by accident:
   `request.log`/`reply.log` to keep the request correlation, fall back to `-` for a missing
   `referer` or `user-agent`, and log `-` for a `request.ip` that is not a valid IP address. They log
   the URL through `logPath()` (a non-empty query becomes `?…`) and `Referer` through `logReferer()`
-  (origin and path only), both in `src/hooks/logUrl.ts`; don't log raw query strings.
+  (origin and path only), both in `src/utils/logUrl.ts`; don't log raw query strings.
 - Log messages built from client or error text (the access log, request ID included,
-  `defaultErrorHandler`) pass that text through `escapeLogText()` (`src/escapeLogText.ts`, not
+  `defaultErrorHandler`) pass that text through `escapeLogText()` (`src/utils/escapeLogText.ts`, not
   exported): it escapes control characters and doubles `{`, `}` and `%`, which the
   `@logtape/fastify` adapter and LogTape would otherwise read as printf and template syntax
   (CWE-117).
@@ -247,16 +248,16 @@ The rules below must not change by accident:
       500; the body is that of a Boom error of that status without a message (the reason phrase, or
       Boom's generic message for 500).
     - The format follows content negotiation (HTML through `_error.ejs`, JSON, plain text),
-      negotiated with `request.accepts()` (`src/acceptedType.ts`, shared with `defaultRoutes()`),
-      which `createServer()` always provides by registering `@fastify/accepts`. HTML needs
-      `@fastify/view`. When the error page fails to render (or `@fastify/view` is missing), it logs
-      the render error and answers in plain text: the render error names files and template lines,
-      so it never reaches the client.
+      negotiated with `request.accepts()` (`src/utils/acceptedType.ts`, shared with
+      `defaultRoutes()`), which `createServer()` always provides by registering `@fastify/accepts`.
+      HTML needs `@fastify/view`. When the error page fails to render (or `@fastify/view` is
+      missing), it logs the render error and answers in plain text: the render error names files and
+      template lines, so it never reaches the client.
     - Every error response carries `Cache-Control: no-store`, as do `GET /api/` and `GET /health`
       (set in their handlers); the home page and static files keep their default caching.
 - `defaultPlugins()`:
     - Its `nodeEnv` option, like the one of `defaultRoutes()`, defaults to `NODE_ENV` through
-      `resolveNodeEnv()` (`src/nodeEnv.ts`); neither reads `process.env` otherwise. Test the
+      `resolveNodeEnv()` (`src/utils/nodeEnv.ts`); neither reads `process.env` otherwise. Test the
       environments through the option; `withNodeEnv()` is for the default only.
     - Swagger UI (`/docs`) and the OpenAPI document are off by default when `nodeEnv` is
       `production`; the `docs` option overrides that.

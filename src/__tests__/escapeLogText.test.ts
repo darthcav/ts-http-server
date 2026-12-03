@@ -12,9 +12,9 @@ import type {
     FastifyServerOptions,
     RouteOptions,
 } from "fastify"
-import escapeLogText from "../escapeLogText.ts"
 import { createServer } from "../server.ts"
 import type { PluginEntry } from "../types.ts"
+import escapeLogText from "../utils/escapeLogText.ts"
 import { captureLogs, startServer } from "./helpers.ts"
 
 /** A backslash, to spell out the escapes the function writes. */

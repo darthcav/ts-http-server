@@ -1,6 +1,6 @@
 import type { FastifyRequest } from "fastify"
-import escapeLogText from "../escapeLogText.ts"
-import { logPath } from "./logUrl.ts"
+import escapeLogText from "../utils/escapeLogText.ts"
+import { logPath } from "../utils/logUrl.ts"
 
 /**
  * Fastify `onRequest` hook that logs each incoming request at `debug`:

@@ -1,8 +1,8 @@
 import { isIP } from "node:net"
 import type { FastifyReply, FastifyRequest } from "fastify"
-import escapeLogText from "../escapeLogText.ts"
-import quotedString from "../quotedString.ts"
-import { logPath, logReferer } from "./logUrl.ts"
+import escapeLogText from "../utils/escapeLogText.ts"
+import { logPath, logReferer } from "../utils/logUrl.ts"
+import quotedString from "../utils/quotedString.ts"
 
 /**
  * The response size for the log: the `Content-Length` value when it is

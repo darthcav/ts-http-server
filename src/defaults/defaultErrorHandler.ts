@@ -1,7 +1,7 @@
 import { Boom, isBoom, type Payload } from "@hapi/boom"
 import type { FastifyReply, FastifyRequest } from "fastify"
-import acceptedType from "../acceptedType.ts"
-import escapeLogText from "../escapeLogText.ts"
+import acceptedType from "../utils/acceptedType.ts"
+import escapeLogText from "../utils/escapeLogText.ts"
 
 /** Returns `code` when it is an HTTP error status (4xx or 5xx). */
 function errorStatus(code: unknown): number | undefined {

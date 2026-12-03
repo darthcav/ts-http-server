@@ -1,7 +1,7 @@
 import type { Logger } from "@logtape/logtape"
 import { createRemoteJWKSet, errors, type JWTPayload, jwtVerify } from "jose"
-import escapeLogText from "../escapeLogText.ts"
 import type { KeycloakAuthConfig, TokenVerifier } from "../types.ts"
+import escapeLogText from "../utils/escapeLogText.ts"
 import bearerToken from "./bearerToken.ts"
 
 /**

@@ -1,7 +1,7 @@
 import { isIP } from "node:net"
 import { isKeycloakRealm, parseKeycloakUrl } from "./auth/keycloak.ts"
-import omitUndefined from "./omitUndefined.ts"
 import type { KeycloakAuthConfig } from "./types.ts"
+import omitUndefined from "./utils/omitUndefined.ts"
 
 /**
  * Runtime configuration derived from the process environment by

@@ -1,6 +1,6 @@
 import { asString } from "@darthcav/ts-utils/core"
+import type { PackageMetadata } from "../types.ts"
 import omitUndefined from "./omitUndefined.ts"
-import type { PackageMetadata } from "./types.ts"
 
 /**
  * Returns the `name`, `version` and `description` of the package metadata

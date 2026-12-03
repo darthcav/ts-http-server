@@ -9,12 +9,12 @@ import type {
     RouteHandlerMethod,
     RouteOptions,
 } from "fastify"
-import acceptedType from "../acceptedType.ts"
-import escapeLogText from "../escapeLogText.ts"
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
-import resolveNodeEnv from "../nodeEnv.ts"
-import omitUndefined from "../omitUndefined.ts"
-import packageInfo from "../packageInfo.ts"
+import acceptedType from "../utils/acceptedType.ts"
+import escapeLogText from "../utils/escapeLogText.ts"
+import resolveNodeEnv from "../utils/nodeEnv.ts"
+import omitUndefined from "../utils/omitUndefined.ts"
+import packageInfo from "../utils/packageInfo.ts"
 import {
     apiIndexSchema,
     HEALTH_STATUSES,

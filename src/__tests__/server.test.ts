@@ -19,9 +19,9 @@ import type {
     RouteOptions,
 } from "fastify"
 import fastifyPlugin from "fastify-plugin"
-import { definePlugin } from "../definePlugin.ts"
 import { createServer } from "../server.ts"
 import type { PluginEntry } from "../types.ts"
+import { definePlugin } from "../utils/definePlugin.ts"
 import { isErrorBody, readJson, shape, startServer } from "./helpers.ts"
 
 /** The JSON body of the test routes. */

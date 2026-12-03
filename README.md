@@ -476,14 +476,13 @@ src/
   start.ts          # Application entry point
   app.ts            # Server options of the application, used by start.ts
   config.ts         # Environment variable parser used by start.ts
-  definePlugin.ts   # Typed plugin entries for the createServer plugins
-  escapeLogText.ts  # Escapes client and error text in log messages
   server.ts         # createServer (returns the FastifyInstance, not listening)
   types.ts          # Types shared by several modules
   auth/             # Authentication utilities
   defaults/         # Default Fastify options, plugins, routes, and error handler
   handlers/         # Reusable route handlers (e.g. createMethodNotAllowedHandler)
   hooks/            # Fastify hooks (logRequest, logResponse, auth)
+  utils/            # Helper functions (definePlugin, log-text escaping, header quoting, …)
   public/           # Static files (favicon.ico, js/, vendor/ with Bootstrap's CSS)
   views/            # EJS views (layout.ejs, index.ejs, _error.ejs)
   __tests__/        # Test files

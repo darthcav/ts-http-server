@@ -3,7 +3,7 @@ import { suite, test } from "node:test"
 import FastifyAccepts from "@fastify/accepts"
 import FastifyCors from "@fastify/cors"
 import FastifyEtag from "@fastify/etag"
-import { definePlugin } from "../definePlugin.ts"
+import { definePlugin } from "../utils/definePlugin.ts"
 
 suite("definePlugin", () => {
     test("returns the plugin with its options", () => {

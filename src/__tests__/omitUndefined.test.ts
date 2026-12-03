@@ -1,7 +1,7 @@
 import { deepEqual, equal } from "node:assert/strict"
 import { suite, test } from "node:test"
 import type { Assert, Equal } from "@darthcav/ts-utils/type-testing"
-import omitUndefined, { type OmitUndefined } from "../omitUndefined.ts"
+import omitUndefined, { type OmitUndefined } from "../utils/omitUndefined.ts"
 
 suite("omitUndefined", () => {
     test("drops the undefined properties and keeps every other value", () => {

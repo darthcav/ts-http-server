@@ -11,8 +11,8 @@ import defaultFastifyOptions from "./defaults/defaultFastifyOptions.ts"
 import { createAuthHook } from "./hooks/authHook.ts"
 import logRequest from "./hooks/logRequest.ts"
 import logResponse from "./hooks/logResponse.ts"
-import omitUndefined from "./omitUndefined.ts"
 import type { AuthOptions, PluginEntry, ServerLocals } from "./types.ts"
+import omitUndefined from "./utils/omitUndefined.ts"
 
 /**
  * Options of {@link createServer}.

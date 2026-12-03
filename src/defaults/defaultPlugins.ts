@@ -15,17 +15,17 @@ import FastifyView from "@fastify/view"
 import Ejs from "ejs"
 import fastifyPlugin from "fastify-plugin"
 import { keycloakRealmUrl } from "../auth/keycloak.ts"
-import { definePlugin } from "../definePlugin.ts"
 import { matchAuthPaths, UNAUTHORIZED_MESSAGE } from "../hooks/authHook.ts"
-import resolveNodeEnv from "../nodeEnv.ts"
-import omitUndefined from "../omitUndefined.ts"
-import packageInfo from "../packageInfo.ts"
 import type {
     AuthOptions,
     KeycloakAuthConfig,
     PluginEntry,
     ServerLocals,
 } from "../types.ts"
+import { definePlugin } from "../utils/definePlugin.ts"
+import resolveNodeEnv from "../utils/nodeEnv.ts"
+import omitUndefined from "../utils/omitUndefined.ts"
+import packageInfo from "../utils/packageInfo.ts"
 import { errorResponse, SHARED_SCHEMAS, shareSchemas } from "./routeSchemas.ts"
 
 /**

@@ -3,8 +3,8 @@ import { unauthorized } from "@hapi/boom"
 import type { FastifyReply, FastifyRequest } from "fastify"
 import picomatch from "picomatch"
 import bearerToken from "../auth/bearerToken.ts"
-import quotedString from "../quotedString.ts"
 import type { AuthOptions } from "../types.ts"
+import quotedString from "../utils/quotedString.ts"
 
 /**
  * The message of the `401` response to a request on a protected route

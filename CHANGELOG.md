@@ -455,6 +455,9 @@ and several public types change incompatibly: read **Breaking changes** before u
   importing every binding first
 - `defaultErrorHandler`: the internal `sendError()` takes the error body and plain text in an
   options object instead of seven positional parameters
+- The helper modules move to `src/utils/`: `acceptedType`, `definePlugin`, `escapeLogText`, `logUrl`
+  (from `src/hooks/`), `nodeEnv`, `omitUndefined`, `packageInfo` and `quotedString`. The package
+  exports are unchanged
 
 ### Tests
 

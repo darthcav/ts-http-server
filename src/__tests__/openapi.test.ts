@@ -8,8 +8,8 @@ import defaultPlugins from "../defaults/defaultPlugins.ts"
 import type { HealthCheckResult } from "../defaults/defaultRoutes.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
 import { shareSchemas } from "../defaults/routeSchemas.ts"
-import omitUndefined from "../omitUndefined.ts"
 import type { AuthOptions, ServerLocals } from "../types.ts"
+import omitUndefined from "../utils/omitUndefined.ts"
 import {
     isAnything,
     optional,

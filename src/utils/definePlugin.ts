@@ -3,7 +3,7 @@ import type {
     FastifyPluginCallback,
     FastifyPluginOptions,
 } from "fastify"
-import type { PluginEntry } from "./types.ts"
+import type { PluginEntry } from "../types.ts"
 
 /**
  * Creates a plugin entry for the `plugins` of {@link createServer}, checking

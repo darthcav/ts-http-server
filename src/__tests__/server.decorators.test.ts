@@ -3,9 +3,9 @@ import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import { isBoolean } from "@darthcav/ts-utils/core"
 import type { FastifyInstance, RouteOptions } from "fastify"
-import { definePlugin } from "../definePlugin.ts"
 import { createServer } from "../server.ts"
 import type { PluginEntry } from "../types.ts"
+import { definePlugin } from "../utils/definePlugin.ts"
 import { readJson, shape } from "./helpers.ts"
 
 /** The JSON body of the test route. */

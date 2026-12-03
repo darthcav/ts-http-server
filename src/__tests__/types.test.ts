@@ -11,11 +11,11 @@ import type { HealthCheck, HealthStatus } from "../defaults/defaultRoutes.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
 import type { RequiredKeys } from "../defaults/routeSchemas.ts"
 import { HEALTH_STATUSES, objectSchema } from "../defaults/routeSchemas.ts"
-import { definePlugin } from "../definePlugin.ts"
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
 import { createAuthHook } from "../hooks/authHook.ts"
 import type { ServerOptions } from "../server.ts"
 import type { AuthOptions, PluginEntry, ServerLocals } from "../types.ts"
+import { definePlugin } from "../utils/definePlugin.ts"
 
 // ---------------------------------------------------------------------------
 // Type-level tests: they fail `npm run typecheck`, not the test run.

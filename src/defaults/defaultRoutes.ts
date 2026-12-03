@@ -1,4 +1,5 @@
 import process from "node:process"
+import { isRuntimeObject, isString } from "@darthcav/ts-utils/core"
 import { notAcceptable } from "@hapi/boom"
 import type {
     FastifyBaseLogger,
@@ -111,7 +112,12 @@ export type HealthReport = {
  * `fail` with the generic `output` `Check failed`, and its error is logged
  * through the request logger: error messages often name internal hosts, ports
  * or users, and `/health` is usually public. Return `{ status: "fail", output }`
- * to give clients a message of your own. The overall service `status` is
+ * to give clients a message of your own. A check resolving to something other
+ * than a {@link HealthCheckResult} (not an object, a `status` other than
+ * `pass`, `warn` or `fail`, or a `componentId`, `componentType`,
+ * `observedUnit` or `output` that is not a string) is reported as `fail`
+ * with the `output` `Invalid check result` and logged, so a broken check
+ * cannot report the service healthy. The overall service `status` is
  * the worst of all check statuses (`fail` > `warn` > `pass`).
  */
 export type HealthCheck = {
@@ -183,6 +189,35 @@ const DEFAULT_HEALTH_CHECK_TIMEOUT = 5000
 /** The largest delay `setTimeout` accepts; longer ones fire at once. */
 const MAX_TIMEOUT = 2_147_483_647
 
+/** The optional string fields of a {@link HealthCheckResult}. */
+const STRING_FIELDS = [
+    "componentId",
+    "componentType",
+    "observedUnit",
+    "output",
+] as const
+
+/**
+ * Describes why the value a check resolved to is not a
+ * {@link HealthCheckResult}, or returns `undefined` when it is one: a plain
+ * object whose `status` is `pass`, `warn` or `fail`, and whose optional
+ * string fields are strings when present. A JavaScript check can resolve to
+ * anything, and an unknown status would otherwise rank below `pass`.
+ */
+function invalidResult(result: unknown): string | undefined {
+    if (!isRuntimeObject(result)) {
+        return "not an object"
+    }
+    const { status } = result
+    if (!HEALTH_STATUSES.some((known) => known === status)) {
+        return "no status pass, warn or fail"
+    }
+    const field = STRING_FIELDS.find(
+        (key) => result[key] !== undefined && !isString(result[key]),
+    )
+    return field === undefined ? undefined : `${field} is not a string`
+}
+
 /**
  * Runs one check with a signal that aborts after `timeout` milliseconds,
  * resolving {@link TIMED_OUT} then. A check that throws synchronously
@@ -209,8 +244,9 @@ async function runCheck(
  * the generic `output` `Check failed`, since its message can name internal
  * hosts or users, and is logged through `log`. A check still running after
  * `timeout` milliseconds becomes a `fail` result with the `output`
- * `Check timed out`, and is logged too. The `time` field is stamped on every
- * result.
+ * `Check timed out`, and a check resolving to an invalid result (see
+ * {@link invalidResult}) one with the `output` `Invalid check result`; both
+ * are logged too. The `time` field is stamped on every result.
  */
 async function evaluateChecks(
     healthChecks: readonly HealthCheck[],
@@ -233,6 +269,20 @@ async function evaluateChecks(
                         return [
                             hc.name,
                             { status: "fail", output: "Check timed out", time },
+                        ]
+                    }
+                    const invalid = invalidResult(result)
+                    if (invalid !== undefined) {
+                        log.error(
+                            `Health check ${escapeLogText(hc.name)} returned an invalid result: ${invalid}`,
+                        )
+                        return [
+                            hc.name,
+                            {
+                                status: "fail",
+                                output: "Invalid check result",
+                                time,
+                            },
                         ]
                     }
                     return [hc.name, { ...result, time }]

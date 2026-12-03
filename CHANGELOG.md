@@ -362,6 +362,11 @@ and several public types change incompatibly: read **Breaking changes** before u
   (`/.well-known/appspecific/com.chrome.devtools.json?v=1`), instead of a logged `404`; it is a
   hidden `DEVTOOLS_PROBE` route of `defaultRoutes()` (`GET` and `HEAD`) instead of a check in the
   request-logging hook, which ran for every request and method
+- `/health` checks the value each check resolves to: anything but a plain object whose `status` is
+  `pass`, `warn` or `fail`, with string `componentId`, `componentType`, `observedUnit` and `output`
+  when present, is reported as `fail` with the `output` `Invalid check result` and logged. A
+  JavaScript check resolving to a string or `null` made `/health` answer `500`, and one with an
+  unknown status (`{ status: "bogus" }`) ranked below `pass`, so the report said `pass`
 - `defaultPlugins()` drops the `cors` options set to `undefined` before merging them over its
   `{ origin: false }` default: `cors: { origin: undefined }` (from a JavaScript caller, or a caller
   without `exactOptionalPropertyTypes`) erased the same-origin default, and `@fastify/cors` then

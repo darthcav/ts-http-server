@@ -228,7 +228,11 @@ To monitor dependencies, pass `healthChecks` to `defaultRoutes`. Each check is a
 `HealthCheckResult`; checks run concurrently on every request. A check that throws is reported as
 `fail` with the generic `output` `"Check failed"`, and its error is logged on the server: error
 messages often name internal hosts, ports, or users, and `/health` is usually public. To give
-clients a message of your own, return `{ status: "fail", output: "…" }`:
+clients a message of your own, return `{ status: "fail", output: "…" }`. A check that resolves to
+something other than a `HealthCheckResult` (not an object, a `status` other than `pass`, `warn`, or
+`fail`, or a `componentId`, `componentType`, `observedUnit`, or `output` that is not a string) is
+reported as `fail` with the `output` `"Invalid check result"` and logged, so a broken check cannot
+report the service healthy:
 
 ```ts
 import { defaultRoutes, type HealthCheck } from "@darthcav/ts-http-server"

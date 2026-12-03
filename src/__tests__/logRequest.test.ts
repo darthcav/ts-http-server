@@ -23,7 +23,7 @@ suite("logRequest", () => {
         const server = createServer({
             logger: getLogger(["test-app"]),
             locals: {},
-            auth: { paths: ["/api/**"], verifyToken: async () => undefined },
+            verifyToken: async () => undefined,
             plugins: new Map(),
             routes: new Map([
                 [
@@ -31,6 +31,7 @@ suite("logRequest", () => {
                     {
                         method: "GET",
                         url: "/api/items",
+                        config: { auth: true },
                         handler: async () => ({ reached: true }),
                     },
                 ],

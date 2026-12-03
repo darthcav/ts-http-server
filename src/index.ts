@@ -25,7 +25,6 @@ export { default as logResponse } from "./hooks/logResponse.ts"
 export type { ServerOptions } from "./server.ts"
 export { createServer } from "./server.ts"
 export type {
-    AuthOptions,
     KeycloakAuthConfig,
     PackageMetadata,
     PluginEntry,

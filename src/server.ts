@@ -11,7 +11,7 @@ import defaultFastifyOptions from "./defaults/defaultFastifyOptions.ts"
 import { createAuthHook } from "./hooks/authHook.ts"
 import logRequest from "./hooks/logRequest.ts"
 import logResponse from "./hooks/logResponse.ts"
-import type { AuthOptions, PluginEntry, ServerLocals } from "./types.ts"
+import type { PluginEntry, ServerLocals, TokenVerifier } from "./types.ts"
 import omitUndefined from "./utils/omitUndefined.ts"
 
 /**
@@ -26,10 +26,12 @@ export type ServerOptions = {
     /** Application locals decorated onto the Fastify instance. */
     locals: ServerLocals
     /**
-     * Bearer-token authentication. When omitted, or when `auth.paths` is
-     * empty, no route requires a token.
+     * Verifies the bearer token of each request to a route whose
+     * `config.auth` is set, e.g. {@link createKeycloakVerifier}. Without it,
+     * a route that sets `config.auth` fails the server's startup, so no
+     * route that requires a token is served without one.
      */
-    auth?: AuthOptions
+    verifyToken?: TokenVerifier
     /**
      * Maximum number of concurrent connections; the server drops new ones
      * past it (`server.maxConnections`), so idle sockets of one client cannot
@@ -113,11 +115,13 @@ function namedEntries<T>(
  *    `onRoute` hooks (e.g. per-route `helmet` or `decompress` options)
  *    apply to them.
  * 4. Sets a `notFound` handler (throws Boom 404) and {@link defaultErrorHandler}.
- * 5. Registers the {@link logRequest} hook as an `onRequest` hook, then
- *    the {@link createAuthHook} hook as one when `auth.paths` is
- *    non-empty, so requests without a valid token are rejected before
- *    their body is read, decompressed or validated; and the
- *    {@link logResponse} hook as an `onResponse` hook.
+ * 5. Registers the {@link logRequest} hook as an `onRequest` hook, then,
+ *    with `verifyToken`, the {@link createAuthHook} hook as one, so
+ *    requests to the routes whose `config.auth` is set are rejected
+ *    without a valid token before their body is read, decompressed or
+ *    validated; and the {@link logResponse} hook as an `onResponse` hook.
+ *    Without `verifyToken`, an `onRoute` hook rejects the routes whose
+ *    `config.auth` is set, so `ready()` and `listen()` reject.
  *
  * The plugins load when the server starts: call
  * `await fastify.listen({ host, port })` to serve requests (with a `host`
@@ -142,7 +146,7 @@ function namedEntries<T>(
 export function createServer({
     logger,
     locals,
-    auth,
+    verifyToken,
     maxConnections,
     plugins,
     routes,
@@ -193,7 +197,7 @@ export function createServer({
     // routes, in the root scope with its hooks, not-found handler and error
     // handler. The callback takes no error argument, so a plugin error
     // still rejects ready() and listen(); it is async, so an error of
-    // fastify.route() (e.g. a duplicate route) rejects them too
+    // fastify.route() (e.g. a duplicate route, or an onRoute hook throwing) rejects them too
     // instead of escaping avvio, which would wait for its plugin timeout.
     void fastify.after(async () => {
         for (const [, value] of routeEntries) {
@@ -212,8 +216,18 @@ export function createServer({
 
     // onRequest, not preHandler: the body of an unauthenticated request must
     // not be parsed, decompressed or validated (a 400 would answer first).
-    if (auth?.paths.length) {
-        fastify.addHook("onRequest", createAuthHook(auth))
+    if (verifyToken) {
+        fastify.addHook("onRequest", createAuthHook(verifyToken))
+    } else {
+        // Fail closed: a route requiring a token is never served without a
+        // verifier.
+        fastify.addHook("onRoute", (route) => {
+            if (route.config?.auth) {
+                throw new Error(
+                    `createServer() got no verifyToken, but the route ${String(route.method)} ${route.url} requires a token (config.auth)`,
+                )
+            }
+        })
     }
 
     fastify.addHook("onResponse", logResponse)

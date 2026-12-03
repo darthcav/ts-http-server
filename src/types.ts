@@ -47,8 +47,11 @@ export type KeycloakAuthConfig = {
 export type TokenClaims = Readonly<Record<string, unknown>>
 
 /**
- * Async function that verifies a bearer token from the `Authorization` header.
+ * Async function that verifies the bearer token of a request to a route
+ * that requires one (`config: { auth: true }`).
  *
+ * It gets the token of the `Authorization: Bearer <token>` header; the
+ * auth hook answers a request without one with `401` before calling it.
  * Return the token's claims to allow the request, or `undefined` to reject
  * it with the default 401 response. The auth hook stores the claims as
  * `request.tokenClaims`. It accepts only an object: any other value
@@ -56,9 +59,7 @@ export type TokenClaims = Readonly<Record<string, unknown>>
  * thrown error answers through {@link defaultErrorHandler} instead (e.g. a
  * Boom error with its own status).
  */
-export type TokenVerifier = (
-    authorizationHeader: string | undefined,
-) => Promise<TokenClaims | undefined>
+export type TokenVerifier = (token: string) => Promise<TokenClaims | undefined>
 
 /**
  * Package metadata, e.g. the contents of `package.json`. The default routes
@@ -98,36 +99,10 @@ export interface ServerLocals {
 }
 
 /**
- * Bearer-token authentication settings of {@link createServer} and
- * {@link createAuthHook}. {@link defaultPlugins} takes the same
- * object to document the protected routes in the OpenAPI document.
- */
-export type AuthOptions = {
-    /**
-     * Picomatch glob patterns for the routes that require bearer-token
-     * authentication through `verifyToken`. They are matched
-     * against the route's URL pattern (e.g. `/api/users/:id`), not the
-     * request path. When empty, authentication is disabled.
-     *
-     * Example: `["/api/**"]`
-     */
-    paths: readonly string[]
-    /**
-     * Verifies the `Authorization` header of each request to a protected
-     * route, e.g. {@link createKeycloakVerifier}.
-     */
-    verifyToken: TokenVerifier
-    /**
-     * Protection-space label used in the `WWW-Authenticate` challenge (RFC 6750).
-     * Typically the Keycloak realm name. Defaults to `"api"` when omitted.
-     */
-    realm?: string
-}
-
-/**
  * Fastify module augmentation that exposes {@link ServerLocals} as a
- * first-class decorator on every `FastifyInstance`, and the
- * {@link TokenClaims} of the request on every `FastifyRequest`.
+ * first-class decorator on every `FastifyInstance`, the
+ * {@link TokenClaims} of the request on every `FastifyRequest`, and the
+ * `auth` flag of the route `config`.
  *
  * {@link createServer} registers them via `fastify.decorate(...)` and
  * `fastify.decorateRequest(...)`. The augmentation is intentional: route
@@ -143,10 +118,22 @@ declare module "fastify" {
     }
     interface FastifyRequest {
         /**
-         * The claims that `auth.verifyToken` returned for the request's
-         * bearer token, set by the auth hook on the routes `auth.paths`
-         * protects; `undefined` on every other route.
+         * The claims that the `verifyToken` of {@link createServer}
+         * returned for the request's bearer token, set by the auth hook on
+         * the routes whose `config.auth` is set; `undefined` on every
+         * other route.
          */
         tokenClaims: TokenClaims | undefined
+    }
+    interface FastifyContextConfig {
+        /**
+         * Whether the route requires a bearer token: the auth hook of
+         * {@link createServer} checks every request to a route whose
+         * `config.auth` is truthy with its `verifyToken`, and the OpenAPI
+         * document of {@link defaultPlugins} gives the route a `401`
+         * response and the `bearerAuth` security requirement. Routes are
+         * public by default.
+         */
+        auth?: boolean
     }
 }

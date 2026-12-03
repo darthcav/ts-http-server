@@ -2,7 +2,6 @@ import type { Logger } from "@logtape/logtape"
 import { createRemoteJWKSet, errors, type JWTPayload, jwtVerify } from "jose"
 import type { KeycloakAuthConfig, TokenVerifier } from "../types.ts"
 import escapeLogText from "../utils/escapeLogText.ts"
-import bearerToken from "./bearerToken.ts"
 
 /**
  * Options of {@link createKeycloakVerifier}.
@@ -136,9 +135,8 @@ export function keycloakRealmUrl(
  * and cached; `jose` refetches them for a token signed with an unknown key,
  * at most once every 30 seconds, so key rotation needs no restart.
  *
- * The verifier extracts the bearer token from the `Authorization` header
- * (the `Bearer` scheme in any letter case), verifies the JWT signature
- * against the realm's public keys, and validates the issuer and audience
+ * The verifier gets the bearer token from the auth hook, verifies the JWT
+ * signature against the realm's public keys, and validates the issuer and audience
  * (`config.clientId`) claims, restricting the accepted signature algorithm
  * to `RS256`. It accepts access tokens only: the token must carry `exp` and
  * `iat`, and Keycloak's `typ` claim must be `Bearer`, so ID tokens
@@ -168,12 +166,8 @@ export function createKeycloakVerifier(
     )
 
     return async function verifyToken(
-        authorizationHeader: string | undefined,
+        token: string,
     ): Promise<JWTPayload | undefined> {
-        const token = bearerToken(authorizationHeader)
-        if (token === undefined) {
-            return undefined
-        }
         try {
             const { payload } = await jwtVerify(token, JWKS, {
                 issuer,

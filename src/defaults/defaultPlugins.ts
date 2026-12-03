@@ -14,14 +14,8 @@ import FastifySwaggerUi from "@fastify/swagger-ui"
 import FastifyView from "@fastify/view"
 import Ejs from "ejs"
 import fastifyPlugin from "fastify-plugin"
-import { keycloakRealmUrl } from "../auth/keycloak.ts"
-import { matchAuthPaths, UNAUTHORIZED_MESSAGE } from "../hooks/authHook.ts"
-import type {
-    AuthOptions,
-    KeycloakAuthConfig,
-    PluginEntry,
-    ServerLocals,
-} from "../types.ts"
+import { UNAUTHORIZED_MESSAGE } from "../hooks/authHook.ts"
+import type { PluginEntry, ServerLocals } from "../types.ts"
 import { definePlugin } from "../utils/definePlugin.ts"
 import omitUndefined from "../utils/omitUndefined.ts"
 import packageInfo from "../utils/packageInfo.ts"
@@ -40,12 +34,6 @@ export type DefaultPluginsOptions = {
      */
     locals: ServerLocals
     /**
-     * The authentication settings given to {@link createServer}; only
-     * `paths` is read. The operations of the routes that `auth.paths`
-     * protects get a `401` response in the OpenAPI document.
-     */
-    auth?: Pick<AuthOptions, "paths">
-    /**
      * Optional base directory whose `src/` folder holds the `views/` and
      * `public/` folders; defaults to the package's own `src/`. It must not be
      * empty: leave it out for the default.
@@ -53,12 +41,6 @@ export type DefaultPluginsOptions = {
      * view's HTML is the layout's `body`).
      */
     baseDir?: string
-    /**
-     * Optional Keycloak configuration. When given, the OpenAPI document
-     * defines the realm's `openIdConnect` security scheme, and the
-     * operations of the routes that `auth.paths` protects require it.
-     */
-    keycloakAuth?: KeycloakAuthConfig
     /**
      * Options forwarded to `@fastify/cors`. Merged over a secure default of
      * `{ origin: false }`, which disables cross-origin requests (same-origin
@@ -140,31 +122,22 @@ const UNAUTHORIZED_RESPONSE = {
 }
 
 /**
- * Returns a `@fastify/swagger` `transform` that documents the bearer-token
- * check on the routes whose URL pattern matches `authPaths`, as the auth
- * hook decides: a `401` response and, when `withScheme` is set,
- * the `openIdConnect` security requirement.
+ * A `@fastify/swagger` `transform` that documents the bearer-token check
+ * on the routes whose `config.auth` is set, as the auth hook decides: a
+ * `401` response and the `bearerAuth` security requirement.
  */
-function documentAuth(
-    authPaths: readonly string[],
-    withScheme: boolean,
-): SwaggerTransform {
-    const isProtected = matchAuthPaths(authPaths)
-    return ({ schema, url, route }) => {
-        if (!isProtected(route.url)) {
-            return { schema, url }
-        }
-        const response = isRuntimeObject(schema?.response)
-            ? schema.response
-            : {}
-        return {
-            url,
-            schema: {
-                ...schema,
-                ...(withScheme ? { security: [{ openIdConnect: [] }] } : {}),
-                response: { ...response, 401: UNAUTHORIZED_RESPONSE },
-            },
-        }
+const documentAuth: SwaggerTransform = ({ schema, url, route }) => {
+    if (!route.config?.auth) {
+        return { schema, url }
+    }
+    const response = isRuntimeObject(schema?.response) ? schema.response : {}
+    return {
+        url,
+        schema: {
+            ...schema,
+            security: [{ bearerAuth: [] }],
+            response: { ...response, 401: UNAUTHORIZED_RESPONSE },
+        },
     }
 }
 
@@ -172,17 +145,14 @@ function documentAuth(
  * The `@fastify/swagger` options: a document built from the route schemas
  * (dynamic mode), with `info` from `locals.pkg` (`name` as the title,
  * `description`, and `version`), the
- * `HEAD` routes, and the bearer-token check of the routes that
- * `auth.paths` protects.
+ * `HEAD` routes, and the bearer-token check of the routes whose
+ * `config.auth` is set.
  */
 function swaggerOptions({
     locals,
-    auth,
-    keycloakAuth,
 }: DefaultPluginsOptions): FastifyDynamicSwaggerOptions {
     // The document describes the running server, like /health does.
     const { name, description, version } = packageInfo(locals.pkg)
-    const authPaths = auth?.paths ?? []
     return {
         mode: "dynamic",
         openapi: {
@@ -196,23 +166,14 @@ function swaggerOptions({
             components: {
                 // A copy, so a caller's change stays in its own options.
                 schemas: structuredClone(SHARED_SCHEMAS),
-                ...(keycloakAuth
-                    ? {
-                          securitySchemes: {
-                              openIdConnect: {
-                                  type: "openIdConnect",
-                                  openIdConnectUrl: `${keycloakRealmUrl(keycloakAuth)}/.well-known/openid-configuration`,
-                              },
-                          },
-                      }
-                    : {}),
+                securitySchemes: {
+                    bearerAuth: { type: "http", scheme: "bearer" },
+                },
             },
         },
         exposeHeadRoutes: true,
         transformObject: shareSchemas,
-        ...(authPaths.length > 0
-            ? { transform: documentAuth(authPaths, keycloakAuth !== undefined) }
-            : {}),
+        transform: documentAuth,
     }
 }
 
@@ -237,9 +198,9 @@ function swaggerOptions({
  * document from the route schemas (dynamic mode), so routes added by the
  * caller appear in it too; a route with `schema: { hide: true }` is left
  * out. Its `info.version` is `locals.pkg.version` (when it is a string,
- * `0.0.0` otherwise). The operations of the routes that `opts.auth.paths`
- * protects get a `401` response, and, with `opts.keycloakAuth`, the
- * `openIdConnect` security scheme of the realm.
+ * `0.0.0` otherwise). The operations of the routes whose `config.auth` is
+ * set get a `401` response and the `bearerAuth` security requirement
+ * (the HTTP `bearer` scheme of `components.securitySchemes`).
  *
  * Each call returns new plugin options, with its own copy of the shared
  * `components.schemas`: changing the options of one map leaves other maps,

@@ -5,6 +5,7 @@ import type {
     FastifyInstance,
     FastifyPluginAsync,
     FastifyServerOptions,
+    RouteOptions,
 } from "fastify"
 import { readConfig } from "../config.ts"
 import type { HealthCheck, HealthStatus } from "../defaults/defaultRoutes.ts"
@@ -12,9 +13,8 @@ import defaultRoutes from "../defaults/defaultRoutes.ts"
 import type { RequiredKeys } from "../defaults/routeSchemas.ts"
 import { HEALTH_STATUSES, objectSchema } from "../defaults/routeSchemas.ts"
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
-import { createAuthHook } from "../hooks/authHook.ts"
 import type { ServerOptions } from "../server.ts"
-import type { AuthOptions, PluginEntry, ServerLocals } from "../types.ts"
+import type { PluginEntry, ServerLocals } from "../types.ts"
 import { definePlugin } from "../utils/definePlugin.ts"
 
 // ---------------------------------------------------------------------------
@@ -57,21 +57,35 @@ suite("ServerOptions", () => {
     })
 })
 
+suite("FastifyContextConfig", () => {
+    test("types the auth flag of the route config as a boolean", () => {
+        const handler = async (): Promise<string> => ""
+        const route: RouteOptions = {
+            method: "GET",
+            url: "/private",
+            config: { auth: true },
+            handler,
+        }
+        const misspelled: RouteOptions = {
+            method: "GET",
+            url: "/private",
+            // @ts-expect-error auth is a boolean, not a string
+            config: { auth: "true" },
+            handler,
+        }
+        equal(route.config?.auth, true)
+        equal(misspelled.url, "/private")
+    })
+})
+
 suite("readonly array parameters", () => {
     test("accept as const tables", () => {
-        const authPaths = ["/api/**"] as const
         const methods = ["GET", "HEAD"] as const
         const healthChecks: readonly HealthCheck[] = [
             { name: "self", run: () => ({ status: "pass" }) },
         ]
-        const auth: AuthOptions = {
-            paths: authPaths,
-            verifyToken: async () => undefined,
-        }
-        equal(typeof createAuthHook(auth), "function")
         equal(typeof createMethodNotAllowedHandler(methods), "function")
         equal(defaultRoutes({ healthChecks }).has("HEALTH"), true)
-        equal(auth.paths, authPaths)
     })
 })
 

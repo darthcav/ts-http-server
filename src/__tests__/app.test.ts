@@ -30,7 +30,7 @@ suite("createAppOptions", () => {
 
         equal(options.logger, logger)
         deepEqual(options.locals, { pkg })
-        equal(options.auth, undefined)
+        equal(options.verifyToken, undefined)
         ok(options.plugins.has("@fastify/static"))
         ok(options.routes.has("HEALTH"))
         equal(options.fastifyOptions, undefined)

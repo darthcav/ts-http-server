@@ -367,20 +367,32 @@ suite("readConfig — Keycloak", () => {
         }
     })
 
-    test("warns about an http: KEYCLOAK_URL in production only", () => {
+    test("rejects an http: KEYCLOAK_URL in production only", () => {
         const http = { ...full, KEYCLOAK_URL: "http://auth.example.com" }
-        deepEqual(readConfig(http).warnings, [])
-        deepEqual(readConfig({ ...http, NODE_ENV: "development" }).warnings, [])
+        for (const env of [http, { ...http, NODE_ENV: "development" }]) {
+            const config = readConfig(env)
+            equal(config.keycloakAuth?.url, "http://auth.example.com")
+            deepEqual(config.warnings, [])
+        }
         deepEqual(readConfig({ ...full, NODE_ENV: "production" }).warnings, [])
-        const config = readConfig({ ...http, NODE_ENV: "production" })
-        equal(config.keycloakAuth?.url, "http://auth.example.com")
-        equal(config.warnings.length, 1)
-        match(String(config.warnings[0]), /http: with NODE_ENV=production/)
-        // The same trimmed NODE_ENV as AppConfig.nodeEnv.
-        equal(
-            readConfig({ ...http, NODE_ENV: " production " }).warnings.length,
-            1,
-        )
+        // The same trimmed NODE_ENV as AppConfig.nodeEnv; the scheme in any
+        // case; and without the other Keycloak variables too.
+        for (const env of [
+            { ...http, NODE_ENV: "production" },
+            { ...http, NODE_ENV: " production " },
+            {
+                ...full,
+                KEYCLOAK_URL: "HTTP://auth.example.com",
+                NODE_ENV: "production",
+            },
+            { KEYCLOAK_URL: "http://auth.example.com", NODE_ENV: "production" },
+        ]) {
+            throws(
+                () => readConfig(env),
+                /^Error: KEYCLOAK_URL must use https: with NODE_ENV=production, or the realm's signing keys are fetched without TLS: /,
+                JSON.stringify(env),
+            )
+        }
     })
 
     test("trims surrounding whitespace on each value", () => {

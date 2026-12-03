@@ -428,7 +428,7 @@ npm run doc
 | `TRUST_PROXY`           | `false`                                     | `true`/`false` (lowercase), or a comma-separated allowlist of IP addresses and CIDR ranges; see note below                                                                                     |
 | `ENABLE_DOCS`           | unset                                       | `true`/`false` (lowercase) to force Swagger UI (`/docs`) on/off; see note below                                                                                                                |
 | `API_AUTH_PATHS`        | unset                                       | Comma-separated picomatch globs for protected routes (e.g. `/api/**`); see note below                                                                                                          |
-| `KEYCLOAK_URL`          | unset                                       | Keycloak server base URL (`http:` or `https:`, without credentials, query, or fragment)                                                                                                        |
+| `KEYCLOAK_URL`          | unset                                       | Keycloak server base URL (`https:`, or `http:` outside production; without credentials, query, or fragment)                                                                                    |
 | `KEYCLOAK_REALM`        | unset                                       | Keycloak realm name; also used as the `WWW-Authenticate` realm label                                                                                                                           |
 | `KEYCLOAK_CLIENT_ID`    | unset                                       | Client ID registered in the realm; verified as the token `aud` claim                                                                                                                           |
 | `NODE_ENV`              | unset (`production` in the Docker image)    | `production` turns the docs off by default and hides the runtime paths of the home page, and keeps `upgrade-insecure-requests` in the CSP (serve production over HTTPS); reported by `/health` |
@@ -453,12 +453,12 @@ also protects the static files of the pages.
 
 The server also refuses to start when `TRUST_PROXY` is invalid (see above), when
 `CONTAINER_EXPOSE_PORT` is not an integer from 1 to 65535, when `KEYCLOAK_URL` is not an `http:` or
-`https:` URL or holds credentials, a query, or a fragment, when `KEYCLOAK_REALM` is `.` or `..` or
-contains `/`, `\`, `?`, or `#`, and when `ENABLE_DOCS` is neither `true` nor `false` (lowercase). It
-starts, but logs a configuration warning, when only some of the three `KEYCLOAK_*` variables are set
-(tokens are not verified), when `API_AUTH_PATHS` is set without a complete Keycloak configuration
-(every protected route answers `401`), and when `KEYCLOAK_URL` uses `http:` with
-`NODE_ENV=production`.
+`https:` URL or holds credentials, a query, or a fragment, when `KEYCLOAK_URL` uses `http:` with
+`NODE_ENV=production` (the realm's signing keys would be fetched without TLS), when `KEYCLOAK_REALM`
+is `.` or `..` or contains `/`, `\`, `?`, or `#`, and when `ENABLE_DOCS` is neither `true` nor
+`false` (lowercase). It starts, but logs a configuration warning, when only some of the three
+`KEYCLOAK_*` variables are set (tokens are not verified), and when `API_AUTH_PATHS` is set without a
+complete Keycloak configuration (every protected route answers `401`).
 
 Swagger UI (`/docs`) and the OpenAPI document publish the full endpoint map without authentication,
 so they are **disabled by default when `NODE_ENV=production`** and enabled otherwise. Set

@@ -78,8 +78,11 @@ and several public types change incompatibly: read **Breaking changes** before u
   and CIDR ranges in standard notation; the bundled server refuses to start for anything else. A hop
   count (e.g. `1`), which was logged as a warning and left proxy trust disabled, now stops the
   server too, as do the `loopback`, `linklocal` and `uniquelocal` aliases and netmask notation
-  (`10.0.0.0/255.0.0.0`) that Fastify accepted: list the ranges instead (`127.0.0.0/8,::1`,
-  `10.0.0.0/8`)
+- With `NODE_ENV=production`, the bundled server refuses to start when `KEYCLOAK_URL` uses `http:`:
+  the realm's signing keys would be fetched without TLS, so whoever can change that traffic could
+  sign tokens of their own. Use an `https:` URL, also for a Keycloak on an internal network.
+  `createKeycloakVerifier()` itself still accepts `http:` (`10.0.0.0/255.0.0.0`) that Fastify
+  accepted: list the ranges instead (`127.0.0.0/8,::1`, `10.0.0.0/8`)
 
 ### Security
 
@@ -167,12 +170,12 @@ and several public types change incompatibly: read **Breaking changes** before u
   `70000`, `0x1f` or `abc` were accepted or replaced by `8888`), when `KEYCLOAK_URL` is not an
   `http:` or `https:` URL or holds credentials, a query, or a fragment, or when `KEYCLOAK_REALM` is
   `.` or `..` or contains `/`, `\`, `?` or `#`, which changed the JWKS URL and the expected issuer,
-  or when `TRUST_PROXY` is not `true`, `false` or an allowlist of IP addresses and CIDR ranges
-  (`False` or a mistyped address made `createServer()` throw `invalid IP address` from inside
-  Fastify), or when `ENABLE_DOCS` is neither `true` nor `false`. It warns when only some
-  `KEYCLOAK_*` variables are set, when `API_AUTH_PATHS` is set without a complete Keycloak
-  configuration (every protected route answered `401` without a word), and when `KEYCLOAK_URL` uses
-  `http:` with `NODE_ENV=production`
+  or when `KEYCLOAK_URL` uses `http:` with `NODE_ENV=production` (the signing keys were fetched
+  without TLS), or when `TRUST_PROXY` is not `true`, `false` or an allowlist of IP addresses and
+  CIDR ranges (`False` or a mistyped address made `createServer()` throw `invalid IP address` from
+  inside Fastify), or when `ENABLE_DOCS` is neither `true` nor `false`. It warns when only some
+  `KEYCLOAK_*` variables are set, and when `API_AUTH_PATHS` is set without a complete Keycloak
+  configuration (every protected route answered `401` without a word)
 - Docker image: the base image is pinned by digest (`node:26-alpine@sha256:…`), and Dependabot
   updates the digest (`docker` ecosystem, monthly, Node.js majors excluded); `BUILD_IMAGE` still
   replaces it. The image sets `HOST=0.0.0.0`, so `docker run -p` works without `-e HOST`, has a
@@ -236,8 +239,8 @@ and several public types change incompatibly: read **Breaking changes** before u
 
 - `defaultPlugins()` takes the environment as a `nodeEnv` option, as `defaultRoutes()` does, instead
   of reading `NODE_ENV` itself; both default to `NODE_ENV` when called, now trimmed (`development`
-  when unset or empty). The bundled server passes the `NODE_ENV` it read to both, and its warning
-  about an `http:` `KEYCLOAK_URL` uses the same trimmed value
+  when unset or empty). The bundled server passes the `NODE_ENV` it read to both, and its check of
+  an `http:` `KEYCLOAK_URL` uses the same trimmed value
 - `ServerOptions.plugins`, `routes` and `decorators` take any iterable of `[name, value]` pairs: the
   `Map`s of `defaultPlugins()` and `defaultRoutes()`, a read-only map, or an array. `createServer()`
   reads them once, when called, so a one-shot iterator registers every entry and entries added later

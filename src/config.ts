@@ -138,14 +138,15 @@ const KEYCLOAK_VARIABLES = [
 /**
  * Reads `KEYCLOAK_URL`, `KEYCLOAK_REALM`, and `KEYCLOAK_CLIENT_ID`: the
  * Keycloak configuration when all three are set, and the realm on its own as
- * the `WWW-Authenticate` realm label. Warns when only some of them are set,
- * and when the URL uses `http:` in production.
+ * the `WWW-Authenticate` realm label. Warns when only some of them are set.
  *
  * @throws {Error} When `KEYCLOAK_URL` is not an `http:` or `https:` URL or
  *   holds credentials, a query, or a fragment, or when `KEYCLOAK_REALM` is
  *   `.` or `..` or holds a character that changes the URL structure (`/`,
  *   `\\`, `?`, `#`): the JWKS URL and the expected issuer are built from
- *   both.
+ *   both. Also when `KEYCLOAK_URL` uses `http:` with `NODE_ENV=production`:
+ *   the realm's signing keys would be fetched without TLS, so whoever can
+ *   change that traffic could sign tokens of their own.
  */
 function readKeycloak(
     env: Env,
@@ -159,8 +160,8 @@ function readKeycloak(
     if (url) {
         const { protocol } = parseKeycloakUrl(url, "KEYCLOAK_URL")
         if (protocol === "http:" && nodeEnv === "production") {
-            warnings.push(
-                `KEYCLOAK_URL uses http: with NODE_ENV=production, so the realm's signing keys are fetched without TLS: ${url}`,
+            throw new Error(
+                `KEYCLOAK_URL must use https: with NODE_ENV=production, or the realm's signing keys are fetched without TLS: ${url}`,
             )
         }
     }
@@ -329,9 +330,8 @@ function readPort(env: Env): number {
  * Values that would make the server listen or verify tokens other than
  * intended throw, so the server fails closed at startup. Other doubtful values
  * are reported through {@link AppConfig.warnings}, for the caller to log: an
- * incomplete Keycloak configuration, `API_AUTH_PATHS` without a complete one
- * (every protected route then answers 401), and an `http:` `KEYCLOAK_URL`
- * when `NODE_ENV` is `production`.
+ * incomplete Keycloak configuration, and `API_AUTH_PATHS` without a complete
+ * one (every protected route then answers 401).
  *
  * @param env - Environment variables to read, typically `process.env`.
  * @returns The parsed configuration.
@@ -339,7 +339,8 @@ function readPort(env: Env): number {
  *   or `**`, or has unbalanced braces (it could never match a route, leaving
  *   it public); when `CONTAINER_EXPOSE_PORT` is not an integer from 1 to
  *   65535; when `KEYCLOAK_URL` is not an `http:` or `https:` URL, or holds
- *   credentials, a query, or a fragment; when `KEYCLOAK_REALM` is `.` or
+ *   credentials, a query, or a fragment, or uses `http:` with
+ *   `NODE_ENV=production`; when `KEYCLOAK_REALM` is `.` or
  *   `..`, or contains `/`, `\\`, `?` or `#`; when `TRUST_PROXY` is not
  *   `true`, `false` (in lowercase), or a comma-separated list of IP
  *   addresses and CIDR ranges with a prefix length from 1 and zero host bits

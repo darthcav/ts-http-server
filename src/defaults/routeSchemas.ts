@@ -76,11 +76,14 @@ export function errorResponse(description: string): {
 }
 
 /**
- * The health statuses, from best to worst: the overall status of the
- * `/health` report is the worst of its checks. The `HealthStatus` type is
- * derived from it.
+ * Every `HealthStatus`, from best to worst: the overall status of the
+ * `/health` report is the worst of its checks.
  */
-export const HEALTH_STATUSES = ["pass", "warn", "fail"] as const
+export const HEALTH_STATUSES: readonly ["pass", "warn", "fail"] = [
+    "pass",
+    "warn",
+    "fail",
+]
 
 /** The status of a health report or of one check. */
 const healthStatus = {

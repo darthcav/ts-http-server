@@ -107,6 +107,9 @@ suite("readConfig", () => {
 suite("health statuses", () => {
     test("HealthStatus is the union of HEALTH_STATUSES, best to worst", () => {
         type _Union = Assert<Equal<HealthStatus, "pass" | "warn" | "fail">>
+        type _Every = Assert<
+            Equal<HealthStatus, (typeof HEALTH_STATUSES)[number]>
+        >
         deepEqual(HEALTH_STATUSES, ["pass", "warn", "fail"])
     })
 })

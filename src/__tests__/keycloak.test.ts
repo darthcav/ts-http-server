@@ -5,8 +5,8 @@ import { createServer as createNetServer } from "node:net"
 import { after, before, suite, test } from "node:test"
 import { getLogger, type LogRecord, reset } from "@logtape/logtape"
 import { exportJWK, generateKeyPair, SignJWT, UnsecuredJWT } from "jose"
-import { createKeycloakVerifier, keycloakRealmUrl } from "../auth/keycloak.ts"
-import { captureLogs, messageOf, portOf } from "./helpers.ts"
+import { createKeycloakVerifier } from "../auth/keycloak.ts"
+import { captureLogs, messageOf, portOf, withNodeEnv } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // Mock JWKS server + key pair used across all tests in this suite
@@ -19,7 +19,8 @@ suite("createKeycloakVerifier", () => {
     // Set once the mock JWKS server listens on the port the system picks.
     let mockBaseUrl: string
     let issuer: string
-    let config: { url: string; realm: string; clientId: string }
+    // An http: issuer, which production refuses: nodeEnv is set.
+    let options: { issuer: string; audience: string; nodeEnv: string }
 
     let privateKey!: CryptoKey
     let jwksServer!: Server
@@ -63,7 +64,7 @@ suite("createKeycloakVerifier", () => {
         const port = portOf(jwksServer)
         mockBaseUrl = `http://localhost:${port}`
         issuer = `${mockBaseUrl}/realms/${testRealm}`
-        config = { url: mockBaseUrl, realm: testRealm, clientId: "test-client" }
+        options = { issuer, audience: "test-client", nodeEnv: "test" }
         await captureLogs(records, "debug")
     })
 
@@ -112,22 +113,22 @@ suite("createKeycloakVerifier", () => {
         return new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer(issuer)
-            .setAudience(config.clientId)
+            .setAudience(options.audience)
             .setIssuedAt()
             .setExpirationTime("1h")
             .sign(privateKey)
     }
 
     test("returns the payload of a valid signed JWT as its claims", async () => {
-        const verify = createKeycloakVerifier(config)
+        const verify = createKeycloakVerifier(options)
         const claims = await verify(await validToken())
         equal(claims?.["typ"], "Bearer")
-        equal(claims?.["aud"], config.clientId)
-        equal(claims?.["iss"], `${mockBaseUrl}/realms/${config.realm}`)
+        equal(claims?.["aud"], options.audience)
+        equal(claims?.["iss"], issuer)
     })
 
     test("returns undefined for a JWT with wrong issuer", async () => {
-        const verify = createKeycloakVerifier(config)
+        const verify = createKeycloakVerifier(options)
         const token = await new SignJWT({})
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer("https://wrong.example.com/realms/other")
@@ -138,7 +139,7 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for a JWT with wrong audience", async () => {
-        const verify = createKeycloakVerifier(config)
+        const verify = createKeycloakVerifier(options)
         const token = await new SignJWT({})
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer(issuer)
@@ -150,7 +151,7 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for a JWT with no audience", async () => {
-        const verify = createKeycloakVerifier(config)
+        const verify = createKeycloakVerifier(options)
         const token = await new SignJWT({})
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer(issuer)
@@ -161,7 +162,7 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for an expired JWT", async () => {
-        const verify = createKeycloakVerifier(config)
+        const verify = createKeycloakVerifier(options)
         const now = Math.floor(Date.now() / 1000)
         const token = await new SignJWT({})
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
@@ -173,12 +174,12 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("accepts a token expired within the 5 s clock tolerance", async () => {
-        const verify = createKeycloakVerifier(config)
+        const verify = createKeycloakVerifier(options)
         const now = Math.floor(Date.now() / 1000)
         const token = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer(issuer)
-            .setAudience(config.clientId)
+            .setAudience(options.audience)
             .setIssuedAt(now - 60)
             .setExpirationTime(now - 2)
             .sign(privateKey)
@@ -186,12 +187,12 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for a token expired beyond the clock tolerance", async () => {
-        const verify = createKeycloakVerifier(config)
+        const verify = createKeycloakVerifier(options)
         const now = Math.floor(Date.now() / 1000)
         const token = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer(issuer)
-            .setAudience(config.clientId)
+            .setAudience(options.audience)
             .setIssuedAt(now - 60)
             .setExpirationTime(now - 10)
             .sign(privateKey)
@@ -199,11 +200,11 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for an HS256 token and logs it at debug", async () => {
-        const verify = createKeycloakVerifier(config, { logger })
+        const verify = createKeycloakVerifier({ ...options, logger })
         const token = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "HS256", kid: "test-key-1" })
             .setIssuer(issuer)
-            .setAudience(config.clientId)
+            .setAudience(options.audience)
             .setIssuedAt()
             .setExpirationTime("1h")
             .sign(new TextEncoder().encode("a shared secret of 32 bytes ...."))
@@ -217,10 +218,10 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for an unsecured (alg none) token", async () => {
-        const verify = createKeycloakVerifier(config, { logger })
+        const verify = createKeycloakVerifier({ ...options, logger })
         const token = new UnsecuredJWT({ typ: "Bearer" })
             .setIssuer(issuer)
-            .setAudience(config.clientId)
+            .setAudience(options.audience)
             .setIssuedAt()
             .setExpirationTime("1h")
             .encode()
@@ -232,12 +233,12 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for a token signed with an unknown key and logs it at debug", async () => {
-        const verify = createKeycloakVerifier(config, { logger })
+        const verify = createKeycloakVerifier({ ...options, logger })
         const other = await generateKeyPair("RS256")
         const token = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "RS256", kid: "unknown-key" })
             .setIssuer(issuer)
-            .setAudience(config.clientId)
+            .setAudience(options.audience)
             .setIssuedAt()
             .setExpirationTime("1h")
             .sign(other.privateKey)
@@ -253,7 +254,7 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("logs a rejected claim at debug", async () => {
-        const verify = createKeycloakVerifier(config, { logger })
+        const verify = createKeycloakVerifier({ ...options, logger })
         const token = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer(issuer)
@@ -270,18 +271,18 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("logs a token of another type at debug", async () => {
-        const verify = createKeycloakVerifier(config, { logger })
+        const verify = createKeycloakVerifier({ ...options, logger })
         const id = await new SignJWT({ typ: "ID" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer(issuer)
-            .setAudience(config.clientId)
+            .setAudience(options.audience)
             .setIssuedAt()
             .setExpirationTime("1h")
             .sign(privateKey)
         const untyped = await new SignJWT({})
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer(issuer)
-            .setAudience(config.clientId)
+            .setAudience(options.audience)
             .setIssuedAt()
             .setExpirationTime("1h")
             .sign(privateKey)
@@ -302,14 +303,15 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined and logs at warn when the JWKS endpoint answers an error", async () => {
-        const verify = createKeycloakVerifier(
-            { ...config, realm: brokenRealm },
-            { logger },
-        )
+        const verify = createKeycloakVerifier({
+            ...options,
+            issuer: `${mockBaseUrl}/realms/${brokenRealm}`,
+            logger,
+        })
         const token = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer(`${mockBaseUrl}/realms/${brokenRealm}`)
-            .setAudience(config.clientId)
+            .setAudience(options.audience)
             .setIssuedAt()
             .setExpirationTime("1h")
             .sign(privateKey)
@@ -327,17 +329,17 @@ suite("createKeycloakVerifier", () => {
     test("returns undefined and logs at warn when the JWKS endpoint is unreachable", async (t) => {
         const { url, stop } = await brokenEndpoint()
         t.after(stop)
-        const unreachable = { ...config, url }
+        const unreachable = { ...options, issuer: `${url}/realms/${testRealm}` }
         const token = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer(`${url}/realms/${testRealm}`)
-            .setAudience(config.clientId)
+            .setAudience(options.audience)
             .setIssuedAt()
             .setExpirationTime("1h")
             .sign(privateKey)
         equal(await createKeycloakVerifier(unreachable)(token), undefined)
         takeLogs()
-        const verify = createKeycloakVerifier(unreachable, { logger })
+        const verify = createKeycloakVerifier({ ...unreachable, logger })
         equal(await verify(token), undefined)
         const logs = takeLogs()
         equal(logs.length, 1)
@@ -346,11 +348,11 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for an ID token of the same client", async () => {
-        const verify = createKeycloakVerifier(config)
+        const verify = createKeycloakVerifier(options)
         const token = await new SignJWT({ typ: "ID" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1", typ: "JWT" })
             .setIssuer(issuer)
-            .setAudience(config.clientId)
+            .setAudience(options.audience)
             .setIssuedAt()
             .setExpirationTime("1h")
             .sign(privateKey)
@@ -358,28 +360,28 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for a logout token without exp", async () => {
-        const verify = createKeycloakVerifier(config)
+        const verify = createKeycloakVerifier(options)
         const token = await new SignJWT({ typ: "Logout" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1", typ: "JWT" })
             .setIssuer(issuer)
-            .setAudience(config.clientId)
+            .setAudience(options.audience)
             .setIssuedAt()
             .sign(privateKey)
         equal(await verify(token), undefined)
     })
 
     test("returns undefined for an access token without exp or iat", async () => {
-        const verify = createKeycloakVerifier(config)
+        const verify = createKeycloakVerifier(options)
         const noExp = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer(issuer)
-            .setAudience(config.clientId)
+            .setAudience(options.audience)
             .setIssuedAt()
             .sign(privateKey)
         const noIat = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer(issuer)
-            .setAudience(config.clientId)
+            .setAudience(options.audience)
             .setExpirationTime("1h")
             .sign(privateKey)
         equal(await verify(noExp), undefined)
@@ -387,11 +389,11 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for a token without a typ claim", async () => {
-        const verify = createKeycloakVerifier(config)
+        const verify = createKeycloakVerifier(options)
         const token = await new SignJWT({})
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer(issuer)
-            .setAudience(config.clientId)
+            .setAudience(options.audience)
             .setIssuedAt()
             .setExpirationTime("1h")
             .sign(privateKey)
@@ -399,148 +401,129 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for a malformed token string", async () => {
-        const verify = createKeycloakVerifier(config)
+        const verify = createKeycloakVerifier(options)
         equal(await verify("not-a-real-jwt"), undefined)
     })
 
-    test("keeps the path of the server URL (e.g. /auth) for the JWKS and issuer", async () => {
+    test("fetches the keys under the path of the issuer (e.g. /auth)", async () => {
         const verify = createKeycloakVerifier({
-            ...config,
-            url: `${mockBaseUrl}/auth/`,
-            realm: prefixedRealm,
+            ...options,
+            issuer: `${mockBaseUrl}/auth/realms/${prefixedRealm}`,
         })
         const token = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer(`${mockBaseUrl}/auth/realms/${prefixedRealm}`)
-            .setAudience(config.clientId)
+            .setAudience(options.audience)
             .setIssuedAt()
             .setExpirationTime("1h")
             .sign(privateKey)
         equal((await verify(token))?.["typ"], "Bearer")
     })
 
-    test("strips trailing slash from base URL", async () => {
-        const verify = createKeycloakVerifier({
-            ...config,
-            url: `${mockBaseUrl}/`,
-        })
-        equal((await verify(await validToken()))?.["typ"], "Bearer")
+    test("normalizes the issuer: trailing slashes, letter case, empty query", async () => {
+        for (const variant of [
+            `${issuer}/`,
+            `${issuer}//`,
+            `${issuer}?`,
+            issuer.replace("http://localhost", "HTTP://LOCALHOST"),
+        ]) {
+            const verify = createKeycloakVerifier({
+                ...options,
+                issuer: variant,
+            })
+            equal(
+                (await verify(await validToken()))?.["typ"],
+                "Bearer",
+                variant,
+            )
+        }
     })
 })
 
-suite("keycloakRealmUrl", () => {
-    test("appends /realms/<realm> to the server URL", () => {
-        equal(
-            keycloakRealmUrl({ url: "https://auth.example.com", realm: "r" }),
-            "https://auth.example.com/realms/r",
-        )
-    })
+suite("createKeycloakVerifier — issuer", () => {
+    const audience = "c"
 
-    test("drops a trailing slash and keeps a path prefix", () => {
-        equal(
-            keycloakRealmUrl({ url: "https://example.com/auth/", realm: "r" }),
-            "https://example.com/auth/realms/r",
-        )
-    })
-
-    test("drops every trailing slash, so the issuer has no empty segment", () => {
-        equal(
-            keycloakRealmUrl({ url: "https://example.com//", realm: "r" }),
-            "https://example.com/realms/r",
-        )
-    })
-
-    test("keeps a path prefix behind a port and lowercases the host", () => {
-        equal(
-            keycloakRealmUrl({
-                url: "HTTPS://Auth.Example.com:8443/auth",
-                realm: "r",
-            }),
-            "https://auth.example.com:8443/auth/realms/r",
-        )
-    })
-
-    test("percent-encodes the realm", () => {
-        equal(
-            keycloakRealmUrl({
-                url: "https://example.com",
-                realm: "my realm%",
-            }),
-            "https://example.com/realms/my%20realm%25",
-        )
-    })
-
-    test("rejects a realm that would change the realm URL", () => {
-        for (const realm of [
-            "a/b",
-            "a\\b",
-            "a?b",
-            "a#b",
-            "../master",
-            "",
-            ".",
-            "..",
+    test("rejects an issuer that is not an http: or https: URL", () => {
+        for (const issuer of [
+            "auth.example.com/realms/r",
+            "ftp://example.com/realms/r",
         ]) {
-            const config = { url: "https://example.com", realm, clientId: "c" }
             throws(
-                () => keycloakRealmUrl(config),
-                /The Keycloak realm must not be empty, "\." or "\.\."/,
-                realm,
-            )
-            throws(
-                () => createKeycloakVerifier(config),
-                /The Keycloak realm must not be empty/,
-                realm,
-            )
-        }
-    })
-
-    test("rejects a URL that is not http: or https:", () => {
-        for (const url of ["auth.example.com", "ftp://auth.example.com"]) {
-            throws(
-                () => keycloakRealmUrl({ url, realm: "r" }),
+                () => createKeycloakVerifier({ issuer, audience }),
                 new RegExp(
-                    `^Error: The Keycloak URL is not an http: or https: URL: ${RegExp.escape(url)}$`,
+                    `^Error: The Keycloak issuer is not an http: or https: URL: ${RegExp.escape(issuer)}$`,
                 ),
-                url,
+                issuer,
             )
         }
     })
 
-    test("rejects a URL with a query or a fragment", () => {
-        for (const url of [
-            "https://auth.example.com?x=1",
-            "https://auth.example.com/auth#top",
+    test("rejects an issuer with a query or a fragment", () => {
+        for (const issuer of [
+            "https://auth.example.com/realms/r?x=1",
+            "https://auth.example.com/realms/r#top",
         ]) {
-            const config = { url, realm: "r", clientId: "c" }
             throws(
-                () => keycloakRealmUrl(config),
+                () => createKeycloakVerifier({ issuer, audience }),
                 new RegExp(
-                    `^Error: The Keycloak URL must not contain a query or a fragment: ${RegExp.escape(url)}$`,
+                    `^Error: The Keycloak issuer must not contain a query or a fragment: ${RegExp.escape(issuer)}$`,
                 ),
-                url,
-            )
-            throws(
-                () => createKeycloakVerifier(config),
-                /query or a fragment/,
-                url,
+                issuer,
             )
         }
     })
 
-    test("rejects a URL with credentials without repeating them", () => {
-        for (const url of [
-            "https://user:secret@auth.example.com",
-            "https://user@auth.example.com",
+    test("rejects an issuer with credentials without repeating them", () => {
+        for (const issuer of [
+            "https://user:secret@auth.example.com/realms/r",
+            "https://user@auth.example.com/realms/r",
         ]) {
             throws(
-                () => keycloakRealmUrl({ url, realm: "r" }),
+                () => createKeycloakVerifier({ issuer, audience }),
                 (error: unknown) =>
                     error instanceof Error &&
                     error.message ===
-                        "The Keycloak URL must not contain credentials (user:password@)",
-                url,
+                        "The Keycloak issuer must not contain credentials (user:password@)",
+                issuer,
             )
         }
+    })
+
+    test("rejects an http: issuer in production only", async () => {
+        const issuer = "http://auth.example.com/realms/r"
+        const message =
+            /^Error: The Keycloak issuer must use https: with NODE_ENV=production, or the realm's signing keys are fetched without TLS: http:\/\/auth\.example\.com\/realms\/r$/
+        throws(
+            () =>
+                createKeycloakVerifier({
+                    issuer,
+                    audience,
+                    nodeEnv: "production",
+                }),
+            message,
+        )
+        // The scheme in any letter case.
+        throws(
+            () =>
+                createKeycloakVerifier({
+                    issuer: "HTTP://auth.example.com/realms/r",
+                    audience,
+                    nodeEnv: "production",
+                }),
+            /must use https:/,
+        )
+        createKeycloakVerifier({ issuer, audience, nodeEnv: "development" })
+        createKeycloakVerifier({
+            issuer: "https://auth.example.com/realms/r",
+            audience,
+            nodeEnv: "production",
+        })
+        // nodeEnv defaults to NODE_ENV.
+        await withNodeEnv(" production ", () => {
+            throws(() => createKeycloakVerifier({ issuer, audience }), message)
+        })
+        await withNodeEnv(undefined, () => {
+            createKeycloakVerifier({ issuer, audience })
+        })
     })
 })

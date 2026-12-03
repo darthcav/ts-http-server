@@ -1,12 +1,34 @@
 import type { Logger } from "@logtape/logtape"
 import { createRemoteJWKSet, errors, type JWTPayload, jwtVerify } from "jose"
-import type { KeycloakAuthConfig, TokenVerifier } from "../types.ts"
+import type { TokenVerifier } from "../types.ts"
 import escapeLogText from "../utils/escapeLogText.ts"
+import resolveNodeEnv from "../utils/resolveNodeEnv.ts"
 
 /**
  * Options of {@link createKeycloakVerifier}.
  */
 export type KeycloakVerifierOptions = {
+    /**
+     * The issuer of the realm's tokens, exactly as Keycloak writes it in their
+     * `iss` claim: the realm URL, e.g.
+     * `https://auth.example.com/realms/my-realm` (with the `/auth` context
+     * path of older or prefixed deployments, e.g.
+     * `https://example.com/auth/realms/my-realm`). An `https:` URL, or
+     * `http:` outside production; without credentials, query, or fragment.
+     * Trailing slashes are dropped.
+     */
+    issuer: string
+    /**
+     * The client ID registered in the realm, verified as the token's `aud`
+     * claim, so tokens minted for other clients of the realm are rejected.
+     */
+    audience: string
+    /**
+     * The runtime environment: with `production`, an `http:` `issuer`
+     * throws. Defaults to `NODE_ENV` when {@link createKeycloakVerifier} is
+     * called, trimmed (`development` when unset or empty).
+     */
+    nodeEnv?: string
     /**
      * Logger for verification failures: failures to get or use the realm's
      * keys (an unreachable or broken JWKS endpoint) are logged at `warn`,
@@ -48,119 +70,78 @@ function describe(error: unknown): string {
 }
 
 /**
- * Tells whether `realm` can name a Keycloak realm in a URL path: it is not
- * empty, `.` or `..` (dot segments, which the URL parser resolves when the
- * JWKS URL is built, so the keys would come from another path than the
- * issuer names), and holds no `/`, `\\`, `?` or `#`, which would change
- * the realm URL (e.g. `../master`).
+ * Parses and checks the issuer URL of {@link KeycloakVerifierOptions}: an
+ * `http:` or `https:` URL without credentials, query or fragment, which
+ * the JWKS URL is built from, and `https:` in production, or whoever can
+ * change the traffic to Keycloak could sign tokens of their own.
  *
- * Not re-exported from `src/index.ts`: `readConfig()` checks
- * `KEYCLOAK_REALM` with it.
- *
- * @param realm - The realm name.
- * @returns Whether the realm name is safe in a URL path.
+ * @returns The normalized issuer (e.g. the host in lowercase), without
+ *   trailing slashes.
  */
-export function isKeycloakRealm(realm: string): boolean {
-    return (
-        realm !== "" &&
-        realm !== "." &&
-        realm !== ".." &&
-        !/[/\\?#]/.test(realm)
-    )
-}
-
-/**
- * Parses the base URL of a Keycloak server: an `http:` or `https:` URL
- * without credentials, query or fragment. The realm URL is appended to its
- * path, so a query or a fragment would swallow it, and credentials would end
- * up in the expected issuer, the JWKS URL, and the logs.
- *
- * Not re-exported from `src/index.ts`: `readConfig()` checks
- * `KEYCLOAK_URL` with it.
- *
- * @param url - The Keycloak server URL.
- * @param name - What the error message calls the URL (e.g. `KEYCLOAK_URL`).
- * @returns The parsed URL.
- * @throws {Error} When `url` is not an `http:` or `https:` URL, or holds
- *   credentials (the message then leaves the URL out), a query, or a
- *   fragment.
- */
-export function parseKeycloakUrl(url: string, name: string): URL {
-    const parsed = URL.parse(url)
-    if (parsed?.protocol !== "http:" && parsed?.protocol !== "https:") {
-        throw new Error(`${name} is not an http: or https: URL: ${url}`)
-    }
-    if (parsed.username !== "" || parsed.password !== "") {
-        throw new Error(`${name} must not contain credentials (user:password@)`)
-    }
-    if (parsed.search !== "" || parsed.hash !== "") {
+function parseIssuer(issuer: string, nodeEnv: string): string {
+    const url = URL.parse(issuer)
+    if (url?.protocol !== "http:" && url?.protocol !== "https:") {
         throw new Error(
-            `${name} must not contain a query or a fragment: ${url}`,
+            `The Keycloak issuer is not an http: or https: URL: ${issuer}`,
         )
     }
-    return parsed
-}
-
-/**
- * Returns the URL of a Keycloak realm, `<url>/realms/<realm>`: the issuer of
- * its tokens and the base of its OpenID Connect endpoints. `config.url` is
- * parsed and normalized (e.g. the host in lowercase), its trailing slashes are
- * dropped, and its path (e.g. the `/auth` context path of Keycloak
- * deployments behind a path prefix) is kept. The realm is percent-encoded, as
- * Keycloak encodes it in the issuer (`my realm` becomes `my%20realm`).
- *
- * @param config - The Keycloak server URL and realm name.
- * @returns The realm URL, without a trailing slash.
- * @throws {Error} When `config.url` is not an `http:` or `https:` URL, or
- *   holds credentials, a query, or a fragment; or when the realm is empty,
- *   `.` or `..`, or holds `/`, `\\`, `?` or `#`.
- */
-export function keycloakRealmUrl(
-    config: Pick<KeycloakAuthConfig, "url" | "realm">,
-): string {
-    const base = parseKeycloakUrl(config.url, "The Keycloak URL")
-    if (!isKeycloakRealm(config.realm)) {
+    if (url.username !== "" || url.password !== "") {
+        // The message leaves the URL out, with its credentials.
         throw new Error(
-            `The Keycloak realm must not be empty, "." or "..", or contain "/", "\\", "?" or "#": ${config.realm}`,
+            "The Keycloak issuer must not contain credentials (user:password@)",
         )
     }
-    const path = base.pathname.replace(/\/+$/, "")
-    return `${base.origin}${path}/realms/${encodeURIComponent(config.realm)}`
+    if (url.search !== "" || url.hash !== "") {
+        throw new Error(
+            `The Keycloak issuer must not contain a query or a fragment: ${issuer}`,
+        )
+    }
+    if (url.protocol === "http:" && nodeEnv === "production") {
+        throw new Error(
+            `The Keycloak issuer must use https: with NODE_ENV=production, or the realm's signing keys are fetched without TLS: ${issuer}`,
+        )
+    }
+    // Origin and path only: an empty query or fragment ("?", "#") stays in
+    // href.
+    return `${url.origin}${url.pathname}`.replace(/\/+$/, "")
 }
 
 /**
- * Creates a JWT token verifier backed by a Keycloak realm's JWKS endpoint.
+ * Creates a JWT token verifier backed by a Keycloak realm's JWKS endpoint,
+ * `<issuer>/protocol/openid-connect/certs`.
  *
  * The realm's public keys (its JWKS) are fetched on the first verification
  * and cached; `jose` refetches them for a token signed with an unknown key,
  * at most once every 30 seconds, so key rotation needs no restart.
  *
  * The verifier gets the bearer token from the auth hook, verifies the JWT
- * signature against the realm's public keys, and validates the issuer and audience
- * (`config.clientId`) claims, restricting the accepted signature algorithm
+ * signature against the realm's public keys, and validates the issuer and
+ * audience claims, restricting the accepted signature algorithm
  * to `RS256`. It accepts access tokens only: the token must carry `exp` and
  * `iat`, and Keycloak's `typ` claim must be `Bearer`, so ID tokens
  * (`typ: "ID"`) and logout tokens (`typ: "Logout"`, without `exp`) of the
  * same realm and client are rejected. Time claims allow 5 seconds of clock
  * skew. Any verification failure returns `undefined` without throwing; with
- * `options.logger`, failures to get or use the realm's keys are logged at
+ * a `logger`, failures to get or use the realm's keys are logged at
  * `warn` and rejected tokens at `debug`.
  *
- * @param config - Keycloak realm and client configuration.
- * @param options - Optional logger for verification failures.
- * @throws {Error} When `config.url` is not an `http:` or `https:` URL, or
- *   holds credentials, a query, or a fragment; or when `config.realm` is
- *   empty, `.` or `..`, or holds `/`, `\\`, `?` or `#`.
+ * @param options - The realm's `issuer`, the client ID as the `audience`,
+ *   and the optional `nodeEnv` and `logger`; see
+ *   {@link KeycloakVerifierOptions}.
+ * @throws {Error} When `issuer` is not an `http:` or `https:` URL, holds
+ *   credentials, a query, or a fragment, or is an `http:` URL while
+ *   `nodeEnv` is `production`.
  * @returns An async {@link TokenVerifier} that returns the payload of the
  * bearer JWT (its claims, e.g. `sub`, `preferred_username` and
  * `realm_access`) when it is valid, `undefined` otherwise.
  */
-export function createKeycloakVerifier(
-    config: KeycloakAuthConfig,
-    options: KeycloakVerifierOptions = {},
-): TokenVerifier {
-    const { logger } = options
-    const issuer = keycloakRealmUrl(config)
+export function createKeycloakVerifier({
+    issuer: issuerUrl,
+    audience,
+    nodeEnv,
+    logger,
+}: KeycloakVerifierOptions): TokenVerifier {
+    const issuer = parseIssuer(issuerUrl, resolveNodeEnv(nodeEnv))
     const JWKS = createRemoteJWKSet(
         new URL(`${issuer}/protocol/openid-connect/certs`),
     )
@@ -171,7 +152,7 @@ export function createKeycloakVerifier(
         try {
             const { payload } = await jwtVerify(token, JWKS, {
                 issuer,
-                audience: config.clientId,
+                audience,
                 algorithms: ["RS256"],
                 requiredClaims: ["exp", "iat"],
                 clockTolerance: CLOCK_TOLERANCE,

@@ -24,22 +24,6 @@ export type PluginEntry<Options extends FastifyPluginOptions = any> = {
 }
 
 /**
- * Configuration for Keycloak-backed JWT authentication.
- */
-export type KeycloakAuthConfig = {
-    /** Keycloak server base URL, e.g. `https://auth.example.com`. */
-    url: string
-    /** Keycloak realm name. */
-    realm: string
-    /**
-     * Client ID registered in the realm. Used as the expected `aud` (audience)
-     * claim when verifying bearer tokens, so tokens minted for other clients in
-     * the same realm are rejected.
-     */
-    clientId: string
-}
-
-/**
  * The claims of an accepted token, e.g. the payload of a JWT, as a
  * {@link TokenVerifier} returns them. Handlers read them as
  * `request.tokenClaims`.

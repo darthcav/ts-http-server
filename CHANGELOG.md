@@ -98,6 +98,9 @@ and several public types change incompatibly: read **Breaking changes** before u
   (`ts-http-server/auth/authpaths-glob-skips-dot-segment-routes`). picomatch applied its dotfile
   rule to the route patterns, so with `/api/**` a route such as `/api/.well-known/x` answered
   without a token
+- `logRequest` escapes the request ID like the URL and the address. With `requestIdHeader` set in
+  `fastifyOptions`, a client-supplied ID holding `{`, `}` or `%` could rewrite or hide the debug
+  access log message, and a custom `genReqId` returning a line break could forge a log line
 - `API_AUTH_PATHS` keeps the commas of picomatch brace lists (`/{api,docs}/**`) inside their glob
   (`ts-http-server/config/api-auth-paths-comma-split-breaks-brace-globs`). Splitting on every comma
   broke such a glob into pieces that matched no route, leaving the routes public without a warning.

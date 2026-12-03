@@ -20,9 +20,10 @@ A TypeScript wrapper HTTP server for Node.js >= 26 based upon [Fastify](https://
   status reason phrase (e.g. `400 Bad Request` for an invalid JSON body), or Boom's generic message
   for a `500`
 - Access logging via the `logRequest` (`debug`, as each request arrives) and `logResponse` hooks —
-  `info` for 2xx/3xx, `error` for 4xx/5xx; client-supplied text (URL, `Referer`, `User-Agent`, error
-  messages) is logged literally, on one line. URLs are logged without their query (shown as `?…`),
-  and `Referer` as origin and path, since query strings often carry tokens or personal data
+  `info` for 2xx/3xx, `error` for 4xx/5xx; client-supplied text (URL, `Referer`, `User-Agent`, a
+  request ID taken from a header, error messages) is logged literally, on one line. URLs are logged
+  without their query (shown as `?…`), and `Referer` as origin and path, since query strings often
+  carry tokens or personal data
 - Default plugin set: CORS, compression, ETag, Helmet CSP, a `Permissions-Policy` header, EJS views,
   static files, Swagger, and Swagger UI
 - Static files served from `src/public/`, except dotfiles and hidden directories (e.g. `.env`,

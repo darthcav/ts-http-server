@@ -8,8 +8,13 @@ import {
     type LogRecord,
     reset,
 } from "@logtape/logtape"
-import type { FastifyInstance, RouteOptions } from "fastify"
+import type {
+    FastifyInstance,
+    FastifyServerOptions,
+    RouteOptions,
+} from "fastify"
 import escapeLogText from "../escapeLogText.ts"
+import { createServer } from "../server.ts"
 import type { PluginEntry } from "../types.ts"
 import { startServer } from "./helpers.ts"
 
@@ -160,6 +165,44 @@ suite("log lines with client input [HTTP]", () => {
             line?.includes(
                 `"ref {{x}}%%41" "probe {*} {reqId} %s ${BS}"q${BS}" ${BS}${BS} ACCESS"`,
             ),
+            true,
+        )
+    })
+
+    /** A server whose request IDs come from `fastifyOptions`. */
+    const idServer = (fastifyOptions: FastifyServerOptions): FastifyInstance =>
+        createServer({
+            logger: getLogger(["test-app"]),
+            locals: {},
+            plugins: [],
+            routes: [],
+            fastifyOptions,
+        })
+
+    test("the access log renders a request ID from a header literally", async (t) => {
+        const server = idServer({ requestIdHeader: "x-request-id" })
+        t.after(() => server.close())
+        await server.inject({
+            url: "/",
+            headers: { "x-request-id": "{reqId}%s REQID-A" },
+        })
+        const [line, ...rest] = linesWith("REQID-A")
+        equal(rest.length, 0)
+        equal(
+            line?.includes("Incoming request [{reqId}%s REQID-A]: GET /"),
+            true,
+        )
+    })
+
+    test("a generated request ID cannot add a log record", async (t) => {
+        const server = idServer({ genReqId: () => "id\nFORGED-C" })
+        t.after(() => server.close())
+        await server.inject({ url: "/" })
+        const [line, ...rest] = linesWith("FORGED-C")
+        equal(rest.length, 0)
+        equal(line?.trimEnd().split("\n").length, 1)
+        equal(
+            line?.includes(`Incoming request [id${BS}nFORGED-C]: GET /`),
             true,
         )
     })

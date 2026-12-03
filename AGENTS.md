@@ -229,10 +229,11 @@ The rules below must not change by accident:
   `referer` or `user-agent`, and log `-` for a `request.ip` that is not a valid IP address. They log
   the URL through `logPath()` (a non-empty query becomes `?…`) and `Referer` through `logReferer()`
   (origin and path only), both in `src/hooks/logUrl.ts`; don't log raw query strings.
-- Log messages built from client or error text (the access log, `defaultErrorHandler`) pass that
-  text through `escapeLogText()` (`src/escapeLogText.ts`, not exported): it escapes control
-  characters and doubles `{`, `}` and `%`, which the `@logtape/fastify` adapter and LogTape would
-  otherwise read as printf and template syntax (CWE-117).
+- Log messages built from client or error text (the access log, request ID included,
+  `defaultErrorHandler`) pass that text through `escapeLogText()` (`src/escapeLogText.ts`, not
+  exported): it escapes control characters and doubles `{`, `}` and `%`, which the
+  `@logtape/fastify` adapter and LogTape would otherwise read as printf and template syntax
+  (CWE-117).
 - `defaultErrorHandler()`:
     - Boom errors answer with Boom's own payload and headers (`error.output.headers`, e.g.
       `WWW-Authenticate`, `Allow`, `Retry-After`); never copy `error.message` into the payload,

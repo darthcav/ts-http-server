@@ -6,15 +6,16 @@ import type {
 
 /**
  * A plugin entry combining a Fastify plugin function with its options,
- * stored in the plugins `Map` passed to {@link createServer}. Create it with
+ * one of the `plugins` passed to {@link createServer}. Create it with
  * {@link definePlugin}, which checks the options against the plugin's own
  * options type.
  *
  * @typeParam Options - The options type of the plugin. It defaults to
- * `any`, so that a plugins `Map` can hold the entries of every plugin;
+ * `any`, so that one collection (such as the `Map` of `defaultPlugins()`)
+ * can hold the entries of every plugin;
  * {@link definePlugin} returns the entry with the plugin's own options type.
  */
-// biome-ignore lint/suspicious/noExplicitAny: the options types vary per plugin; only any lets a plugins Map hold every plugin's entry
+// biome-ignore lint/suspicious/noExplicitAny: the options types vary per plugin; only any lets one collection hold every plugin's entry
 export type PluginEntry<Options extends FastifyPluginOptions = any> = {
     /** The Fastify plugin function to register. */
     plugin: FastifyPluginCallback<Options> | FastifyPluginAsync<Options>

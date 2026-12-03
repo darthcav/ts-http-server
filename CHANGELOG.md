@@ -307,8 +307,8 @@ and several public types change incompatibly: read **Breaking changes** before u
 - `PackageMetadata`, the type of `ServerLocals.pkg`, with `name`, `version` and `description` typed
   `string`. The default routes and the OpenAPI document leave out a `name`, `version` or
   `description` that is not a string; `/health` sent it as is before
-- `definePlugin(plugin, opts)` creates an entry of the plugins `Map`, checking `opts` against the
-  plugin's own options type; `defaultPlugins()` uses it
+- `definePlugin(plugin, opts)` creates an entry of the `createServer()` `plugins`, checking `opts`
+  against the plugin's own options type; `defaultPlugins()` uses it
 - `HealthReport`, the type of the `/health` body
 
 ### Fixed
@@ -422,9 +422,8 @@ and several public types change incompatibly: read **Breaking changes** before u
   package entry point exports the same types
 - `defaultRoutes`: the `/health` status is the worst check status by rank, in the same pass that
   groups the checks, instead of a separate `worstStatus()` comparison
-- `createServer`: `decorators` is iterated without the `instanceof Map` check. The bundled server
-  passes a named `denyAllTokens` verifier when `API_AUTH_PATHS` is set without a complete Keycloak
-  configuration
+- The bundled server passes a named `denyAllTokens` verifier when `API_AUTH_PATHS` is set without a
+  complete Keycloak configuration
 - `src/start.ts` only reads the environment, creates the server and listens in `main()`; the server
   options (locals, plugins, routes, `trustProxy`, the Keycloak verifier, and the configuration
   warnings) are built by `createAppOptions(config, logger)` in the new `src/app.ts`, which is not

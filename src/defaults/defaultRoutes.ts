@@ -494,7 +494,7 @@ export default function defaultRoutes(
                         pid: process.pid,
                         nodeEnv,
                     },
-                    ...(memory ? { memory } : {}),
+                    ...omitUndefined({ memory }),
                 } satisfies HealthReport)
         },
     )

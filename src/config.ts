@@ -340,7 +340,7 @@ function readPort(env: Env): number {
  *   it public); when `CONTAINER_EXPOSE_PORT` is not an integer from 1 to
  *   65535; when `KEYCLOAK_URL` is not an `http:` or `https:` URL, or holds
  *   credentials, a query, or a fragment; when `KEYCLOAK_REALM` is `.` or
- *   `..`, or contains `/`, `\\`, `?` or `#`; or when `TRUST_PROXY` is not
+ *   `..`, or contains `/`, `\\`, `?` or `#`; when `TRUST_PROXY` is not
  *   `true`, `false` (in lowercase), or a comma-separated list of IP
  *   addresses and CIDR ranges with a prefix length from 1 and zero host bits
  *   (a hop count included); or when `ENABLE_DOCS` is neither `true` nor

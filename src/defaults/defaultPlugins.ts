@@ -188,7 +188,7 @@ function swaggerOptions({
             openapi: "3.1.0",
             info: {
                 title: name ?? "API",
-                ...(description === undefined ? {} : { description }),
+                ...omitUndefined({ description }),
                 version: version ?? "0.0.0",
             },
             tags: API_TAGS,

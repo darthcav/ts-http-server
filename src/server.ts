@@ -107,8 +107,9 @@ function namedEntries<T>(
  * 3. Registers `@fastify/accepts` (the error handler and the default routes
  *    negotiate the response format with `request.accepts()`), then the
  *    `plugins` in their order, then the `routes` in theirs, in the root
- *    scope. The routes are added once the plugins have loaded, so plugin `onRoute` hooks (e.g. per-route `helmet` or
- *    `decompress` options) apply to them.
+ *    scope. The routes are added once the plugins have loaded, so plugin
+ *    `onRoute` hooks (e.g. per-route `helmet` or `decompress` options)
+ *    apply to them.
  * 4. Sets a `notFound` handler (throws Boom 404) and {@link defaultErrorHandler}.
  * 5. Registers the {@link logRequest} hook as an `onRequest` hook, then
  *    the {@link createAuthHook} hook as one when `auth.paths` is

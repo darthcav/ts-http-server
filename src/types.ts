@@ -6,36 +6,21 @@ import type {
 
 /**
  * A plugin entry combining a Fastify plugin function with its options,
- * stored in the plugins `Map` passed to {@link createServer}. Create it with
+ * one of the `plugins` passed to {@link createServer}. Create it with
  * {@link definePlugin}, which checks the options against the plugin's own
  * options type.
  *
  * @typeParam Options - The options type of the plugin. It defaults to
- * `any`, so that a plugins `Map` can hold the entries of every plugin;
+ * `any`, so that one collection (such as the `Map` of `defaultPlugins()`)
+ * can hold the entries of every plugin;
  * {@link definePlugin} returns the entry with the plugin's own options type.
  */
-// biome-ignore lint/suspicious/noExplicitAny: the options types vary per plugin; only any lets a plugins Map hold every plugin's entry
+// biome-ignore lint/suspicious/noExplicitAny: the options types vary per plugin; only any lets one collection hold every plugin's entry
 export type PluginEntry<Options extends FastifyPluginOptions = any> = {
     /** The Fastify plugin function to register. */
     plugin: FastifyPluginCallback<Options> | FastifyPluginAsync<Options>
     /** Optional options forwarded to the plugin on registration. */
-    opts?: Options | undefined
-}
-
-/**
- * Configuration for Keycloak-backed JWT authentication.
- */
-export type KeycloakAuthConfig = {
-    /** Keycloak server base URL, e.g. `https://auth.example.com`. */
-    url: string
-    /** Keycloak realm name. */
-    realm: string
-    /**
-     * Client ID registered in the realm. Used as the expected `aud` (audience)
-     * claim when verifying bearer tokens, so tokens minted for other clients in
-     * the same realm are rejected.
-     */
-    clientId: string
+    opts?: Options
 }
 
 /**
@@ -46,8 +31,12 @@ export type KeycloakAuthConfig = {
 export type TokenClaims = Readonly<Record<string, unknown>>
 
 /**
- * Async function that verifies a bearer token from the `Authorization` header.
+ * Async function that verifies the bearer token of a request to a route
+ * that requires one (`config: { auth: true }`, or a match of the
+ * `authPaths` of {@link createServer}).
  *
+ * It gets the token of the `Authorization: Bearer <token>` header; the
+ * auth hook answers a request without one with `401` before calling it.
  * Return the token's claims to allow the request, or `undefined` to reject
  * it with the default 401 response. The auth hook stores the claims as
  * `request.tokenClaims`. It accepts only an object: any other value
@@ -55,9 +44,7 @@ export type TokenClaims = Readonly<Record<string, unknown>>
  * thrown error answers through {@link defaultErrorHandler} instead (e.g. a
  * Boom error with its own status).
  */
-export type TokenVerifier = (
-    authorizationHeader: string | undefined,
-) => Promise<TokenClaims | undefined>
+export type TokenVerifier = (token: string) => Promise<TokenClaims | undefined>
 
 /**
  * Package metadata, e.g. the contents of `package.json`. The default routes
@@ -67,11 +54,11 @@ export type TokenVerifier = (
  */
 export type PackageMetadata = {
     /** Package name: the `serviceId` of `/health` and part of the `/api/` welcome message. */
-    name?: string | undefined
+    name?: string
     /** Package version: the `version` of `/health` and of the OpenAPI document. */
-    version?: string | undefined
+    version?: string
     /** Package description, shown in `/health` and on the home page. */
-    description?: string | undefined
+    description?: string
     /** Any other `package.json` field. */
     [key: string]: unknown
 }
@@ -93,40 +80,14 @@ export type PackageMetadata = {
  */
 export interface ServerLocals {
     /** Package metadata (e.g. contents of `package.json`). */
-    pkg?: PackageMetadata | undefined
-}
-
-/**
- * Bearer-token authentication settings of {@link createServer} and
- * {@link createAuthHook}. {@link defaultPlugins} takes the same
- * object to document the protected routes in the OpenAPI document.
- */
-export type AuthOptions = {
-    /**
-     * Picomatch glob patterns for the routes that require bearer-token
-     * authentication through `verifyToken`. They are matched
-     * against the route's URL pattern (e.g. `/api/users/:id`), not the
-     * request path. When empty, authentication is disabled.
-     *
-     * Example: `["/api/**"]`
-     */
-    paths: readonly string[]
-    /**
-     * Verifies the `Authorization` header of each request to a protected
-     * route, e.g. {@link createKeycloakVerifier}.
-     */
-    verifyToken: TokenVerifier
-    /**
-     * Protection-space label used in the `WWW-Authenticate` challenge (RFC 6750).
-     * Typically the Keycloak realm name. Defaults to `"api"` when omitted.
-     */
-    realm?: string | undefined
+    pkg?: PackageMetadata
 }
 
 /**
  * Fastify module augmentation that exposes {@link ServerLocals} as a
- * first-class decorator on every `FastifyInstance`, and the
- * {@link TokenClaims} of the request on every `FastifyRequest`.
+ * first-class decorator on every `FastifyInstance`, the
+ * {@link TokenClaims} of the request on every `FastifyRequest`, and the
+ * `auth` flag of the route `config`.
  *
  * {@link createServer} registers them via `fastify.decorate(...)` and
  * `fastify.decorateRequest(...)`. The augmentation is intentional: route
@@ -142,10 +103,23 @@ declare module "fastify" {
     }
     interface FastifyRequest {
         /**
-         * The claims that `auth.verifyToken` returned for the request's
-         * bearer token, set by the auth hook on the routes `auth.paths`
-         * protects; `undefined` on every other route.
+         * The claims that the `verifyToken` of {@link createServer}
+         * returned for the request's bearer token, set by the auth hook on
+         * the routes whose `config.auth` is set; `undefined` on every
+         * other route.
          */
         tokenClaims: TokenClaims | undefined
+    }
+    interface FastifyContextConfig {
+        /**
+         * Whether the route requires a bearer token: the auth hook of
+         * {@link createServer} checks every request to a route whose
+         * `config.auth` is truthy with its `verifyToken`, and the OpenAPI
+         * document of {@link defaultPlugins} gives the route a `401`
+         * response and the `bearerAuth` security requirement. Routes are
+         * public by default; the `authPaths` option of {@link createServer}
+         * sets it on the routes whose URL it matches.
+         */
+        auth?: boolean
     }
 }

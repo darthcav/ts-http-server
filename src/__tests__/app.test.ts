@@ -1,9 +1,10 @@
-import { deepEqual, equal, match, ok } from "node:assert/strict"
+import { deepEqual, equal, match, ok, throws } from "node:assert/strict"
 import { suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import pkg from "../../package.json" with { type: "json" }
 import { createAppOptions } from "../app.ts"
-import type { AppConfig } from "../config.ts"
+import { type AppConfig, readConfig } from "../config.ts"
+import { createServer } from "../server.ts"
 import { isHealthReport, readJson, startServer } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
@@ -14,18 +15,10 @@ const minimal: AppConfig = {
     host: "localhost",
     port: 8888,
     nodeEnv: "staging",
-    warnings: [],
 }
 
 const full: AppConfig = {
     ...minimal,
-    authPaths: ["/api/**"],
-    authRealm: "my-realm",
-    keycloakAuth: {
-        url: "https://keycloak.example",
-        realm: "my-realm",
-        clientId: "my-client",
-    },
     trustProxy: "10.0.0.0/8",
     docs: true,
 }
@@ -37,49 +30,20 @@ suite("createAppOptions", () => {
 
         equal(options.logger, logger)
         deepEqual(options.locals, { pkg })
-        equal(options.auth, undefined)
+        equal(options.verifyToken, undefined)
+        equal(options.authPaths, undefined)
         ok(options.plugins.has("@fastify/static"))
         ok(options.routes.has("HEALTH"))
         equal(options.fastifyOptions, undefined)
     })
 
-    test("passes the auth, Keycloak, proxy and docs settings on", () => {
+    test("passes the proxy and docs settings on", () => {
         const options = createAppOptions(full, getDummyLogger())
 
         deepEqual(options.locals, { pkg })
-        deepEqual(options.auth?.paths, ["/api/**"])
-        equal(options.auth?.realm, "my-realm")
-        // The Keycloak verifier.
-        equal(options.auth?.verifyToken.name, "verifyToken")
         deepEqual(options.fastifyOptions, { trustProxy: "10.0.0.0/8" })
         // docs: true adds Swagger whatever NODE_ENV is.
         ok(options.plugins.has("@fastify/swagger"))
-    })
-
-    test("rejects every token when the auth paths come without Keycloak", async () => {
-        const { auth } = createAppOptions(
-            { ...minimal, authPaths: ["/api/**"] },
-            getDummyLogger(),
-        )
-
-        deepEqual(auth?.paths, ["/api/**"])
-        equal(auth?.realm, undefined)
-        equal(await auth?.verifyToken("Bearer anything"), undefined)
-    })
-
-    test("logs each configuration warning", (t) => {
-        const logger = getDummyLogger()
-        const warn = t.mock.method(logger, "warn")
-        createAppOptions({ ...minimal, warnings: ["one", "two"] }, logger)
-
-        // Tagged template calls: the warning is the first substitution.
-        deepEqual(
-            warn.mock.calls.map((call) => {
-                const args: readonly unknown[] = call.arguments
-                return args[1]
-            }),
-            ["one", "two"],
-        )
     })
 
     test("serves /health with the configured NODE_ENV", async (t) => {
@@ -92,5 +56,61 @@ suite("createAppOptions", () => {
         const body = await readJson(res, isHealthReport)
         equal(body.environment.nodeEnv, "staging")
         match(res.headers.get("content-type") ?? "", /json/)
+    })
+
+    test("protects the AUTH_PATHS routes with a verifier of the OIDC provider", async (t) => {
+        const options = createAppOptions(
+            readConfig({
+                NODE_ENV: "test",
+                OIDC_ISSUER: "http://localhost:1/realms/r",
+                OIDC_AUDIENCE: "api",
+                AUTH_PATHS: "/health",
+            }),
+            getDummyLogger(),
+        )
+        equal(typeof options.verifyToken, "function")
+        deepEqual(options.authPaths, ["/health"])
+
+        const server = createServer(options)
+        t.after(() => server.close())
+        equal((await server.inject({ url: "/health" })).statusCode, 401)
+        equal((await server.inject({ url: "/" })).statusCode, 200)
+    })
+
+    test("fails for an issuer the verifier refuses", () => {
+        throws(
+            () =>
+                createAppOptions(
+                    readConfig({
+                        NODE_ENV: "production",
+                        OIDC_ISSUER: "http://auth.example.com/realms/r",
+                        OIDC_AUDIENCE: "api",
+                        AUTH_PATHS: "/api/*",
+                    }),
+                    getDummyLogger(),
+                ),
+            /must use https: with NODE_ENV=production/,
+        )
+    })
+
+    test("hands Fastify every TRUST_PROXY allowlist readConfig accepts", async () => {
+        for (const value of [
+            "192.0.2.1",
+            "0.0.0.0/1",
+            "192.0.2.1/32",
+            "::/1",
+            "2001:DB8::/32",
+            "::ffff:192.0.2.0/120",
+            "fc00::/7 , 10.0.0.0/8,172.16.0.0/12",
+        ]) {
+            const server = createServer(
+                createAppOptions(
+                    readConfig({ TRUST_PROXY: value }),
+                    getDummyLogger(),
+                ),
+            )
+            await server.ready()
+            await server.close()
+        }
     })
 })

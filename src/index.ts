@@ -4,8 +4,8 @@
  * @packageDocumentation
  */
 
-export type { KeycloakVerifierOptions } from "./auth/keycloak.ts"
-export { createKeycloakVerifier } from "./auth/keycloak.ts"
+export type { OidcVerifierOptions } from "./auth/oidc.ts"
+export { createOidcVerifier } from "./auth/oidc.ts"
 export { default as defaultErrorHandler } from "./defaults/defaultErrorHandler.ts"
 export { default as defaultFastifyOptions } from "./defaults/defaultFastifyOptions.ts"
 export type { DefaultPluginsOptions } from "./defaults/defaultPlugins.ts"
@@ -18,7 +18,6 @@ export type {
     HealthStatus,
 } from "./defaults/defaultRoutes.ts"
 export { default as defaultRoutes } from "./defaults/defaultRoutes.ts"
-export { definePlugin } from "./definePlugin.ts"
 export { createMethodNotAllowedHandler } from "./handlers/methodNotAllowedHandler.ts"
 export { createAuthHook } from "./hooks/authHook.ts"
 export { default as logRequest } from "./hooks/logRequest.ts"
@@ -26,11 +25,10 @@ export { default as logResponse } from "./hooks/logResponse.ts"
 export type { ServerOptions } from "./server.ts"
 export { createServer } from "./server.ts"
 export type {
-    AuthOptions,
-    KeycloakAuthConfig,
     PackageMetadata,
     PluginEntry,
     ServerLocals,
     TokenClaims,
     TokenVerifier,
 } from "./types.ts"
+export { definePlugin } from "./utils/definePlugin.ts"

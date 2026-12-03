@@ -1,7 +1,7 @@
 import { Boom, isBoom, type Payload } from "@hapi/boom"
 import type { FastifyReply, FastifyRequest } from "fastify"
-import acceptedType from "../acceptedType.ts"
-import escapeLogText from "../escapeLogText.ts"
+import acceptedType from "../utils/acceptedType.ts"
+import escapeLogText from "../utils/escapeLogText.ts"
 
 /** Returns `code` when it is an HTTP error status (4xx or 5xx). */
 function errorStatus(code: unknown): number | undefined {
@@ -75,8 +75,10 @@ async function sendError(
 /**
  * Fastify error handler supporting Boom errors and generic errors.
  *
- * Negotiates the response format from the `Accept` header (with the
- * `accepts` package, so the `@fastify/accepts` plugin is not required):
+ * Negotiates the response format from the `Accept` header with
+ * `request.accepts()`, so it needs `@fastify/accepts`, which
+ * `createServer()` always registers (register it yourself to use the
+ * handler on another Fastify instance):
  * - `text/html` — renders `_error.ejs` (requires `@fastify/view`). When
  *   it fails to render, the render error is logged and the response falls
  *   back to plain text, so file paths and template source never reach the

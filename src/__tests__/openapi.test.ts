@@ -8,7 +8,7 @@ import defaultPlugins from "../defaults/defaultPlugins.ts"
 import type { HealthCheckResult } from "../defaults/defaultRoutes.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
 import { shareSchemas } from "../defaults/routeSchemas.ts"
-import type { AuthOptions, ServerLocals } from "../types.ts"
+import type { ServerLocals } from "../types.ts"
 import {
     isAnything,
     optional,
@@ -26,10 +26,10 @@ import {
 type MediaType = { schema: unknown }
 type ResponseObject = {
     description: string
-    content?: Record<string, MediaType> | undefined
+    content?: Record<string, MediaType>
 }
 type Operation = {
-    operationId?: string | undefined
+    operationId?: string
     security?: unknown
     responses: Record<string, ResponseObject>
 }
@@ -40,7 +40,7 @@ type OpenApiDocument = {
     paths: Record<string, Record<string, Operation>>
     components: {
         schemas: Record<string, unknown>
-        securitySchemes?: Record<string, unknown> | undefined
+        securitySchemes?: Record<string, unknown>
     }
 }
 
@@ -62,7 +62,7 @@ const isOpenApiDocument = shape<OpenApiDocument>({
     info: shape({ title: isString, version: isString }),
     security: isAnything,
     paths: recordOf(recordOf(isOperation)),
-    components: shape({
+    components: shape<OpenApiDocument["components"]>({
         schemas: recordOf(isAnything),
         securitySchemes: optional(recordOf(isAnything)),
     }),
@@ -80,12 +80,6 @@ function at(value: unknown, ...keys: string[]): unknown {
     return current
 }
 
-const keycloakAuth = {
-    url: "https://example.com/auth/",
-    realm: "test-realm",
-    clientId: "test-client",
-}
-
 const pkg = { name: "ts-http-server", version: "1.2.3", description: "Test" }
 
 /** The methods each documented path answers. */
@@ -99,23 +93,18 @@ const METHODS = [
     "put",
 ] as const
 
-/** Protects `/api/**`, rejecting every token. */
-const protectApi: AuthOptions = {
-    paths: ["/api/**"],
-    verifyToken: async () => undefined,
-}
-
-/** Starts a server with the default plugins and routes, docs on. */
+/**
+ * Starts a server with the default plugins and routes, docs on, and a
+ * verifier rejecting every token.
+ */
 async function serve(
     locals: ServerLocals,
-    options: Omit<DefaultPluginsOptions, "locals" | "docs" | "auth"> & {
-        auth?: AuthOptions
-    } = {},
+    options: Omit<DefaultPluginsOptions, "locals" | "docs"> = {},
     extraRoutes: [string, RouteOptions][] = [],
 ): Promise<{ server: FastifyInstance; document: OpenApiDocument }> {
     const { server } = await startServer({
         locals,
-        auth: options.auth,
+        verifyToken: async () => undefined,
         plugins: defaultPlugins({ locals, docs: true, ...options }),
         routes: new Map([...defaultRoutes(), ...extraRoutes]),
     })
@@ -131,7 +120,7 @@ suite("OpenAPI document [HTTP]", () => {
     let document: OpenApiDocument
 
     before(async () => {
-        ;({ server, document } = await serve({ pkg }, { keycloakAuth }))
+        ;({ server, document } = await serve({ pkg }))
     })
 
     after(async () => {
@@ -204,17 +193,25 @@ suite("OpenAPI document [HTTP]", () => {
         ])
         // Any JSON value: the schema gives no type.
         deepEqual(at(item, "observedValue", "type"), undefined)
+        // The handler stamps every result with its time.
+        deepEqual(
+            at(
+                document.components.schemas["HealthReport"],
+                "properties",
+                "checks",
+                "additionalProperties",
+                "items",
+                "required",
+            ),
+            ["status", "time"],
+        )
     })
 
-    test("has the Keycloak security scheme but no protected operation without auth", () => {
-        equal(
-            at(
-                document.components.securitySchemes,
-                "openIdConnect",
-                "openIdConnectUrl",
-            ),
-            "https://example.com/auth/realms/test-realm/.well-known/openid-configuration",
-        )
+    test("has the bearer security scheme but no protected operation without config.auth", () => {
+        deepEqual(at(document.components.securitySchemes, "bearerAuth"), {
+            type: "http",
+            scheme: "bearer",
+        })
         equal(document.security, undefined)
         for (const path of Object.values(document.paths)) {
             for (const operation of Object.values(path)) {
@@ -243,42 +240,66 @@ suite("OpenAPI document [HTTP]", () => {
 
 suite("OpenAPI document [HTTP] with auth", () => {
     test("documents the 401 and the security of the protected operations only", async (t) => {
-        const { server, document } = await serve(
-            { pkg },
-            { auth: protectApi, keycloakAuth },
-        )
+        const { server, document } = await serve({ pkg }, {}, [
+            [
+                "PRIVATE",
+                {
+                    method: ["GET", "POST"],
+                    url: "/api/private",
+                    exposeHeadRoute: true,
+                    config: { auth: true },
+                    handler: async () => ({ reached: true }),
+                },
+            ],
+        ])
         t.after(() => server.close())
 
         equal(document.security, undefined)
-        for (const operation of Object.values(document.paths["/api/"] ?? {})) {
-            deepEqual(operation.security, [{ openIdConnect: [] }])
+        const operations = document.paths["/api/private"] ?? {}
+        deepEqual(Object.keys(operations).sort(), ["get", "head", "post"])
+        for (const [method, operation] of Object.entries(operations)) {
+            deepEqual(operation.security, [{ bearerAuth: [] }], method)
             deepEqual(
                 operation.responses["401"]?.content?.["application/json"],
                 { schema: { $ref: "#/components/schemas/Error" } },
+                method,
             )
-        }
-        for (const operation of Object.values(
-            document.paths["/health"] ?? {},
-        )) {
-            equal(operation.security, undefined)
-            equal(operation.responses["401"], undefined)
-        }
-
-        // Without a token, every /api/ operation answers its documented 401.
-        for (const method of METHODS) {
-            const res = await server.inject({ method, url: "/api/" })
+            // Without a token, it answers its documented 401.
+            const res = await server.inject({ method, url: "/api/private" })
             equal(res.statusCode, 401, method)
+        }
+        for (const path of ["/api/", "/health"]) {
+            for (const operation of Object.values(document.paths[path] ?? {})) {
+                equal(operation.security, undefined, path)
+                equal(operation.responses["401"], undefined, path)
+            }
         }
     })
 
-    test("documents the 401 without a security scheme when Keycloak is not configured", async (t) => {
-        const { server, document } = await serve({}, { auth: protectApi })
+    test("documents the routes that authPaths protects", async (t) => {
+        const locals = { pkg }
+        const { server } = await startServer({
+            locals,
+            verifyToken: async () => undefined,
+            authPaths: ["/health"],
+            plugins: defaultPlugins({ locals, docs: true }),
+            routes: defaultRoutes(),
+        })
         t.after(() => server.close())
-
-        equal(document.components.securitySchemes, undefined)
-        const get = document.paths["/api/"]?.["get"]
-        equal(get?.security, undefined)
-        ok(get?.responses["401"])
+        const document = await readJson(
+            await server.inject("/docs/json"),
+            isOpenApiDocument,
+        )
+        const operations = Object.entries(document.paths["/health"] ?? {})
+        // GET, HEAD, and the 405 route of the other methods.
+        ok(operations.length > 2)
+        for (const [method, operation] of operations) {
+            deepEqual(operation.security, [{ bearerAuth: [] }], method)
+            ok(operation.responses["401"], method)
+        }
+        for (const operation of Object.values(document.paths["/api/"] ?? {})) {
+            equal(operation.security, undefined)
+        }
     })
 
     test("documents the routes of the caller, keeping their own schemas", async (t) => {
@@ -288,12 +309,13 @@ suite("OpenAPI document [HTTP] with auth", () => {
             type: "object",
             properties: { reason: { type: "string" } },
         }
-        const { server, document } = await serve({}, { auth: protectApi }, [
+        const { server, document } = await serve({}, {}, [
             [
                 "ITEMS",
                 {
                     method: "GET",
                     url: "/api/items",
+                    config: { auth: true },
                     schema: {
                         response: {
                             400: {
@@ -314,6 +336,7 @@ suite("OpenAPI document [HTTP] with auth", () => {
                 {
                     method: "GET",
                     url: "/api/plain",
+                    config: { auth: true },
                     handler: async () => "",
                 },
             ],
@@ -322,6 +345,7 @@ suite("OpenAPI document [HTTP] with auth", () => {
                 {
                     method: "GET",
                     url: "/api/hidden",
+                    config: { auth: true },
                     schema: { hide: true },
                     handler: async () => "",
                 },

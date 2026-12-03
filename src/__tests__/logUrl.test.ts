@@ -1,6 +1,6 @@
 import { equal } from "node:assert/strict"
 import { suite, test } from "node:test"
-import { logPath, logReferer } from "../hooks/logUrl.ts"
+import { logPath, logReferer } from "../utils/logUrl.ts"
 
 suite("logPath", () => {
     test("keeps a URL without a query", () => {

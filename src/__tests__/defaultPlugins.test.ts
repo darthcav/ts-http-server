@@ -1,11 +1,14 @@
-import { deepEqual, equal, ok } from "node:assert/strict"
+import { deepEqual, equal, ok, throws } from "node:assert/strict"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { cwd } from "node:process"
 import { suite, test } from "node:test"
+import { getDummyLogger } from "@darthcav/ts-utils"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
-import { withNodeEnv } from "./helpers.ts"
+import defaultRoutes from "../defaults/defaultRoutes.ts"
+import { createServer } from "../server.ts"
+import { sharesObject, withNodeEnv } from "./helpers.ts"
 
 suite("defaultPlugins", () => {
     const locals = {
@@ -17,7 +20,6 @@ suite("defaultPlugins", () => {
         deepEqual(
             [...plugins.keys()],
             [
-                "@fastify/accepts",
                 "@fastify/compress",
                 "@fastify/cors",
                 "@fastify/etag",
@@ -44,9 +46,16 @@ suite("defaultPlugins", () => {
         )
     })
 
+    test("throws for an empty baseDir instead of using the default", () => {
+        throws(() => defaultPlugins({ locals, baseDir: "" }), {
+            name: "TypeError",
+            message: /empty baseDir: leave it out/,
+        })
+    })
+
     test("returns all plugins using explicit baseDir", () => {
         const plugins = defaultPlugins({ locals, baseDir: cwd(), docs: true })
-        equal(plugins.size, 10)
+        equal(plugins.size, 9)
         ok(plugins.has("@fastify/view"))
         ok(plugins.has("@fastify/static"))
         ok(plugins.has("@fastify/swagger"))
@@ -55,11 +64,11 @@ suite("defaultPlugins", () => {
 
     test("omits Swagger UI and the OpenAPI spec when docs is false", () => {
         const plugins = defaultPlugins({ locals, docs: false })
-        equal(plugins.size, 8)
+        equal(plugins.size, 7)
         ok(!plugins.has("@fastify/swagger"))
         ok(!plugins.has("@fastify/swagger-ui"))
         // The non-docs plugins are still registered.
-        ok(plugins.has("@fastify/accepts"))
+        ok(plugins.has("@fastify/compress"))
         ok(plugins.has("@fastify/static"))
     })
 
@@ -133,6 +142,26 @@ suite("defaultPlugins", () => {
         }
     })
 
+    test("each call gets its own copy of the shared OpenAPI schemas", () => {
+        const schemasOf = (): Record<string, unknown> =>
+            defaultPlugins({ locals, docs: true }).get("@fastify/swagger")?.opts
+                .openapi.components.schemas
+        const first = schemasOf()
+        first["Mine"] = { type: "string" }
+        const second = schemasOf()
+        deepEqual(Object.keys(second), [
+            "Error",
+            "HealthReport",
+            "WelcomeMessage",
+        ])
+        equal(sharesObject(first, second), false)
+        // The default routes use the same schemas in their responses.
+        const routeSchemas = [...defaultRoutes().values()].map(
+            ({ schema }) => schema,
+        )
+        equal(sharesObject(second, routeSchemas), false)
+    })
+
     test("CORS defaults to origin: false (same-origin only)", () => {
         const plugins = defaultPlugins({ locals })
         const cors = plugins.get("@fastify/cors")
@@ -148,5 +177,30 @@ suite("defaultPlugins", () => {
         const cors = plugins.get("@fastify/cors")
         equal(cors?.opts?.["origin"], allowlist)
         equal(cors?.opts?.["credentials"], true)
+    })
+
+    test("CORS keeps origin: false for an option set to undefined", async (t) => {
+        // A JavaScript caller can set an option to undefined, which the types
+        // of FastifyCorsOptions reject under exactOptionalPropertyTypes.
+        // @ts-expect-error an option set to undefined, as JavaScript allows
+        const plugins = defaultPlugins({ locals, cors: { origin: undefined } })
+        equal(plugins.get("@fastify/cors")?.opts?.["origin"], false)
+
+        const server = createServer({
+            logger: getDummyLogger(),
+            locals,
+            plugins,
+            routes: defaultRoutes(),
+        })
+        t.after(() => server.close())
+        const res = await server.inject({
+            url: "/api/",
+            headers: {
+                accept: "application/json",
+                origin: "https://other.example.com",
+            },
+        })
+        equal(res.statusCode, 200)
+        equal(res.headers["access-control-allow-origin"], undefined)
     })
 })

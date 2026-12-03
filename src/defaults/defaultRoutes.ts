@@ -1,4 +1,5 @@
 import process from "node:process"
+import { isRuntimeObject, isString } from "@darthcav/ts-utils/core"
 import { notAcceptable } from "@hapi/boom"
 import type {
     FastifyBaseLogger,
@@ -8,11 +9,12 @@ import type {
     RouteHandlerMethod,
     RouteOptions,
 } from "fastify"
-import acceptedType from "../acceptedType.ts"
-import escapeLogText from "../escapeLogText.ts"
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
-import resolveNodeEnv from "../nodeEnv.ts"
-import packageInfo from "../packageInfo.ts"
+import acceptedType from "../utils/acceptedType.ts"
+import escapeLogText from "../utils/escapeLogText.ts"
+import omitUndefined from "../utils/omitUndefined.ts"
+import packageInfo from "../utils/packageInfo.ts"
+import resolveNodeEnv from "../utils/resolveNodeEnv.ts"
 import {
     apiIndexSchema,
     HEALTH_STATUSES,
@@ -29,7 +31,7 @@ import {
  * - `warn` — healthy but with concerns (HTTP `200`).
  * - `fail` — unhealthy (HTTP `503`).
  */
-export type HealthStatus = "pass" | "warn" | "fail"
+export type HealthStatus = (typeof HEALTH_STATUSES)[number]
 
 /**
  * Result of a single dependency health check, mapped into the `checks` object
@@ -41,18 +43,18 @@ export type HealthCheckResult = {
     /** Status of the checked component. */
     status: HealthStatus
     /** Unique identifier of the checked component instance. */
-    componentId?: string | undefined
+    componentId?: string
     /** Type of component, e.g. `datastore`, `system`, `component`. */
-    componentType?: string | undefined
+    componentType?: string
     /** Observed value of the measurement (e.g. a latency or count). */
     observedValue?: unknown
     /** Unit of `observedValue`, e.g. `ms`, `s`, `%`. */
-    observedUnit?: string | undefined
+    observedUnit?: string
     /**
      * Free-form output, sent to every client of `/health`: keep internal
      * details (hosts, users, connection strings) out of it.
      */
-    output?: string | undefined
+    output?: string
 }
 
 /**
@@ -67,13 +69,13 @@ export type HealthReport = {
      */
     status: HealthStatus
     /** Version of the service (`locals.pkg.version`). */
-    version?: string | undefined
+    version?: string
     /** Release of the running build (`locals.pkg.version`). */
-    releaseId?: string | undefined
+    releaseId?: string
     /** Name of the service (`locals.pkg.name`). */
-    serviceId?: string | undefined
+    serviceId?: string
     /** Description of the service (`locals.pkg.description`). */
-    description?: string | undefined
+    description?: string
     /** ISO 8601 time the report was generated. */
     timestamp: string
     /** Process uptime, in seconds. */
@@ -82,9 +84,7 @@ export type HealthReport = {
      * The check results by check name, each stamped with `time`, the
      * ISO 8601 time the checks were evaluated. Omitted without checks.
      */
-    checks?:
-        | Record<string, (HealthCheckResult & { time: string })[]>
-        | undefined
+    checks?: Record<string, (HealthCheckResult & { time: string })[]>
     /** The runtime environment. */
     environment: {
         /** Node.js version. */
@@ -99,12 +99,10 @@ export type HealthReport = {
         nodeEnv: string
     }
     /** Process memory usage, in bytes. Omitted when Node.js cannot read it. */
-    memory?:
-        | Pick<
-              NodeJS.MemoryUsage,
-              "rss" | "heapTotal" | "heapUsed" | "external"
-          >
-        | undefined
+    memory?: Pick<
+        NodeJS.MemoryUsage,
+        "rss" | "heapTotal" | "heapUsed" | "external"
+    >
 }
 
 /**
@@ -114,7 +112,12 @@ export type HealthReport = {
  * `fail` with the generic `output` `Check failed`, and its error is logged
  * through the request logger: error messages often name internal hosts, ports
  * or users, and `/health` is usually public. Return `{ status: "fail", output }`
- * to give clients a message of your own. The overall service `status` is
+ * to give clients a message of your own. A check resolving to something other
+ * than a {@link HealthCheckResult} (not an object, a `status` other than
+ * `pass`, `warn` or `fail`, or a `componentId`, `componentType`,
+ * `observedUnit` or `output` that is not a string) is reported as `fail`
+ * with the `output` `Invalid check result` and logged, so a broken check
+ * cannot report the service healthy. The overall service `status` is
  * the worst of all check statuses (`fail` > `warn` > `pass`).
  */
 export type HealthCheck = {
@@ -126,9 +129,9 @@ export type HealthCheck = {
     name: string
     /**
      * Produces the check result; may be async. `signal` aborts when the
-     * check outlives the `healthCheckTimeout` of {@link defaultRoutes}:
-     * pass it on (e.g. to `fetch` or a database driver) so a timed-out
-     * check stops.
+     * check outlives the `healthCheckTimeout` of {@link defaultRoutes}, and
+     * only then: pass it on (e.g. to `fetch` or a database driver) so a
+     * timed-out check stops.
      */
     run: (signal: AbortSignal) => HealthCheckResult | Promise<HealthCheckResult>
 }
@@ -142,7 +145,7 @@ export type DefaultRoutesOptions = {
      * When omitted or empty, the report contains no `checks` object and the
      * service status is always `pass`.
      */
-    healthChecks?: readonly HealthCheck[] | undefined
+    healthChecks?: readonly HealthCheck[]
     /**
      * Milliseconds each health check may run (default `5000`). A check still
      * running then is reported as `fail` with the `output`
@@ -150,14 +153,14 @@ export type DefaultRoutesOptions = {
      * `/health` response, and the `signal` given to the check aborts. Must
      * be an integer from 1 to 2147483647.
      */
-    healthCheckTimeout?: number | undefined
+    healthCheckTimeout?: number
     /**
      * The `environment.nodeEnv` of the `/health` report. Defaults to
      * `NODE_ENV` when {@link defaultRoutes} is called, trimmed
      * (`development` when unset or empty), so the report shows the
      * environment the server started with.
      */
-    nodeEnv?: string | undefined
+    nodeEnv?: string
 }
 
 /**
@@ -186,22 +189,63 @@ const DEFAULT_HEALTH_CHECK_TIMEOUT = 5000
 /** The largest delay `setTimeout` accepts; longer ones fire at once. */
 const MAX_TIMEOUT = 2_147_483_647
 
+/** The optional string fields of a {@link HealthCheckResult}. */
+const STRING_FIELDS = [
+    "componentId",
+    "componentType",
+    "observedUnit",
+    "output",
+] as const
+
+/**
+ * Describes why the value a check resolved to is not a
+ * {@link HealthCheckResult}, or returns `undefined` when it is one: a plain
+ * object whose `status` is `pass`, `warn` or `fail`, and whose optional
+ * string fields are strings when present. A JavaScript check can resolve to
+ * anything, and an unknown status would otherwise rank below `pass`.
+ */
+function invalidResult(result: unknown): string | undefined {
+    if (!isRuntimeObject(result)) {
+        return "not an object"
+    }
+    const { status } = result
+    if (!HEALTH_STATUSES.some((known) => known === status)) {
+        return "no status pass, warn or fail"
+    }
+    const field = STRING_FIELDS.find(
+        (key) => result[key] !== undefined && !isString(result[key]),
+    )
+    return field === undefined ? undefined : `${field} is not a string`
+}
+
 /**
  * Runs one check with a signal that aborts after `timeout` milliseconds,
- * resolving {@link TIMED_OUT} then. A check that throws synchronously
- * rejects.
+ * with a `TimeoutError` `DOMException` as `AbortSignal.timeout()` would,
+ * resolving {@link TIMED_OUT} then. The timer is cleared once the check
+ * settles, so a finished check holds no timer and its signal never aborts.
+ * Like `AbortSignal.timeout()`'s, the timer does not keep the process
+ * alive. A check that throws synchronously rejects.
  */
 async function runCheck(
     hc: HealthCheck,
     timeout: number,
 ): Promise<HealthCheckResult | typeof TIMED_OUT> {
-    const signal = AbortSignal.timeout(timeout)
-    const timedOut = new Promise<typeof TIMED_OUT>((resolve) => {
-        signal.addEventListener("abort", () => resolve(TIMED_OUT), {
-            once: true,
-        })
-    })
-    return Promise.race([Promise.try(() => hc.run(signal)), timedOut])
+    const controller = new AbortController()
+    const timedOut = Promise.withResolvers<typeof TIMED_OUT>()
+    const timer = setTimeout(() => {
+        controller.abort(
+            new DOMException("The check timed out", "TimeoutError"),
+        )
+        timedOut.resolve(TIMED_OUT)
+    }, timeout).unref()
+    try {
+        return await Promise.race([
+            Promise.try(() => hc.run(controller.signal)),
+            timedOut.promise,
+        ])
+    } finally {
+        clearTimeout(timer)
+    }
 }
 
 /**
@@ -212,8 +256,9 @@ async function runCheck(
  * the generic `output` `Check failed`, since its message can name internal
  * hosts or users, and is logged through `log`. A check still running after
  * `timeout` milliseconds becomes a `fail` result with the `output`
- * `Check timed out`, and is logged too. The `time` field is stamped on every
- * result.
+ * `Check timed out`, and a check resolving to an invalid result (see
+ * {@link invalidResult}) one with the `output` `Invalid check result`; both
+ * are logged too. The `time` field is stamped on every result.
  */
 async function evaluateChecks(
     healthChecks: readonly HealthCheck[],
@@ -236,6 +281,20 @@ async function evaluateChecks(
                         return [
                             hc.name,
                             { status: "fail", output: "Check timed out", time },
+                        ]
+                    }
+                    const invalid = invalidResult(result)
+                    if (invalid !== undefined) {
+                        log.error(
+                            `Health check ${escapeLogText(hc.name)} returned an invalid result: ${invalid}`,
+                        )
+                        return [
+                            hc.name,
+                            {
+                                status: "fail",
+                                output: "Invalid check result",
+                                time,
+                            },
                         ]
                     }
                     return [hc.name, { ...result, time }]
@@ -303,13 +362,15 @@ function setGetRoute(
         method: "GET",
         url,
         exposeHeadRoute: true,
-        schema,
+        schema: structuredClone(schema),
         handler,
     })
     routes.set(`${name}_405`, {
         method: [...NOT_ALLOWED],
         url,
-        schema: tag ? methodNotAllowedSchema(tag) : hiddenSchema,
+        schema: structuredClone(
+            tag ? methodNotAllowedSchema(tag) : hiddenSchema,
+        ),
         handler: createMethodNotAllowedHandler(["GET", "HEAD"]),
     })
 }
@@ -349,8 +410,14 @@ function requireType(request: FastifyRequest, type: "html" | "json"): void {
  * `GET /api/` and `GET /health` answer with `Cache-Control: no-store`: their
  * bodies describe the moment of the request.
  *
- * Authentication is not part of the routes: {@link createServer} adds the
- * {@link createAuthHook} hook when `auth.paths` is set.
+ * Each call returns new routes, with their own copies of the route schemas:
+ * changing a route of one map leaves other maps, and the servers built from
+ * them, as they are.
+ *
+ * None of the routes requires a token: list the ones to protect in the
+ * `authPaths` of {@link createServer} (e.g. `"/health"`), or set
+ * `config: { auth: true }` on them (e.g. `HEALTH` and `HEALTH_405`), and
+ * pass its `verifyToken`, which adds the {@link createAuthHook} hook.
  *
  * @param opts - Optional configuration; see {@link DefaultRoutesOptions}.
  * @throws {RangeError} When `opts.healthCheckTimeout` is not an integer
@@ -431,10 +498,12 @@ export default function defaultRoutes(
                 .code(status === "fail" ? 503 : 200)
                 .send({
                     status,
-                    version,
-                    releaseId: version,
-                    serviceId: name,
-                    description,
+                    ...omitUndefined({
+                        version,
+                        releaseId: version,
+                        serviceId: name,
+                        description,
+                    }),
                     timestamp: new Date().toISOString(),
                     uptime: process.uptime(),
                     ...(healthChecks.length > 0 ? { checks } : {}),
@@ -445,7 +514,7 @@ export default function defaultRoutes(
                         pid: process.pid,
                         nodeEnv,
                     },
-                    ...(memory ? { memory } : {}),
+                    ...omitUndefined({ memory }),
                 } satisfies HealthReport)
         },
     )
@@ -455,7 +524,7 @@ export default function defaultRoutes(
         method: "GET",
         url: "/.well-known/appspecific/com.chrome.devtools.json",
         exposeHeadRoute: true,
-        schema: hiddenSchema,
+        schema: structuredClone(hiddenSchema),
         handler: async (_request, reply) => reply.code(204).send(),
     })
 

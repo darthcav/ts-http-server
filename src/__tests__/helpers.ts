@@ -9,7 +9,12 @@ import {
     type TypeGuard,
 } from "@darthcav/ts-utils/core"
 import type { Payload } from "@hapi/boom"
-import type { Logger } from "@logtape/logtape"
+import {
+    configure,
+    type Logger,
+    type LogLevel,
+    type LogRecord,
+} from "@logtape/logtape"
 import type { FastifyInstance } from "fastify"
 import type { HealthReport } from "../defaults/defaultRoutes.ts"
 import { HEALTH_STATUSES } from "../defaults/routeSchemas.ts"
@@ -214,6 +219,64 @@ export const isHealthReport: TypeGuard<HealthReport> = shape<HealthReport>({
         }),
     ),
 })
+
+/**
+ * Configures LogTape to push every record at `lowestLevel` or above to
+ * `records`, leaving out LogTape's own meta records. Call `reset()` of
+ * `@logtape/logtape` once the suite is done.
+ *
+ * @param records - The array the records are pushed to.
+ * @param lowestLevel - The lowest level kept.
+ */
+export async function captureLogs(
+    records: LogRecord[],
+    lowestLevel: LogLevel,
+): Promise<void> {
+    await configure({
+        sinks: {
+            memory: (record: LogRecord) => {
+                records.push(record)
+            },
+        },
+        loggers: [
+            { category: [], sinks: ["memory"], lowestLevel },
+            {
+                category: ["logtape", "meta"],
+                sinks: [],
+                parentSinks: "override",
+            },
+        ],
+        reset: true,
+    })
+}
+
+/**
+ * The text of a LogTape record's message, with its values in place.
+ *
+ * @param record - The record.
+ * @returns The message as one string.
+ */
+export function messageOf(record: LogRecord): string {
+    return record.message.map(String).join("")
+}
+
+/**
+ * Whether `a` and `b` share an object or array at any depth, so that
+ * changing one in place would change the other.
+ */
+export function sharesObject(a: unknown, b: unknown): boolean {
+    const objects = (value: unknown, found: Set<unknown>): Set<unknown> => {
+        if (typeof value === "object" && value !== null && !found.has(value)) {
+            found.add(value)
+            for (const entry of Object.values(value)) {
+                objects(entry, found)
+            }
+        }
+        return found
+    }
+    const inA = objects(a, new Set())
+    return [...objects(b, new Set())].some((value) => inA.has(value))
+}
 
 /**
  * Returns the port a listening `node:http` or `node:net` server is bound to.

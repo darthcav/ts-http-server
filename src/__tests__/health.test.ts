@@ -1,15 +1,18 @@
 import { equal, match, ok, throws } from "node:assert/strict"
 import process from "node:process"
 import { after, before, suite, test } from "node:test"
+import { setTimeout as sleep } from "node:timers/promises"
 import { getDummyLogger } from "@darthcav/ts-utils"
-import { configure, getLogger, type LogRecord, reset } from "@logtape/logtape"
+import { getLogger, type LogRecord, reset } from "@logtape/logtape"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import type { HealthCheckResult } from "../defaults/defaultRoutes.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
 import type { PackageMetadata } from "../types.ts"
 import {
+    captureLogs,
     isHealthReport,
+    messageOf,
     readJson,
     startServer,
     withNodeEnv,
@@ -241,22 +244,7 @@ suite("/health [HTTP] with dependency checks", () => {
             ],
             healthCheckTimeout: 100,
         })
-        await configure({
-            sinks: {
-                memory: (record: LogRecord) => {
-                    records.push(record)
-                },
-            },
-            loggers: [
-                { category: [], sinks: ["memory"], lowestLevel: "error" },
-                {
-                    category: ["logtape", "meta"],
-                    sinks: [],
-                    parentSinks: "override",
-                },
-            ],
-            reset: true,
-        })
+        await captureLogs(records, "error")
         ;({ server, base } = await startServer({
             logger: getLogger(["test-app"]),
             locals,
@@ -327,7 +315,7 @@ suite("/health [HTTP] with dependency checks", () => {
         records.length = 0
         await (await fetch(`${base}/health`)).text()
         const messages = records
-            .map((record) => record.message.join(""))
+            .map(messageOf)
             .filter((message) => message.startsWith("Health check"))
         equal(messages.length, 4)
         ok(
@@ -347,6 +335,89 @@ suite("/health [HTTP] with dependency checks", () => {
                 "Health check slow:availability timed out after 100 ms",
             ),
         )
+    })
+})
+
+suite("/health [HTTP] with checks returning invalid results", () => {
+    const records: LogRecord[] = []
+    const locals = { pkg: { name: "ts-http-server", version: "0.0.0" } }
+    // A JavaScript check can resolve to any value: JSON.parse() returns one
+    // the types do not check.
+    const invalid: [string, string][] = [
+        ["string", '"pass"'],
+        ["null", "null"],
+        ["array", '["pass"]'],
+        ["missing", "{}"],
+        ["unknown", '{ "status": "bogus" }'],
+        ["output", '{ "status": "pass", "output": 42 }'],
+        ["componentId", '{ "status": "pass", "componentId": {} }'],
+    ]
+    let server: FastifyInstance
+
+    before(async () => {
+        await captureLogs(records, "error")
+        ;({ server } = await startServer({
+            logger: getLogger(["test-app"]),
+            locals,
+            plugins: defaultPlugins({ locals }),
+            routes: defaultRoutes({
+                healthChecks: [
+                    ...invalid.map(([name, json]) => ({
+                        name,
+                        run: () => JSON.parse(json),
+                    })),
+                    {
+                        name: "valid",
+                        run: () => ({
+                            status: "pass" as const,
+                            componentId: "db-1",
+                            output: "ok",
+                        }),
+                    },
+                ],
+            }),
+        }))
+    })
+
+    after(async () => {
+        await server.close()
+        await reset()
+    })
+
+    test("GET /health → 503, reporting each invalid result as fail", async () => {
+        records.length = 0
+        const res = await server.inject("/health")
+        const body = await readJson(res, isHealthReport)
+        equal(res.statusCode, 503)
+        equal(body.status, "fail")
+        for (const [name] of invalid) {
+            const check = body.checks?.[name]?.[0]
+            equal(check?.status, "fail", name)
+            equal(check?.output, "Invalid check result", name)
+            ok(typeof check?.time === "string", name)
+        }
+        const valid = body.checks?.["valid"]?.[0]
+        equal(valid?.status, "pass")
+        equal(valid?.componentId, "db-1")
+        equal(valid?.output, "ok")
+
+        const messages = records.map(messageOf)
+        for (const [name, reason] of [
+            ["string", "not an object"],
+            ["null", "not an object"],
+            ["array", "not an object"],
+            ["missing", "no status pass, warn or fail"],
+            ["unknown", "no status pass, warn or fail"],
+            ["output", "output is not a string"],
+            ["componentId", "componentId is not a string"],
+        ]) {
+            ok(
+                messages.includes(
+                    `Health check ${name} returned an invalid result: ${reason}`,
+                ),
+                name,
+            )
+        }
     })
 })
 
@@ -383,6 +454,32 @@ suite("/health check signal", () => {
             signal?.reason instanceof DOMException && signal.reason.name,
             "TimeoutError",
         )
+    })
+
+    test("never aborts the signal of a check that finished in time", async (t) => {
+        let signal: AbortSignal | undefined
+        const { server } = await startServer({
+            plugins: new Map(),
+            routes: defaultRoutes({
+                healthCheckTimeout: 20,
+                healthChecks: [
+                    {
+                        name: "quick:availability",
+                        run: (given) => {
+                            signal = given
+                            return { status: "pass" }
+                        },
+                    },
+                ],
+            }),
+        })
+        t.after(() => server.close())
+
+        const response = await server.inject("/health")
+        equal(response.statusCode, 200)
+        // Wait past the timeout: a timer left running would abort it now.
+        await sleep(60)
+        equal(signal?.aborted, false)
     })
 })
 

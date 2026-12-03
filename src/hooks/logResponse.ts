@@ -1,8 +1,25 @@
 import { isIP } from "node:net"
 import type { FastifyReply, FastifyRequest } from "fastify"
-import escapeLogText from "../escapeLogText.ts"
-import quotedString from "../quotedString.ts"
-import { logPath, logReferer } from "./logUrl.ts"
+import escapeLogText from "../utils/escapeLogText.ts"
+import { logPath, logReferer } from "../utils/logUrl.ts"
+import quotedString from "../utils/quotedString.ts"
+
+/**
+ * The response size for the log: the `Content-Length` value when it is
+ * valid, a non-negative integer (RFC 9110, section 8.6), else `-`.
+ */
+function logSize(
+    contentLength: number | string | string[] | undefined,
+): string {
+    if (typeof contentLength === "number") {
+        return Number.isSafeInteger(contentLength) && contentLength >= 0
+            ? String(contentLength)
+            : "-"
+    }
+    return typeof contentLength === "string" && /^\d+$/.test(contentLength)
+        ? contentLength
+        : "-"
+}
 
 /** Quotes a logged value, escaping its quotes, then escapes it for the log. */
 function quoted(value: string): string {
@@ -27,7 +44,8 @@ function quoted(value: string): string {
  * Client-controlled fields (URL, `Referer`, `User-Agent`) are escaped with
  * `escapeLogText()`, so they are logged literally, on one line (CWE-117);
  * the quotes and backslashes of `Referer` and `User-Agent` are escaped too.
- * The client address is `-` unless `request.ip` is a valid IP address.
+ * The client address is `-` unless `request.ip` is a valid IP address, and
+ * the size is `-` unless `Content-Length` holds a valid length.
  *
  * Query strings can carry tokens or personal data, so the URL is logged as
  * its path, with a non-empty query shown as `?…`, and `Referer` as the
@@ -40,8 +58,7 @@ export default async function logResponse(
     request: FastifyRequest,
     reply: FastifyReply,
 ): Promise<void> {
-    const contentLength = reply.getHeader("content-length")
-    const size = contentLength != null ? Number(contentLength) : "-"
+    const size = logSize(reply.getHeader("content-length"))
 
     const ip = isIP(request.ip) ? request.ip : "-"
     const url = escapeLogText(logPath(request.url))

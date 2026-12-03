@@ -3,10 +3,10 @@ import type {
     FastifyPluginCallback,
     FastifyPluginOptions,
 } from "fastify"
-import type { PluginEntry } from "./types.ts"
+import type { PluginEntry } from "../types.ts"
 
 /**
- * Creates a plugin entry for the plugins `Map` of {@link createServer}, checking
+ * Creates a plugin entry for the `plugins` of {@link createServer}, checking
  * `opts` against the options type of `plugin`: a misspelled or mistyped
  * option does not compile. The options type is inferred from `plugin` only.
  *

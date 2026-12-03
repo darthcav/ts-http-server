@@ -1,43 +1,26 @@
-import { isKeycloakRealm } from "./auth/keycloak.ts"
-import type { KeycloakAuthConfig } from "./types.ts"
+import { isIP } from "node:net"
+import omitUndefined from "./utils/omitUndefined.ts"
 
 /**
  * Runtime configuration derived from the process environment by
  * {@link readConfig}.
  *
- * Optional fields are `undefined` when the corresponding environment
- * variable is unset or disabled.
+ * Optional fields are omitted when the corresponding environment variable
+ * is unset or disabled.
  */
 export type AppConfig = {
     /**
-     * Picomatch glob patterns for routes requiring bearer-token authentication,
-     * from `API_AUTH_PATHS`, split on the commas outside `{...}`. `undefined` when
-     * unset or empty.
-     */
-    authPaths?: readonly string[] | undefined
-    /**
-     * Keycloak connection config, from `KEYCLOAK_URL`, `KEYCLOAK_REALM`, and
-     * `KEYCLOAK_CLIENT_ID`. `undefined` unless all three are present.
-     */
-    keycloakAuth?: KeycloakAuthConfig | undefined
-    /**
-     * Protection-space label for the `WWW-Authenticate` challenge, from
-     * `KEYCLOAK_REALM`. Set whenever that variable is present, independently of
-     * whether {@link AppConfig.keycloakAuth} is complete. `undefined` when unset.
-     */
-    authRealm?: string | undefined
-    /**
      * Fastify `trustProxy` value, from `TRUST_PROXY`: `true` or a
-     * comma-separated IP/CIDR allowlist. `undefined` when proxy trust is disabled
-     * (`false`, unset, or a rejected hop count).
+     * comma-separated allowlist of IP addresses and CIDR ranges. Omitted when
+     * proxy trust is disabled (`false`, unset or empty).
      */
-    trustProxy?: boolean | string | undefined
+    trustProxy?: true | string
     /**
      * Explicit Swagger UI (`/docs`) toggle, from `ENABLE_DOCS` (`true` or
-     * `false`, in any letter case). `undefined` when unset or not recognized,
-     * leaving the decision to `defaultPlugins` (off in production).
+     * `false`, in lowercase). Omitted when unset or empty, leaving the
+     * decision to `defaultPlugins` (off in production).
      */
-    docs?: boolean | undefined
+    docs?: boolean
     /**
      * Bind address, from `HOST`, trimmed. Defaults to `localhost`, also for an
      * empty value, which would otherwise bind every interface.
@@ -54,147 +37,98 @@ export type AppConfig = {
      */
     nodeEnv: string
     /**
-     * Human-readable warnings about rejected or ignored values, to be logged by
-     * the caller. Empty when the environment is fully understood.
+     * Bearer-token authentication against an OpenID Connect provider, from
+     * `OIDC_ISSUER`, `OIDC_AUDIENCE` and `AUTH_PATHS` (the `authPaths` of
+     * `createServer()`, comma-separated), trimmed, without empty
+     * `AUTH_PATHS` entries. Omitted when the three are unset or empty.
      */
-    warnings: readonly string[]
+    auth?: AuthConfig
+}
+
+/** The authentication settings of {@link AppConfig}. */
+export type AuthConfig = {
+    /** The provider's issuer, from `OIDC_ISSUER`. */
+    issuer: string
+    /** The identifier of this API at the provider, from `OIDC_AUDIENCE`. */
+    audience: string
+    /** The URL patterns of the routes that require a token, from `AUTH_PATHS`. */
+    paths: readonly string[]
 }
 
 /** The environment variables {@link readConfig} reads. */
 type Env = Readonly<Record<string, string | undefined>>
 
-/** An entry of `API_AUTH_PATHS`, and whether its braces balance. */
-type GlobEntry = { glob: string; balanced: boolean }
+/**
+ * The decimal prefix length of a CIDR range, without leading zeros. `0` is
+ * left out: Fastify rejects it, and `TRUST_PROXY=true` trusts every address.
+ */
+const CIDR_PREFIX = /^[1-9]\d{0,2}$/
 
 /**
- * Splits a comma-separated glob list on the commas outside `{...}`, so
- * picomatch brace lists such as `/{api,docs}/**` stay whole, then trims the
- * entries and drops the empty ones. Each entry tells whether its braces
- * balance.
+ * Returns the IP address as an integer of 32 (IPv4) or 128 (IPv6) bits.
+ * `address` must pass `isIP()`, so an IPv6 address holds at most one `::`.
  */
-function splitGlobs(value: string): GlobEntry[] {
-    const entries: GlobEntry[] = []
-    let depth = 0
-    let balanced = true
-    let current = ""
-    for (const ch of value) {
-        if (ch === "," && depth === 0) {
-            entries.push({ glob: current, balanced })
-            current = ""
-            balanced = true
-            continue
-        }
-        current += ch
-        if (ch === "{") {
-            depth++
-        } else if (ch === "}") {
-            // A "}" that closes no brace unbalances its entry only.
-            if (depth === 0) {
-                balanced = false
-            } else {
-                depth--
-            }
-        }
+function ipToBigInt(address: string, version: 4 | 6): bigint {
+    if (version === 4) {
+        return address
+            .split(".")
+            .reduce((value, octet) => (value << 8n) | BigInt(octet), 0n)
     }
-    entries.push({ glob: current, balanced: balanced && depth === 0 })
-    return entries
-        .map((entry) => ({ ...entry, glob: entry.glob.trim() }))
-        .filter((entry) => entry.glob.length > 0)
+    // An embedded IPv4 address (e.g. ::ffff:192.0.2.1) holds two groups.
+    const groups = (part: string): bigint[] =>
+        part === ""
+            ? []
+            : part.split(":").flatMap((group) => {
+                  if (!group.includes(".")) {
+                      return [BigInt(`0x${group}`)]
+                  }
+                  const ipv4 = ipToBigInt(group, 4)
+                  return [ipv4 >> 16n, ipv4 & 0xffffn]
+              })
+    const [head = "", tail] = address.split("::")
+    const first = groups(head)
+    const last = tail === undefined ? [] : groups(tail)
+    const zeros = Array<bigint>(8 - first.length - last.length).fill(0n)
+    return [...first, ...zeros, ...last].reduce(
+        (value, group) => (value << 16n) | group,
+        0n,
+    )
 }
 
 /**
- * Reads `API_AUTH_PATHS`: the globs, or `undefined` when it is unset or
- * holds no entry.
+ * Tells whether `entry` is an IP address (RFC 791 dotted decimal or RFC 4291
+ * text, without a zone ID) or a CIDR range (RFC 4632, RFC 4291 section 2.3):
+ * an address, `/`, and a decimal prefix length from 1 to 32 (IPv4) or 128
+ * (IPv6), whose host bits are zero (`10.0.0.0/8`, not `10.0.0.1/8`).
+ */
+function isIpOrCidr(entry: string): boolean {
+    const [address = "", prefix, ...rest] = entry.split("/")
+    const version = isIP(address)
+    if (version === 0 || address.includes("%") || rest.length > 0) {
+        return false
+    }
+    if (prefix === undefined) {
+        return true
+    }
+    const bits = version === 4 ? 32 : 128
+    if (!CIDR_PREFIX.test(prefix) || Number(prefix) > bits) {
+        return false
+    }
+    const hostMask = (1n << BigInt(bits - Number(prefix))) - 1n
+    return (ipToBigInt(address, version === 4 ? 4 : 6) & hostMask) === 0n
+}
+
+/**
+ * Reads `TRUST_PROXY`: `true`, an IP/CIDR allowlist with the entries
+ * trimmed, or `undefined` when it is unset, empty or `false`.
  *
- * @throws {Error} When an entry can never match a route.
+ * @throws {Error} When the value is not `true`, `false` (both in lowercase),
+ *   or a comma-separated list of IP addresses and CIDR ranges (see
+ *   {@link isIpOrCidr}). A hop count is rejected too: Fastify ignores a
+ *   numeric `trustProxy`, since a hop count cannot validate the immediate
+ *   peer.
  */
-function readAuthPaths(env: Env): string[] | undefined {
-    const value = env["API_AUTH_PATHS"]
-    if (value === undefined) {
-        return undefined
-    }
-    const entries = splitGlobs(value)
-    for (const { glob, balanced } of entries) {
-        // A glob matches route patterns when it starts with "/" or "**".
-        if (!(glob.startsWith("/") || glob.startsWith("**")) || !balanced) {
-            // Fail closed: a glob that never matches leaves its routes public.
-            throw new Error(
-                `API_AUTH_PATHS entry is not a route glob (it must start with "/" or "**" and balance its braces): ${glob}`,
-            )
-        }
-    }
-    return entries.length > 0 ? entries.map(({ glob }) => glob) : undefined
-}
-
-/** The Keycloak variables, in the order the warnings name them. */
-const KEYCLOAK_VARIABLES = [
-    "KEYCLOAK_URL",
-    "KEYCLOAK_REALM",
-    "KEYCLOAK_CLIENT_ID",
-] as const
-
-/**
- * Reads `KEYCLOAK_URL`, `KEYCLOAK_REALM`, and `KEYCLOAK_CLIENT_ID`: the
- * Keycloak configuration when all three are set, and the realm on its own as
- * the `WWW-Authenticate` realm label. Warns when only some of them are set,
- * and when the URL uses `http:` in production.
- *
- * @throws {Error} When `KEYCLOAK_URL` is not an `http:` or `https:` URL,
- *   or `KEYCLOAK_REALM` holds a character that changes the URL structure
- *   (`/`, `\\`, `?`, `#`): the JWKS URL and the expected issuer are built
- *   from both.
- */
-function readKeycloak(
-    env: Env,
-    nodeEnv: string,
-    warnings: string[],
-): Pick<AppConfig, "keycloakAuth" | "authRealm"> {
-    const url = env["KEYCLOAK_URL"]?.trim()
-    const realm = env["KEYCLOAK_REALM"]?.trim()
-    const clientId = env["KEYCLOAK_CLIENT_ID"]?.trim()
-
-    if (url) {
-        const protocol = URL.parse(url)?.protocol
-        if (protocol !== "http:" && protocol !== "https:") {
-            throw new Error(
-                `KEYCLOAK_URL is not an http: or https: URL: ${url}`,
-            )
-        }
-        if (protocol === "http:" && nodeEnv === "production") {
-            warnings.push(
-                `KEYCLOAK_URL uses http: with NODE_ENV=production, so the realm's signing keys are fetched without TLS: ${url}`,
-            )
-        }
-    }
-    if (realm && !isKeycloakRealm(realm)) {
-        throw new Error(
-            `KEYCLOAK_REALM must not contain "/", "\\", "?" or "#": ${realm}`,
-        )
-    }
-    const missing = KEYCLOAK_VARIABLES.filter((name) => !env[name]?.trim())
-    if (missing.length > 0 && missing.length < KEYCLOAK_VARIABLES.length) {
-        warnings.push(
-            `The Keycloak configuration is incomplete, so bearer tokens are not verified. Missing: ${missing.join(", ")}`,
-        )
-    }
-
-    return {
-        keycloakAuth:
-            url && realm && clientId ? { url, realm, clientId } : undefined,
-        authRealm: realm || undefined,
-    }
-}
-
-/**
- * Reads `TRUST_PROXY`: `true`, an IP/CIDR allowlist, or `undefined` when
- * proxy trust is disabled. A hop count is rejected with a warning: Fastify
- * ignores a numeric `trustProxy`, since a hop count cannot validate the
- * immediate peer.
- */
-function readTrustProxy(
-    env: Env,
-    warnings: string[],
-): boolean | string | undefined {
+function readTrustProxy(env: Env): true | string | undefined {
     const value = env["TRUST_PROXY"]?.trim()
     if (!value || value === "false") {
         return undefined
@@ -203,34 +137,36 @@ function readTrustProxy(
         return true
     }
     if (/^\d+$/.test(value)) {
-        warnings.push(
-            `TRUST_PROXY hop counts are not supported; proxy trust stays disabled. Use an IP/CIDR allowlist instead. Received: ${value}`,
+        throw new Error(
+            `TRUST_PROXY must not be a hop count, which cannot validate the immediate peer; use true or an IP/CIDR allowlist: ${value}`,
         )
-        return undefined
     }
-    return value
+    const entries = value.split(",").map((entry) => entry.trim())
+    const invalid = entries.find((entry) => !isIpOrCidr(entry))
+    if (invalid !== undefined) {
+        throw new Error(
+            `TRUST_PROXY must be true, false, or a comma-separated list of IP addresses and CIDR ranges; "${invalid}" is none of them: ${value}`,
+        )
+    }
+    return entries.join(",")
 }
 
 /**
- * Reads `ENABLE_DOCS`, in any letter case: `true`, `false`, or `undefined`
- * when unset or empty. Any other value is ignored with a warning.
+ * Reads `ENABLE_DOCS`: `true`, `false`, or `undefined` when unset or empty.
+ *
+ * @throws {Error} When the value is neither `true` nor `false` (both in
+ *   lowercase): ignoring it would leave the docs on or off against the
+ *   caller's intent.
  */
-function readDocs(env: Env, warnings: string[]): boolean | undefined {
+function readDocs(env: Env): boolean | undefined {
     const value = env["ENABLE_DOCS"]?.trim()
     if (!value) {
         return undefined
     }
-    switch (value.toLowerCase()) {
-        case "true":
-            return true
-        case "false":
-            return false
-        default:
-            warnings.push(
-                `ENABLE_DOCS must be true or false; it is ignored. Received: ${value}`,
-            )
-            return undefined
+    if (value !== "true" && value !== "false") {
+        throw new Error(`ENABLE_DOCS must be true or false: ${value}`)
     }
+    return value === "true"
 }
 
 /**
@@ -261,48 +197,61 @@ function readPort(env: Env): number {
 }
 
 /**
+ * Reads `OIDC_ISSUER`, `OIDC_AUDIENCE` and `AUTH_PATHS`, or `undefined`
+ * when the three are unset or empty. The URL patterns of `AUTH_PATHS` are
+ * checked by `createServer()`, the issuer by `createOidcVerifier()`.
+ *
+ * @throws {Error} When some of them are set and others are not: a
+ *   provider without protected routes, or protected routes without a
+ *   provider, is most likely a setting that was not filled in.
+ */
+function readAuth(env: Env): AuthConfig | undefined {
+    const issuer = env["OIDC_ISSUER"]?.trim() ?? ""
+    const audience = env["OIDC_AUDIENCE"]?.trim() ?? ""
+    const paths = (env["AUTH_PATHS"] ?? "")
+        .split(",")
+        .map((path) => path.trim())
+        .filter((path) => path !== "")
+    const missing = [
+        issuer === "" && "OIDC_ISSUER",
+        audience === "" && "OIDC_AUDIENCE",
+        paths.length === 0 && "AUTH_PATHS",
+    ].filter((name) => name !== false)
+    if (missing.length === 3) {
+        return undefined
+    }
+    if (missing.length > 0) {
+        throw new Error(
+            `OIDC_ISSUER, OIDC_AUDIENCE and AUTH_PATHS are set together or not at all; missing: ${missing.join(", ")}`,
+        )
+    }
+    return { issuer, audience, paths }
+}
+
+/**
  * Reads and validates the runtime environment variables used by the
  * application entry point (`src/start.ts`).
  *
  * Pure and side-effect free: it neither reads `process.env` itself nor logs.
- * Values that would make the server listen or verify tokens other than
- * intended throw, so the server fails closed at startup. Other doubtful values
- * are reported through {@link AppConfig.warnings}, for the caller to log: an
- * `ENABLE_DOCS` other than `true`/`false`, a `TRUST_PROXY` hop count, an
- * incomplete Keycloak configuration, `API_AUTH_PATHS` without a complete one
- * (every protected route then answers 401), and an `http:` `KEYCLOAK_URL`
- * when `NODE_ENV` is `production`.
+ * Values that would make the server listen or authenticate other than
+ * intended throw, so the server fails closed at startup.
  *
  * @param env - Environment variables to read, typically `process.env`.
  * @returns The parsed configuration.
- * @throws {Error} When an `API_AUTH_PATHS` entry does not start with `/`
- *   or `**`, or has unbalanced braces (it could never match a route, leaving
- *   it public); when `CONTAINER_EXPOSE_PORT` is not an integer from 1 to
- *   65535; when `KEYCLOAK_URL` is not an `http:` or `https:` URL; or when
- *   `KEYCLOAK_REALM` contains `/`, `\\`, `?` or `#`.
+ * @throws {Error} When `CONTAINER_EXPOSE_PORT` is not an integer from 1 to
+ *   65535; when `TRUST_PROXY` is not `true`, `false` (in lowercase), or a
+ *   comma-separated list of IP addresses and CIDR ranges with a prefix length
+ *   from 1 and zero host bits (a hop count included); when `ENABLE_DOCS`
+ *   is neither `true` nor `false` (in lowercase); or when only some of
+ *   `OIDC_ISSUER`, `OIDC_AUDIENCE` and `AUTH_PATHS` are set.
  */
-export function readConfig(env: Record<string, string | undefined>): AppConfig {
-    const warnings: string[] = []
-    const nodeEnv = env["NODE_ENV"]?.trim() || "development"
-    const authPaths = readAuthPaths(env)
-    const { keycloakAuth, authRealm } = readKeycloak(env, nodeEnv, warnings)
-    const trustProxy = readTrustProxy(env, warnings)
-    const docs = readDocs(env, warnings)
-    if (authPaths && !keycloakAuth) {
-        warnings.push(
-            "API_AUTH_PATHS is set without a complete Keycloak configuration, so every protected route answers 401",
-        )
-    }
-
-    return {
-        authPaths,
-        keycloakAuth,
-        authRealm,
-        trustProxy,
-        docs,
+export function readConfig(env: Env): AppConfig {
+    return omitUndefined({
+        trustProxy: readTrustProxy(env),
+        docs: readDocs(env),
         host: readHost(env),
         port: readPort(env),
-        nodeEnv,
-        warnings,
-    }
+        nodeEnv: env["NODE_ENV"]?.trim() || "development",
+        auth: readAuth(env),
+    })
 }

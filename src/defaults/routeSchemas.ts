@@ -1,9 +1,10 @@
 import { isDeepStrictEqual } from "node:util"
 import { isRuntimeObject } from "@darthcav/ts-utils/core"
 import type { SwaggerTransformObject } from "@fastify/swagger"
+import type { Payload } from "@hapi/boom"
 import type { FastifySchema } from "fastify"
 import type { OpenAPIV3_1 } from "openapi-types"
-import type { HealthStatus } from "./defaultRoutes.ts"
+import type { HealthReport } from "./defaultRoutes.ts"
 
 // ---------------------------------------------------------------------------
 // JSON schemas of the default routes. Fastify serializes the responses with
@@ -11,12 +12,44 @@ import type { HealthStatus } from "./defaultRoutes.ts"
 // document cannot drift from the routes.
 // ---------------------------------------------------------------------------
 
+/** The keys of the properties that `T` requires. */
+export type RequiredKeys<T> = {
+    [K in keyof T]-?: Pick<T, K> extends Required<Pick<T, K>> ? K : never
+}[keyof T]
+
+/**
+ * An object schema for the type `T`: `properties` must name every property
+ * of `T` and no other, and `required` every property `T` requires and no
+ * other, as `{ key: true }` entries. A property added to, removed from or
+ * made optional in `T` fails the typecheck until the schema follows it.
+ *
+ * @param schema - The schema, without `type`, with `required` as a record.
+ * @returns The schema with `type: "object"` and `required` as a list.
+ */
+export function objectSchema<T>(
+    schema: Omit<
+        OpenAPIV3_1.NonArraySchemaObject,
+        "type" | "properties" | "required"
+    > & {
+        properties: { [K in keyof T]-?: OpenAPIV3_1.SchemaObject }
+        required: { [K in RequiredKeys<T>]: true }
+    },
+): OpenAPIV3_1.NonArraySchemaObject {
+    const { required, ...rest } = schema
+    return { ...rest, type: "object", required: Object.keys(required) }
+}
+
+/** The body of a Boom error response. */
+type ErrorPayload = Pick<Payload, "statusCode" | "error" | "message">
+
+/** One check result of a {@link HealthReport}. */
+type HealthCheckEntry = NonNullable<HealthReport["checks"]>[string][number]
+
 /** The JSON body of every error response: Boom's payload. */
-const errorBody = {
+const errorBody: OpenAPIV3_1.SchemaObject = objectSchema<ErrorPayload>({
     title: "Error",
     description: "JSON body of an error response.",
-    type: "object",
-    required: ["statusCode", "error", "message"],
+    required: { statusCode: true, error: true, message: true },
     properties: {
         statusCode: { description: "HTTP status code.", type: "integer" },
         error: { description: "HTTP status reason phrase.", type: "string" },
@@ -26,7 +59,7 @@ const errorBody = {
             type: "string",
         },
     },
-} satisfies OpenAPIV3_1.SchemaObject
+})
 
 /**
  * A response with the {@link errorBody} as `application/json`. Error pages
@@ -44,9 +77,10 @@ export function errorResponse(description: string): {
 
 /**
  * The health statuses, from best to worst: the overall status of the
- * `/health` report is the worst of its checks.
+ * `/health` report is the worst of its checks. The `HealthStatus` type is
+ * derived from it.
  */
-export const HEALTH_STATUSES: readonly HealthStatus[] = ["pass", "warn", "fail"]
+export const HEALTH_STATUSES = ["pass", "warn", "fail"] as const
 
 /** The status of a health report or of one check. */
 const healthStatus = {
@@ -62,14 +96,19 @@ const bytes = (description: string): OpenAPIV3_1.SchemaObject => ({
 
 /**
  * The `/health` report, per the IETF "Health Check Response Format for HTTP
- * APIs" draft, with the runtime environment and memory figures.
+ * APIs" draft, with the runtime environment and memory figures. Each object
+ * schema is checked against its part of {@link HealthReport}.
  */
-const healthReport = {
+const healthReport: OpenAPIV3_1.SchemaObject = objectSchema<HealthReport>({
     title: "HealthReport",
     description:
         'Service health report following the IETF "Health Check Response Format for HTTP APIs" draft, with runtime information.',
-    type: "object",
-    required: ["status", "timestamp", "uptime", "environment"],
+    required: {
+        status: true,
+        timestamp: true,
+        uptime: true,
+        environment: true,
+    },
     properties: {
         status: { ...healthStatus, description: "Overall service status." },
         version: { description: "Version of the service.", type: "string" },
@@ -94,9 +133,8 @@ const healthReport = {
             type: "object",
             additionalProperties: {
                 type: "array",
-                items: {
-                    type: "object",
-                    required: ["status"],
+                items: objectSchema<HealthCheckEntry>({
+                    required: { status: true, time: true },
                     properties: {
                         status: {
                             ...healthStatus,
@@ -130,13 +168,18 @@ const healthReport = {
                             format: "date-time",
                         },
                     },
-                },
+                }),
             },
         },
-        environment: {
+        environment: objectSchema<HealthReport["environment"]>({
             description: "Runtime environment.",
-            type: "object",
-            required: ["nodeVersion", "platform", "arch", "pid", "nodeEnv"],
+            required: {
+                nodeVersion: true,
+                platform: true,
+                arch: true,
+                pid: true,
+                nodeEnv: true,
+            },
             properties: {
                 nodeVersion: {
                     description: "Node.js version.",
@@ -150,21 +193,25 @@ const healthReport = {
                     type: "string",
                 },
             },
-        },
-        memory: {
+        }),
+        memory: objectSchema<NonNullable<HealthReport["memory"]>>({
             description:
                 "Process memory usage. Omitted when Node.js cannot read it.",
-            type: "object",
-            required: ["rss", "heapTotal", "heapUsed", "external"],
+            required: {
+                rss: true,
+                heapTotal: true,
+                heapUsed: true,
+                external: true,
+            },
             properties: {
                 rss: bytes("Resident set size."),
                 heapTotal: bytes("Total heap allocated."),
                 heapUsed: bytes("Heap in use."),
                 external: bytes("Memory of C++ objects bound to JavaScript."),
             },
-        },
+        }),
     },
-} satisfies OpenAPIV3_1.SchemaObject
+})
 
 /** A `/health` response with the {@link healthReport}. */
 const healthResponse = (description: string) =>

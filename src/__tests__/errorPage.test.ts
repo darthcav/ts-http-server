@@ -3,11 +3,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, before, suite, test } from "node:test"
-import { configure, getLogger, type LogRecord, reset } from "@logtape/logtape"
+import { getLogger, type LogRecord, reset } from "@logtape/logtape"
 import type { FastifyInstance } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
-import { startServer } from "./helpers.ts"
+import { captureLogs, messageOf, startServer } from "./helpers.ts"
 
 /** Text that would reveal the server's files or the template engine. */
 const INTERNALS = /ejs|ENOENT|src[\\/]views|Cannot read properties/
@@ -54,22 +54,7 @@ suite("error page that fails to render [HTTP]", () => {
         mkdirSync(join(baseDir, "src", "views"), { recursive: true })
         mkdirSync(join(baseDir, "src", "public"), { recursive: true })
         writeFileSync(join(baseDir, "src", "views", "index.ejs"), "<p>home</p>")
-        await configure({
-            sinks: {
-                memory: (record: LogRecord) => {
-                    records.push(record)
-                },
-            },
-            loggers: [
-                { category: [], sinks: ["memory"], lowestLevel: "error" },
-                {
-                    category: ["logtape", "meta"],
-                    sinks: [],
-                    parentSinks: "override",
-                },
-            ],
-            reset: true,
-        })
+        await captureLogs(records, "error")
         const locals = { pkg: { name: "app" } }
         ;({ server, base } = await startServer({
             logger: getLogger(["test-app"]),
@@ -98,7 +83,7 @@ suite("error page that fails to render [HTTP]", () => {
 
     test("logs the render failure", () => {
         const messages = records
-            .map((record) => record.message.join(""))
+            .map(messageOf)
             .filter((message) =>
                 message.startsWith("Error page rendering failed: "),
             )

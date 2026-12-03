@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { isRuntimeObject } from "@darthcav/ts-utils/core"
-import FastifyAccepts from "@fastify/accepts"
 import FastifyCompress from "@fastify/compress"
 import FastifyCors, { type FastifyCorsOptions } from "@fastify/cors"
 import FastifyEtag from "@fastify/etag"
@@ -15,17 +14,12 @@ import FastifySwaggerUi from "@fastify/swagger-ui"
 import FastifyView from "@fastify/view"
 import Ejs from "ejs"
 import fastifyPlugin from "fastify-plugin"
-import { keycloakRealmUrl } from "../auth/keycloak.ts"
-import { definePlugin } from "../definePlugin.ts"
-import { matchAuthPaths, UNAUTHORIZED_MESSAGE } from "../hooks/authHook.ts"
-import resolveNodeEnv from "../nodeEnv.ts"
-import packageInfo from "../packageInfo.ts"
-import type {
-    AuthOptions,
-    KeycloakAuthConfig,
-    PluginEntry,
-    ServerLocals,
-} from "../types.ts"
+import { UNAUTHORIZED_MESSAGE } from "../hooks/authHook.ts"
+import type { PluginEntry, ServerLocals } from "../types.ts"
+import { definePlugin } from "../utils/definePlugin.ts"
+import omitUndefined from "../utils/omitUndefined.ts"
+import packageInfo from "../utils/packageInfo.ts"
+import resolveNodeEnv from "../utils/resolveNodeEnv.ts"
 import { errorResponse, SHARED_SCHEMAS, shareSchemas } from "./routeSchemas.ts"
 
 /**
@@ -40,39 +34,29 @@ export type DefaultPluginsOptions = {
      */
     locals: ServerLocals
     /**
-     * The authentication settings given to {@link createServer}; only
-     * `paths` is read. The operations of the routes that `auth.paths`
-     * protects get a `401` response in the OpenAPI document.
-     */
-    auth?: Pick<AuthOptions, "paths"> | undefined
-    /**
      * Optional base directory whose `src/` folder holds the `views/` and
-     * `public/` folders; defaults to the package's own `src/`.
+     * `public/` folders; defaults to the package's own `src/`. It must not be
+     * empty: leave it out for the default.
      * When `views/` holds a `layout.ejs`, every view renders inside it (the
      * view's HTML is the layout's `body`).
      */
-    baseDir?: string | undefined
-    /**
-     * Optional Keycloak configuration. When given, the OpenAPI document
-     * defines the realm's `openIdConnect` security scheme, and the
-     * operations of the routes that `auth.paths` protects require it.
-     */
-    keycloakAuth?: KeycloakAuthConfig | undefined
+    baseDir?: string
     /**
      * Options forwarded to `@fastify/cors`. Merged over a secure default of
      * `{ origin: false }`, which disables cross-origin requests (same-origin
      * only). To allow specific origins, set `cors: { origin: [...] }` with an
      * explicit allowlist; avoid `origin: true` (reflects every origin) in
-     * production.
+     * production. An option that a JavaScript caller sets to `undefined`
+     * (e.g. `origin: undefined`) keeps the default instead of erasing it.
      */
-    cors?: FastifyCorsOptions | undefined
+    cors?: FastifyCorsOptions
     /**
      * Whether to register Swagger UI (`/docs`) and the OpenAPI spec endpoints.
      * They publish the full endpoint map without authentication, so they
      * default to `false` when `nodeEnv` is `production`, and to `true`
      * otherwise.
      */
-    docs?: boolean | undefined
+    docs?: boolean
     /**
      * The runtime environment. `production` turns off the `docs` by
      * default, keeps the CSP's `upgrade-insecure-requests`, and sets the
@@ -80,7 +64,7 @@ export type DefaultPluginsOptions = {
      * page). Defaults to `NODE_ENV` when {@link defaultPlugins} is called,
      * trimmed (`development` when unset or empty).
      */
-    nodeEnv?: string | undefined
+    nodeEnv?: string
 }
 
 /** The tags of the OpenAPI document, in display order. */
@@ -138,31 +122,22 @@ const UNAUTHORIZED_RESPONSE = {
 }
 
 /**
- * Returns a `@fastify/swagger` `transform` that documents the bearer-token
- * check on the routes whose URL pattern matches `authPaths`, as the auth
- * hook decides: a `401` response and, when `withScheme` is set,
- * the `openIdConnect` security requirement.
+ * A `@fastify/swagger` `transform` that documents the bearer-token check
+ * on the routes whose `config.auth` is set, as the auth hook decides: a
+ * `401` response and the `bearerAuth` security requirement.
  */
-function documentAuth(
-    authPaths: readonly string[],
-    withScheme: boolean,
-): SwaggerTransform {
-    const isProtected = matchAuthPaths(authPaths)
-    return ({ schema, url, route }) => {
-        if (!isProtected(route.url)) {
-            return { schema, url }
-        }
-        const response = isRuntimeObject(schema?.response)
-            ? schema.response
-            : {}
-        return {
-            url,
-            schema: {
-                ...schema,
-                ...(withScheme ? { security: [{ openIdConnect: [] }] } : {}),
-                response: { ...response, 401: UNAUTHORIZED_RESPONSE },
-            },
-        }
+const documentAuth: SwaggerTransform = ({ schema, url, route }) => {
+    if (!route.config?.auth) {
+        return { schema, url }
+    }
+    const response = isRuntimeObject(schema?.response) ? schema.response : {}
+    return {
+        url,
+        schema: {
+            ...schema,
+            security: [{ bearerAuth: [] }],
+            response: { ...response, 401: UNAUTHORIZED_RESPONSE },
+        },
     }
 }
 
@@ -170,52 +145,41 @@ function documentAuth(
  * The `@fastify/swagger` options: a document built from the route schemas
  * (dynamic mode), with `info` from `locals.pkg` (`name` as the title,
  * `description`, and `version`), the
- * `HEAD` routes, and the bearer-token check of the routes that
- * `auth.paths` protects.
+ * `HEAD` routes, and the bearer-token check of the routes whose
+ * `config.auth` is set.
  */
 function swaggerOptions({
     locals,
-    auth,
-    keycloakAuth,
 }: DefaultPluginsOptions): FastifyDynamicSwaggerOptions {
     // The document describes the running server, like /health does.
     const { name, description, version } = packageInfo(locals.pkg)
-    const authPaths = auth?.paths ?? []
     return {
         mode: "dynamic",
         openapi: {
             openapi: "3.1.0",
             info: {
                 title: name ?? "API",
-                ...(description === undefined ? {} : { description }),
+                ...omitUndefined({ description }),
                 version: version ?? "0.0.0",
             },
             tags: API_TAGS,
             components: {
-                schemas: SHARED_SCHEMAS,
-                ...(keycloakAuth
-                    ? {
-                          securitySchemes: {
-                              openIdConnect: {
-                                  type: "openIdConnect",
-                                  openIdConnectUrl: `${keycloakRealmUrl(keycloakAuth)}/.well-known/openid-configuration`,
-                              },
-                          },
-                      }
-                    : {}),
+                // A copy, so a caller's change stays in its own options.
+                schemas: structuredClone(SHARED_SCHEMAS),
+                securitySchemes: {
+                    bearerAuth: { type: "http", scheme: "bearer" },
+                },
             },
         },
         exposeHeadRoutes: true,
         transformObject: shareSchemas,
-        ...(authPaths.length > 0
-            ? { transform: documentAuth(authPaths, keycloakAuth !== undefined) }
-            : {}),
+        transform: documentAuth,
     }
 }
 
 /**
  * Builds the default plugin map for use with {@link createServer}, in this order:
- * `@fastify/accepts`, `@fastify/compress` (compresses responses; decompresses
+ * `@fastify/compress` (compresses responses; decompresses
  * `gzip` and `deflate` request bodies only on routes that set
  * `decompress: {}`), `@fastify/cors` (same-origin
  * only unless `opts.cors` says otherwise), `@fastify/etag`,
@@ -227,34 +191,45 @@ function swaggerOptions({
  * `layout.ejs` when the folder has one), `@fastify/static` (`src/public/`,
  * without dotfiles), and,
  * when `opts.docs` is enabled, `@fastify/swagger` and `@fastify/swagger-ui`
- * (`/docs`, with its own CSP).
+ * (`/docs`, with its own CSP). `@fastify/accepts` is not in the map:
+ * {@link createServer} always registers it.
  *
  * With `opts.docs` enabled, `@fastify/swagger` builds the OpenAPI 3.1
  * document from the route schemas (dynamic mode), so routes added by the
  * caller appear in it too; a route with `schema: { hide: true }` is left
  * out. Its `info.version` is `locals.pkg.version` (when it is a string,
- * `0.0.0` otherwise). The operations of the routes that `opts.auth.paths`
- * protects get a `401` response, and, with `opts.keycloakAuth`, the
- * `openIdConnect` security scheme of the realm.
+ * `0.0.0` otherwise). The operations of the routes whose `config.auth` is
+ * set get a `401` response and the `bearerAuth` security requirement
+ * (the HTTP `bearer` scheme of `components.securitySchemes`).
+ *
+ * Each call returns new plugin options, with its own copy of the shared
+ * `components.schemas`: changing the options of one map leaves other maps,
+ * and the servers built from them, as they are.
  *
  * @param opts - The plugin options; see {@link DefaultPluginsOptions}.
  * @returns A `Map` of plugin names to plugin entries, suitable for passing as
  *   the `plugins` field of {@link ServerOptions}.
+ * @throws {TypeError} When `opts.baseDir` is an empty string.
  */
 export default function defaultPlugins(
     opts: DefaultPluginsOptions,
 ): Map<string, PluginEntry> {
     const { locals, baseDir } = opts
+    if (baseDir === "") {
+        // Most likely an unset setting: fail instead of serving other files.
+        throw new TypeError(
+            "defaultPlugins() got an empty baseDir: leave it out to use the package's own views and static files",
+        )
+    }
     const production = resolveNodeEnv(opts.nodeEnv) === "production"
     const docs = opts.docs ?? !production
     const plugins = new Map<string, PluginEntry>()
     // The package ships its views and static assets in src/
     // (see "files" in package.json). This module runs from src/defaults/ or,
     // once built, from dist/defaults/: two levels up is the package root.
-    const srcDir = join(baseDir || join(import.meta.dirname, "..", ".."), "src")
+    const srcDir = join(baseDir ?? join(import.meta.dirname, "..", ".."), "src")
     const viewsDir = join(srcDir, "views")
 
-    plugins.set("@fastify/accepts", definePlugin(FastifyAccepts))
     // Response compression stays global. Request decompression is opt-in
     // per route (`decompress: {}`): bodyLimit does not bound inflation, so
     // routes that never read a body (the CORS preflight, static files)
@@ -269,7 +244,10 @@ export default function defaultPlugins(
     )
     plugins.set(
         "@fastify/cors",
-        definePlugin(FastifyCors, { origin: false, ...opts.cors }),
+        definePlugin(FastifyCors, {
+            origin: false,
+            ...omitUndefined(opts.cors ?? {}),
+        }),
     )
     plugins.set(
         "@fastify/etag",

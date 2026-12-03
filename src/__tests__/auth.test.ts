@@ -1,53 +1,69 @@
-import { deepEqual, equal, match, ok, throws } from "node:assert/strict"
+import {
+    deepEqual,
+    equal,
+    match,
+    ok,
+    rejects,
+    throws,
+} from "node:assert/strict"
 import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
-import type { FastifyInstance } from "fastify"
+import { getLogger, type LogRecord, reset } from "@logtape/logtape"
+import type { FastifyInstance, FastifyPluginAsync } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
-import { createAuthHook } from "../hooks/authHook.ts"
+import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
 import { createServer } from "../server.ts"
 import type { TokenVerifier } from "../types.ts"
-import { isErrorBody, isMessageBody, readJson, startServer } from "./helpers.ts"
+import {
+    captureLogs,
+    isErrorBody,
+    isMessageBody,
+    messageOf,
+    readJson,
+    startServer,
+} from "./helpers.ts"
 
-/** A verifier that rejects every token. */
-const denyAllTokens = async (): Promise<undefined> => undefined
+const locals = {
+    pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
+}
 
-suite("auth [HTTP] with auth.paths=['/api/**'] and mock verifyToken", () => {
-    const testLogger = getDummyLogger()
-
-    const locals = {
-        pkg: {
-            name: "ts-http-server",
-            version: "0.0.0",
-            description: "Test",
-        },
-    }
-
+suite("auth [HTTP] with config.auth routes and a mock verifyToken", () => {
     let base: string
     let server: FastifyInstance
+    /** The tokens the verifier got, in order. */
+    const verified: string[] = []
 
     before(async () => {
-        const plugins = defaultPlugins({ locals })
-        // Mock verifyToken: accepts only "Bearer test-token"
-        const verifyToken: TokenVerifier = async (authorizationHeader) =>
-            authorizationHeader === "Bearer test-token"
-                ? { sub: "test-user" }
-                : undefined
+        // Accepts only "test-token".
+        const verifyToken: TokenVerifier = async (token) => {
+            verified.push(token)
+            return token === "test-token" ? { sub: "test-user" } : undefined
+        }
 
         ;({ server, base } = await startServer({
-            logger: testLogger,
+            logger: getDummyLogger(),
             locals,
-            auth: { paths: ["/api/**"], verifyToken },
-            plugins,
+            verifyToken,
+            plugins: defaultPlugins({ locals }),
             routes: defaultRoutes()
-                .set("DOT_SEGMENT", {
+                .set("PRIVATE", {
                     method: "GET",
-                    url: "/api/.well-known/thing",
+                    url: "/api/private",
+                    exposeHeadRoute: true,
+                    config: { auth: true },
                     handler: async () => ({ reached: true }),
+                })
+                .set("PRIVATE_405", {
+                    method: ["DELETE", "OPTIONS"],
+                    url: "/api/private",
+                    config: { auth: true },
+                    handler: createMethodNotAllowedHandler(["GET", "HEAD"]),
                 })
                 .set("CLAIMS", {
                     method: "GET",
                     url: "/api/claims",
+                    config: { auth: true },
                     handler: async (request) => ({
                         claims: request.tokenClaims,
                     }),
@@ -62,6 +78,7 @@ suite("auth [HTTP] with auth.paths=['/api/**'] and mock verifyToken", () => {
                 .set("VALIDATED_BODY", {
                     method: "POST",
                     url: "/api/items",
+                    config: { auth: true },
                     schema: {
                         body: {
                             type: "object",
@@ -78,79 +95,62 @@ suite("auth [HTTP] with auth.paths=['/api/**'] and mock verifyToken", () => {
         await server.close()
     })
 
-    test("GET /api/ without Authorization → 401 Unauthorized", async () => {
-        const res = await fetch(`${base}/api/`, {
+    test("without Authorization → 401 with a bare Bearer challenge", async () => {
+        const res = await fetch(`${base}/api/private`, {
             headers: { accept: "application/json" },
         })
         const body = await readJson(res, isErrorBody)
         equal(res.status, 401)
-        equal(res.headers.get("www-authenticate"), 'Bearer realm="api"')
+        equal(res.headers.get("www-authenticate"), "Bearer")
         match(res.headers.get("content-type") ?? "", /application\/json/)
         equal(body.statusCode, 401)
         equal(body.error, "Unauthorized")
+        equal(body.message, "Missing or invalid bearer token")
     })
 
-    test("GET /api/ with invalid Authorization → 401 Unauthorized", async () => {
-        const res = await fetch(`${base}/api/`, {
-            headers: {
-                accept: "application/json",
-                authorization: "Bearer wrong-token",
-            },
-        })
-        equal(res.status, 401)
-        equal(
-            res.headers.get("www-authenticate"),
-            'Bearer realm="api", error="invalid_token"',
-        )
-    })
-
-    test("GET /api/ with a lowercase bearer scheme → 401 with invalid_token", async () => {
-        const res = await fetch(`${base}/api/`, {
-            headers: { authorization: "bearer wrong-token" },
+    test("with a rejected token → 401 with invalid_token", async () => {
+        const res = await fetch(`${base}/api/private`, {
+            headers: { authorization: "Bearer wrong-token" },
         })
         await res.text()
         equal(res.status, 401)
         equal(
             res.headers.get("www-authenticate"),
-            'Bearer realm="api", error="invalid_token"',
+            'Bearer error="invalid_token"',
         )
     })
 
-    test("GET /api/ with Basic credentials → 401 without an error code", async () => {
-        const res = await fetch(`${base}/api/`, {
-            headers: { authorization: "Basic dXNlcjpwYXNz" },
-        })
-        await res.text()
-        equal(res.status, 401)
-        equal(res.headers.get("www-authenticate"), 'Bearer realm="api"')
+    test("passes the verifier the token alone, read with the scheme in any letter case", async () => {
+        for (const authorization of [
+            "Bearer test-token",
+            "bearer test-token",
+            "BEARER  test-token",
+        ]) {
+            verified.length = 0
+            const res = await fetch(`${base}/api/private`, {
+                headers: { authorization },
+            })
+            deepEqual(await res.json(), { reached: true }, authorization)
+            deepEqual(verified, ["test-token"], authorization)
+        }
     })
 
-    test("GET /api/ with the Bearer scheme but no single token → 401 without an error code", async () => {
-        for (const authorization of ["Bearer", "Bearer ", "Bearer a b"]) {
-            const res = await fetch(`${base}/api/`, {
+    test("without bearer credentials → 401 without an error code or a verifier call", async () => {
+        verified.length = 0
+        for (const authorization of [
+            "Basic dXNlcjpwYXNz",
+            "Bearer",
+            "Bearer ",
+            "Bearer a b",
+        ]) {
+            const res = await fetch(`${base}/api/private`, {
                 headers: { authorization },
             })
             await res.text()
             equal(res.status, 401, authorization)
-            equal(
-                res.headers.get("www-authenticate"),
-                'Bearer realm="api"',
-                authorization,
-            )
+            equal(res.headers.get("www-authenticate"), "Bearer", authorization)
         }
-    })
-
-    test("GET /api/ with valid Authorization → 200 welcome message", async () => {
-        const res = await fetch(`${base}/api/`, {
-            headers: {
-                accept: "application/json",
-                authorization: "Bearer test-token",
-            },
-        })
-        const body = await readJson(res, isMessageBody)
-        equal(res.status, 200)
-        match(res.headers.get("content-type") ?? "", /application\/json/)
-        ok(typeof body.message === "string")
+        deepEqual(verified, [])
     })
 
     test("a protected handler reads the claims as request.tokenClaims", async () => {
@@ -167,11 +167,34 @@ suite("auth [HTTP] with auth.paths=['/api/**'] and mock verifyToken", () => {
         deepEqual(await res.json(), { hasClaims: false })
     })
 
-    test("OPTIONS /api/ → 401 without a token, 405 with one", async () => {
-        const anonymous = await fetch(`${base}/api/`, { method: "OPTIONS" })
+    test("the routes without config.auth stay public", async () => {
+        const res = await fetch(`${base}/api/`, {
+            headers: { accept: "application/json" },
+        })
+        const body = await readJson(res, isMessageBody)
+        equal(res.status, 200)
+        ok(body.message.startsWith("Welcome"))
+    })
+
+    test("the HEAD route of a protected GET route is protected too", async () => {
+        const anonymous = await fetch(`${base}/api/private`, {
+            method: "HEAD",
+        })
+        equal(anonymous.status, 401)
+        const res = await fetch(`${base}/api/private`, {
+            method: "HEAD",
+            headers: { authorization: "Bearer test-token" },
+        })
+        equal(res.status, 200)
+    })
+
+    test("OPTIONS on a protected 405 route → 401 without a token, 405 with one", async () => {
+        const anonymous = await fetch(`${base}/api/private`, {
+            method: "OPTIONS",
+        })
         await anonymous.text()
         equal(anonymous.status, 401)
-        const res = await fetch(`${base}/api/`, {
+        const res = await fetch(`${base}/api/private`, {
             method: "OPTIONS",
             headers: { authorization: "Bearer test-token" },
         })
@@ -180,32 +203,7 @@ suite("auth [HTTP] with auth.paths=['/api/**'] and mock verifyToken", () => {
         equal(res.headers.get("allow"), "GET, HEAD")
     })
 
-    test("DELETE /api/ with valid Authorization → 405 Method Not Allowed", async () => {
-        const res = await fetch(`${base}/api/`, {
-            method: "DELETE",
-            headers: { authorization: "Bearer test-token" },
-        })
-        equal(res.status, 405)
-        equal(res.headers.get("allow"), "GET, HEAD")
-    })
-
-    test("GET /api/.well-known/thing without Authorization → 401 (dot segment)", async () => {
-        const res = await fetch(`${base}/api/.well-known/thing`, {
-            headers: { accept: "application/json" },
-        })
-        await res.text()
-        equal(res.status, 401)
-    })
-
-    test("GET /api/.well-known/thing with valid Authorization → 200", async () => {
-        const res = await fetch(`${base}/api/.well-known/thing`, {
-            headers: { authorization: "Bearer test-token" },
-        })
-        deepEqual(await res.json(), { reached: true })
-        equal(res.status, 200)
-    })
-
-    test("POST /api/items without Authorization → 401 before the body is parsed or validated", async () => {
+    test("POST without Authorization → 401 before the body is parsed or validated", async () => {
         for (const body of ["{not json", "{}"]) {
             const res = await fetch(`${base}/api/items`, {
                 method: "POST",
@@ -217,11 +215,11 @@ suite("auth [HTTP] with auth.paths=['/api/**'] and mock verifyToken", () => {
             })
             await res.text()
             equal(res.status, 401, body)
-            equal(res.headers.get("www-authenticate"), 'Bearer realm="api"')
+            equal(res.headers.get("www-authenticate"), "Bearer")
         }
     })
 
-    test("POST /api/items with valid Authorization → the body is validated", async () => {
+    test("POST with a valid token → the body is validated", async () => {
         const headers = {
             accept: "application/json",
             authorization: "Bearer test-token",
@@ -243,184 +241,12 @@ suite("auth [HTTP] with auth.paths=['/api/**'] and mock verifyToken", () => {
         equal(valid.status, 200)
     })
 
-    test("GET /api/missing without Authorization → 404 (no route to protect)", async () => {
+    test("a request no route matches → 404 without a token check", async () => {
         const res = await fetch(`${base}/api/missing`, {
             headers: { accept: "application/json" },
         })
         await res.text()
         equal(res.status, 404)
-    })
-
-    test("GET / without Authorization → 200 (non-protected path)", async () => {
-        const res = await fetch(`${base}/`, {
-            headers: { accept: "text/html" },
-        })
-        equal(res.status, 200)
-    })
-})
-
-suite("auth [HTTP] with auth.paths and a custom auth.realm", () => {
-    const testLogger = getDummyLogger()
-
-    const locals = {
-        pkg: {
-            name: "ts-http-server",
-            version: "0.0.0",
-            description: "Test",
-        },
-    }
-
-    let base: string
-    let server: FastifyInstance
-
-    before(async () => {
-        const plugins = defaultPlugins({ locals })
-        ;({ server, base } = await startServer({
-            logger: testLogger,
-            locals,
-            auth: {
-                paths: ["/api/**"],
-                realm: 'my "quoted" \\ realm',
-                verifyToken: denyAllTokens,
-            },
-            plugins,
-            routes: defaultRoutes(),
-        }))
-    })
-
-    after(async () => {
-        await server.close()
-    })
-
-    test("GET /api/ without Authorization → 401 with the custom realm, escaped", async () => {
-        const res = await fetch(`${base}/api/`, {
-            headers: { accept: "application/json" },
-        })
-        equal(res.status, 401)
-        equal(
-            res.headers.get("www-authenticate"),
-            'Bearer realm="my \\"quoted\\" \\\\ realm"',
-        )
-    })
-
-    test("createAuthHook rejects a realm a header cannot carry", () => {
-        for (const realm of ["a\nb", "a\x00b", "a\u{20ac}b"]) {
-            throws(
-                () =>
-                    createAuthHook({
-                        paths: ["/api/**"],
-                        realm,
-                        verifyToken: denyAllTokens,
-                    }),
-                /The auth realm holds a character an HTTP header cannot carry/,
-            )
-        }
-        // Latin-1 letters are fine.
-        createAuthHook({
-            paths: ["/api/**"],
-            realm: "Zürich",
-            verifyToken: denyAllTokens,
-        })
-    })
-})
-
-suite("auth [HTTP] with auth.paths=['/**']", () => {
-    const locals = {
-        pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
-    }
-
-    let base: string
-    let server: FastifyInstance
-
-    before(async () => {
-        ;({ server, base } = await startServer({
-            locals,
-            auth: {
-                paths: ["/**"],
-                verifyToken: async (header) =>
-                    header === "Bearer test-token" ? {} : undefined,
-            },
-            plugins: defaultPlugins({ locals, docs: false }),
-            routes: defaultRoutes(),
-        }))
-    })
-
-    after(async () => {
-        await server.close()
-    })
-
-    // The globs match route patterns: @fastify/static serves src/public/
-    // through its "/*" route, so "/**" protects the assets of the pages too.
-    test("protects the pages, /health, and the static assets", async () => {
-        for (const path of [
-            "/",
-            "/health",
-            "/favicon.ico",
-            "/js/color-mode.js",
-            "/vendor/bootstrap/bootstrap.min.css",
-            "/missing.txt",
-        ]) {
-            const res = await fetch(`${base}${path}`)
-            await res.text()
-            equal(res.status, 401, path)
-        }
-        const res = await fetch(`${base}/js/color-mode.js`, {
-            headers: { authorization: "Bearer test-token" },
-        })
-        await res.text()
-        equal(res.status, 200)
-    })
-
-    test("a request no route matches → 404 without a token check", async () => {
-        // @fastify/static answers GET and HEAD only.
-        const res = await fetch(`${base}/missing.txt`, { method: "POST" })
-        await res.text()
-        equal(res.status, 404)
-    })
-})
-
-suite("auth [HTTP] without auth (auth disabled)", () => {
-    const testLogger = getDummyLogger()
-
-    const locals = {
-        pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
-    }
-
-    let base: string
-    let server: FastifyInstance
-
-    before(async () => {
-        const plugins = defaultPlugins({ locals })
-
-        ;({ server, base } = await startServer({
-            logger: testLogger,
-            locals,
-            plugins,
-            routes: defaultRoutes(),
-        }))
-    })
-
-    after(async () => {
-        await server.close()
-    })
-
-    test("GET /api/ without Authorization → 200 (auth disabled)", async () => {
-        const res = await fetch(`${base}/api/`, {
-            headers: { accept: "application/json" },
-        })
-        const body = await readJson(res, isMessageBody)
-        equal(res.status, 200)
-        ok(typeof body.message === "string")
-    })
-
-    test("GET /api/ with any Authorization → 200 (auth disabled)", async () => {
-        const res = await fetch(`${base}/api/`, {
-            headers: {
-                accept: "application/json",
-                authorization: "Bearer anything",
-            },
-        })
-        equal(res.status, 200)
     })
 })
 
@@ -431,10 +257,7 @@ suite("auth with a verifier returning something other than claims", () => {
             const server = createServer({
                 logger: getDummyLogger(),
                 locals: {},
-                auth: {
-                    paths: ["/**"],
-                    verifyToken: async () => JSON.parse(value),
-                },
+                verifyToken: async () => JSON.parse(value),
                 plugins: new Map(),
                 routes: new Map([
                     [
@@ -442,6 +265,7 @@ suite("auth with a verifier returning something other than claims", () => {
                         {
                             method: "GET",
                             url: "/private",
+                            config: { auth: true },
                             handler: async () => ({ reached: true }),
                         },
                     ],
@@ -454,6 +278,234 @@ suite("auth with a verifier returning something other than claims", () => {
                 headers: { authorization: "Bearer anything" },
             })
             equal(res.statusCode, 401)
+            equal(
+                res.headers["www-authenticate"],
+                'Bearer error="invalid_token"',
+            )
         })
     }
+})
+
+suite("auth without verifyToken", () => {
+    const message =
+        /^Error: createServer\(\) got no verifyToken, but the route GET \/private requires a token \(config\.auth or authPaths\)$/
+
+    test("a route that sets config.auth fails the startup", async (t) => {
+        const server = createServer({
+            logger: getDummyLogger(),
+            locals: {},
+            plugins: new Map(),
+            routes: new Map([
+                [
+                    "PRIVATE",
+                    {
+                        method: "GET",
+                        url: "/private",
+                        config: { auth: true },
+                        handler: async () => ({ reached: true }),
+                    },
+                ],
+            ]),
+        })
+        t.after(() => server.close())
+        await rejects(async () => server.ready(), message)
+    })
+
+    test("so does a route that a plugin adds", async (t) => {
+        const plugin: FastifyPluginAsync = async (fastify) => {
+            fastify.get("/private", { config: { auth: true } }, async () => ({
+                reached: true,
+            }))
+        }
+        const server = createServer({
+            logger: getDummyLogger(),
+            locals: {},
+            plugins: new Map([["private", { plugin }]]),
+            routes: new Map(),
+        })
+        t.after(() => server.close())
+        await rejects(async () => server.ready(), message)
+    })
+
+    test("routes without config.auth are served", async (t) => {
+        const server = createServer({
+            logger: getDummyLogger(),
+            locals: {},
+            plugins: new Map(),
+            routes: new Map([
+                [
+                    "PUBLIC",
+                    {
+                        method: "GET",
+                        url: "/public",
+                        config: { auth: false },
+                        handler: async (request) => ({
+                            hasClaims: request.tokenClaims !== undefined,
+                        }),
+                    },
+                ],
+            ]),
+        })
+        t.after(() => server.close())
+        const res = await server.inject({
+            url: "/public",
+            headers: { authorization: "Bearer anything" },
+        })
+        deepEqual(res.json(), { hasClaims: false })
+    })
+})
+
+suite("auth [HTTP] with authPaths", () => {
+    let base: string
+    let server: FastifyInstance
+    const records: LogRecord[] = []
+
+    before(async () => {
+        await captureLogs(records, "info")
+        const verifyToken: TokenVerifier = async (token) =>
+            token === "test-token" ? { sub: "test-user" } : undefined
+        const plugin: FastifyPluginAsync = async (fastify) => {
+            fastify.get("/api/plugin", async () => ({ reached: true }))
+        }
+        const prefixed: FastifyPluginAsync = async (fastify) => {
+            fastify.get("/items", async () => ({ reached: true }))
+            // Served at /v2 and /v2/, with one onRoute call.
+            fastify.get("/", async () => ({ reached: true }))
+        }
+        const plugins = defaultPlugins({ locals })
+            .set("plugin", { plugin })
+            .set("prefixed", { plugin: prefixed, opts: { prefix: "/v2" } })
+        ;({ server, base } = await startServer({
+            logger: getLogger(["auth-paths-test"]),
+            locals,
+            verifyToken,
+            authPaths: ["/api/*", "/health", "/v2/*"],
+            plugins,
+            routes: defaultRoutes().set("ITEM", {
+                method: "GET",
+                url: "/api/items/:id",
+                handler: async (request) => ({ claims: request.tokenClaims }),
+            }),
+        }))
+    })
+
+    after(async () => {
+        await server.close()
+        await reset()
+    })
+
+    test("protects the routes of an exact URL or a prefix, plugin routes included", async () => {
+        for (const [method, path] of [
+            ["GET", "/api/"],
+            ["OPTIONS", "/api/"],
+            ["GET", "/api/items/1"],
+            ["GET", "/api/plugin"],
+            ["GET", "/v2/items"],
+            ["GET", "/v2"],
+            ["GET", "/v2/"],
+            ["HEAD", "/v2/"],
+            ["GET", "/health"],
+            ["HEAD", "/health"],
+            ["OPTIONS", "/health"],
+        ] as const) {
+            const res = await fetch(`${base}${path}`, { method })
+            equal(res.status, 401, `${method} ${path}`)
+            equal(res.headers.get("www-authenticate"), "Bearer")
+        }
+        const res = await fetch(`${base}/api/items/1`, {
+            headers: { authorization: "Bearer test-token" },
+        })
+        deepEqual(await res.json(), { claims: { sub: "test-user" } })
+    })
+
+    test("leaves the other routes public", async () => {
+        for (const path of ["/", "/favicon.ico"]) {
+            equal((await fetch(`${base}${path}`)).status, 200, path)
+        }
+    })
+
+    test("logs the URLs of the protected routes once ready", () => {
+        const logged = records.map(messageOf)
+        const line = logged.find((message) =>
+            message.startsWith("Routes requiring a token (authPaths): "),
+        )
+        ok(line, logged.join("\n"))
+        for (const url of [
+            "/api/",
+            "/api/items/:id",
+            "/api/plugin",
+            "/v2/items",
+            "/v2",
+            "/health",
+        ]) {
+            ok(line.split(": ")[1]?.split(", ").includes(url), url)
+        }
+        ok(!line.includes("/docs"))
+    })
+})
+
+suite("auth with invalid or unused authPaths", () => {
+    /** Creates a server with `authPaths` and one `/private` route. */
+    function serverWith(
+        authPaths: readonly string[],
+        verifyToken?: TokenVerifier,
+    ): FastifyInstance {
+        return createServer({
+            logger: getDummyLogger(),
+            locals: {},
+            ...(verifyToken ? { verifyToken } : {}),
+            authPaths,
+            plugins: new Map(),
+            routes: new Map([
+                [
+                    "PRIVATE",
+                    {
+                        method: "GET",
+                        url: "/private",
+                        handler: async () => ({ reached: true }),
+                    },
+                ],
+            ]),
+        })
+    }
+    const verifyToken: TokenVerifier = async () => ({ sub: "x" })
+
+    test("throws for an entry that is not a route URL or a prefix ending in *", () => {
+        for (const entry of ["", "*", "private", "/a*b", "/a**", " /private"]) {
+            throws(
+                () => serverWith([entry], verifyToken),
+                new RegExp(
+                    `^Error: createServer\\(\\) got an authPaths entry that is neither a route URL nor a prefix ending in \\*: ${RegExp.escape(entry)}$`,
+                ),
+                JSON.stringify(entry),
+            )
+        }
+    })
+
+    test("an entry that matches no route fails the startup", async (t) => {
+        const server = serverWith(
+            ["/private", "/privat", "/public/*"],
+            verifyToken,
+        )
+        t.after(() => server.close())
+        await rejects(
+            async () => server.ready(),
+            /^Error: createServer\(\) got authPaths entries that match no route: \/privat, \/public\/\*$/,
+        )
+    })
+
+    test("a route it protects fails the startup without verifyToken", async (t) => {
+        const server = serverWith(["/priv*"])
+        t.after(() => server.close())
+        await rejects(
+            async () => server.ready(),
+            /^Error: createServer\(\) got no verifyToken, but the route GET \/private requires a token \(config\.auth or authPaths\)$/,
+        )
+    })
+
+    test("an empty list protects nothing", async (t) => {
+        const server = serverWith([])
+        t.after(() => server.close())
+        equal((await server.inject({ url: "/private" })).statusCode, 200)
+    })
 })

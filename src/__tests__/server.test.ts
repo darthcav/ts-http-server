@@ -1,15 +1,27 @@
-import { deepEqual, equal, ok, rejects } from "node:assert/strict"
+import {
+    deepEqual,
+    equal,
+    match,
+    ok,
+    rejects,
+    throws,
+} from "node:assert/strict"
 import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import { isBoolean } from "@darthcav/ts-utils/core"
 import FastifyAccepts from "@fastify/accepts"
 import FastifyHelmet from "@fastify/helmet"
 import { badRequest, internal } from "@hapi/boom"
-import type { FastifyInstance, RouteOptions } from "fastify"
+import type {
+    FastifyBaseLogger,
+    FastifyInstance,
+    FastifyServerOptions,
+    RouteOptions,
+} from "fastify"
 import fastifyPlugin from "fastify-plugin"
-import { definePlugin } from "../definePlugin.ts"
 import { createServer } from "../server.ts"
 import type { PluginEntry } from "../types.ts"
+import { definePlugin } from "../utils/definePlugin.ts"
 import { isErrorBody, readJson, shape, startServer } from "./helpers.ts"
 
 /** The JSON body of the test routes. */
@@ -25,9 +37,7 @@ const testLogger = getDummyLogger()
 // Minimal plugins and routes (no EJS/static required)
 // ---------------------------------------------------------------------------
 
-const plugins = new Map<string, PluginEntry>([
-    ["@fastify/accepts", definePlugin(FastifyAccepts)],
-])
+const plugins = new Map<string, PluginEntry>()
 
 const routes = new Map<string, RouteOptions>([
     [
@@ -131,6 +141,41 @@ suite("createServer [HTTP]", () => {
 
     test("caps the connections at 10000 by default", () => {
         equal(server.server.maxConnections, 10_000)
+    })
+
+    test("rejects a maxConnections that is not an integer from 1 or Infinity", () => {
+        // Node drops every connection for 0 or -1, and sets no limit for NaN.
+        for (const maxConnections of [0, -1, Number.NaN, 1.5]) {
+            throws(
+                () =>
+                    createServer({
+                        logger: testLogger,
+                        locals: {},
+                        plugins: [],
+                        routes: [],
+                        maxConnections,
+                    }),
+                {
+                    name: "RangeError",
+                    message: `maxConnections must be an integer from 1, or Infinity for no limit: ${maxConnections}`,
+                },
+                String(maxConnections),
+            )
+        }
+    })
+
+    test("accepts a maxConnections of 1 or Infinity", async () => {
+        for (const maxConnections of [1, Number.POSITIVE_INFINITY]) {
+            const instance = createServer({
+                logger: testLogger,
+                locals: {},
+                plugins: [],
+                routes: [],
+                maxConnections,
+            })
+            equal(instance.server.maxConnections, maxConnections)
+            await instance.close()
+        }
     })
 
     test("applies the request timeout of defaultFastifyOptions", () => {
@@ -279,7 +324,6 @@ suite("createServer plugin onRoute hooks [HTTP]", () => {
             logger: testLogger,
             maxConnections: 100,
             plugins: new Map<string, PluginEntry>([
-                ["@fastify/accepts", definePlugin(FastifyAccepts)],
                 ["@fastify/helmet", definePlugin(FastifyHelmet)],
                 ["tagRoutes", definePlugin(tagRoutes)],
             ]),
@@ -360,5 +404,142 @@ suite("createServer without listening", () => {
         await rejects(second.listen({ host: "localhost", port }), {
             code: "EADDRINUSE",
         })
+    })
+
+    test("registers @fastify/accepts without it in plugins", async (t) => {
+        const server = createServer({
+            logger: testLogger,
+            locals: {},
+            plugins: new Map(),
+            routes: new Map(),
+        })
+        t.after(() => server.close())
+        await server.ready()
+        equal(server.hasRequestDecorator("accepts"), true)
+    })
+
+    test("rejects plugins that list @fastify/accepts", () => {
+        throws(
+            () =>
+                createServer({
+                    logger: testLogger,
+                    locals: {},
+                    plugins: new Map([
+                        ["accepts", definePlugin(FastifyAccepts)],
+                    ]),
+                    routes: new Map(),
+                }),
+            {
+                message:
+                    'createServer() registers @fastify/accepts itself: remove the "accepts" plugin',
+            },
+        )
+    })
+
+    test("a route Fastify refuses rejects ready() at once", async (t) => {
+        const route: RouteOptions = {
+            method: "GET",
+            url: "/twice",
+            handler: async () => ({ ok: true }),
+        }
+        const server = createServer({
+            logger: testLogger,
+            locals: {},
+            plugins: [],
+            routes: [
+                ["FIRST", route],
+                ["SECOND", route],
+            ],
+        })
+        t.after(() => server.close())
+        // The error of fastify.route() itself, not the timeout of avvio
+        // (AVV_ERR_READY_TIMEOUT after 10 s).
+        await rejects(async () => server.ready(), {
+            code: "FST_ERR_DUPLICATED_ROUTE",
+        })
+    })
+})
+
+// ---------------------------------------------------------------------------
+// fastifyOptions: an option set to undefined keeps the default
+// ---------------------------------------------------------------------------
+
+/** A Fastify logger that records the string messages logged at info. */
+function captureInfo(lines: string[]): FastifyBaseLogger {
+    const ignore = (): void => {}
+    const logger: FastifyBaseLogger = {
+        level: "info",
+        info: (...args: unknown[]): void => {
+            const message = args.find((arg) => typeof arg === "string")
+            if (typeof message === "string") {
+                lines.push(message)
+            }
+        },
+        debug: ignore,
+        error: ignore,
+        warn: ignore,
+        fatal: ignore,
+        trace: ignore,
+        silent: ignore,
+        child: () => logger,
+    }
+    return logger
+}
+
+suite("createServer — fastifyOptions", () => {
+    const create = (fastifyOptions: FastifyServerOptions): FastifyInstance =>
+        createServer({
+            logger: testLogger,
+            locals: {},
+            plugins,
+            routes,
+            fastifyOptions,
+        })
+
+    // A JavaScript caller can set an option to undefined, which the types of
+    // FastifyServerOptions reject under exactOptionalPropertyTypes.
+    test("keeps the defaults of the options set to undefined", async (t) => {
+        // @ts-expect-error an option set to undefined, as JavaScript allows
+        const server = create({
+            requestTimeout: undefined,
+            genReqId: undefined,
+            trustProxy: undefined,
+        })
+        t.after(() => server.close())
+        const ids: string[] = []
+        server.addHook("onRequest", async (request) => {
+            ids.push(request.id)
+        })
+        equal((await server.inject("/")).statusCode, 200)
+        equal(server.server.requestTimeout, 120_000)
+        // The randomUUID() of defaultFastifyOptions, not Fastify's req-1.
+        match(
+            ids[0] ?? "",
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+        )
+    })
+
+    test("keeps Fastify's own request logging off for logController: undefined", async (t) => {
+        const lines: string[] = []
+        // @ts-expect-error an option set to undefined, as JavaScript allows
+        const server = create({
+            loggerInstance: captureInfo(lines),
+            logController: undefined,
+        })
+        t.after(() => server.close())
+        equal((await server.inject("/")).statusCode, 200)
+        deepEqual(
+            lines.filter((line) =>
+                /^(incoming request|request completed)$/.test(line),
+            ),
+            [],
+        )
+    })
+
+    test("lets a defined value replace a default, 0 included", async (t) => {
+        const server = create({ requestTimeout: 0 })
+        t.after(() => server.close())
+        await server.ready()
+        equal(server.server.requestTimeout, 0)
     })
 })

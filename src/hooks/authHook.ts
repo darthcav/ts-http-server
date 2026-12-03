@@ -1,10 +1,6 @@
-import { validateHeaderValue } from "node:http"
-import { unauthorized } from "@hapi/boom"
+import { type Boom, unauthorized } from "@hapi/boom"
 import type { FastifyReply, FastifyRequest } from "fastify"
-import picomatch from "picomatch"
-import bearerToken from "../auth/bearerToken.ts"
-import quotedString from "../quotedString.ts"
-import type { AuthOptions } from "../types.ts"
+import type { TokenVerifier } from "../types.ts"
 
 /**
  * The message of the `401` response to a request on a protected route
@@ -16,87 +12,71 @@ import type { AuthOptions } from "../types.ts"
 export const UNAUTHORIZED_MESSAGE = "Missing or invalid bearer token"
 
 /**
- * Returns a function telling whether a route pattern (e.g. `/api/users/:id`)
- * matches one of the `paths` globs, as {@link createAuthHook}
- * tests it. Wildcards also match segments that start with a dot.
- *
- * Not re-exported from `src/index.ts`: `defaultPlugins()` uses it to mark
- * the protected operations of the OpenAPI document.
+ * An `Authorization` header with the `Bearer` scheme in any letter case
+ * (RFC 9110 §11.1) and its token.
  */
-export function matchAuthPaths(
-    paths: readonly string[],
-): (url: string) => boolean {
-    // Route patterns are URLs, not file names: a segment starting with "."
-    // (e.g. /api/.well-known/x) must match "*" and "**" like any other.
-    return picomatch([...paths], { dot: true })
+const BEARER_CREDENTIALS = /^bearer +(\S+)$/i
+
+/**
+ * Returns a Boom 401 error with the RFC 6750 challenge of the auth hook:
+ * `Bearer` without a token, `Bearer error="invalid_token"` for a rejected
+ * one.
+ */
+function challenge(invalidToken: boolean): Boom {
+    const error = unauthorized(UNAUTHORIZED_MESSAGE)
+    error.output.headers["WWW-Authenticate"] = invalidToken
+        ? 'Bearer error="invalid_token"'
+        : "Bearer"
+    return error
 }
 
 /**
  * Creates a Fastify hook enforcing bearer-token authentication on the
- * routes whose URL pattern matches one of the `paths` glob patterns.
+ * routes whose `config.auth` is truthy, e.g.
+ * `{ method: "GET", url: "/api/me", config: { auth: true }, handler }`.
  * {@link createServer} registers it globally as an `onRequest` hook when
- * its `auth.paths` is set, so a request is rejected before its body is
+ * it gets a `verifyToken`, so a request is rejected before its body is
  * read, decompressed, or validated; register it as `onRequest` too when
  * adding it yourself.
  *
- * It tests the route pattern (`request.routeOptions.url`, e.g.
- * `/api/users/:id`), not the request path, so requests that match no route
- * get their 404 without a token check. Wildcards also match segments that
- * start with a dot (picomatch's `dot` option), so `/api/**` protects
- * `/api/.well-known/x` too. On a protected route, it passes the
- * `Authorization` header to `verifyToken` and stores the claims it returns
- * as `request.tokenClaims`; when it returns anything but an object
- * (`undefined`, or `true` from a JavaScript verifier), it throws a Boom 401 with an RFC 6750 challenge:
- * `WWW-Authenticate: Bearer realm="<realm>"` when the request has no bearer
- * credentials, and `Bearer realm="<realm>", error="invalid_token"` when the
- * token was rejected. The realm is quoted, with `"` and `\` escaped.
+ * Requests that match no route get their 404 without a token check. On a
+ * protected route, it reads the token of the `Authorization: Bearer <token>`
+ * header (the scheme in any letter case), passes it to `verifyToken` and
+ * stores the claims it returns as `request.tokenClaims`. It throws a Boom
+ * 401 with an RFC 6750 challenge: `WWW-Authenticate: Bearer` when the
+ * request has no bearer token (`verifyToken` is not called), and
+ * `Bearer error="invalid_token"` when `verifyToken` returns anything but
+ * an object (`undefined`, or `true` from a JavaScript verifier).
  *
- * @param options - The protected `paths` (picomatch globs, e.g.
- *   `["/api/**"]`), the `verifyToken` function, and the `realm` of the
- *   `WWW-Authenticate` challenge (RFC 6750; defaults to `"api"`); see
- *   {@link AuthOptions}.
- * @throws {Error} When `realm` holds a character that an HTTP header value
- *   cannot carry (a control character, or one above U+00FF).
+ * @param verifyToken - Verifies the bearer token of each request to a
+ *   protected route, e.g. {@link createOidcVerifier}.
  * @returns An async Fastify `onRequest` (or `preHandler`) hook that
- *   enforces bearer-token authentication on routes matching `paths`.
+ *   enforces bearer-token authentication on the routes whose `config.auth`
+ *   is set.
  */
-export function createAuthHook({
-    paths,
-    verifyToken,
-    realm = "api",
-}: AuthOptions): (
-    request: FastifyRequest,
-    reply: FastifyReply,
-) => Promise<void> {
-    const challenge = `Bearer realm=${quotedString(realm)}`
-    try {
-        validateHeaderValue("WWW-Authenticate", challenge)
-    } catch (error) {
-        throw new Error(
-            `The auth realm holds a character an HTTP header cannot carry: ${JSON.stringify(realm)}`,
-            { cause: error },
-        )
-    }
-    const isProtected = matchAuthPaths(paths)
+export function createAuthHook(
+    verifyToken: TokenVerifier,
+): (request: FastifyRequest, reply: FastifyReply) => Promise<void> {
     return async function authHook(
         request: FastifyRequest,
         _reply: FastifyReply,
     ): Promise<void> {
-        if (!isProtected(request.routeOptions.url ?? "")) {
+        if (!request.routeOptions.config.auth) {
             return
         }
-        const claims = await verifyToken(request.headers.authorization)
+        const token = BEARER_CREDENTIALS.exec(
+            request.headers.authorization ?? "",
+        )?.[1]
+        if (token === undefined) {
+            // RFC 6750 §3.1: no error code when the request carries no
+            // bearer token at all.
+            throw challenge(false)
+        }
+        const claims = await verifyToken(token)
         // Fail closed: only an object of claims lets the request through,
         // whatever a JavaScript verifier returns (e.g. `true` or `null`).
         if (typeof claims !== "object" || claims === null) {
-            const error = unauthorized(UNAUTHORIZED_MESSAGE)
-            // RFC 6750 §3.1: no error code when the request carries no
-            // bearer token at all.
-            error.output.headers["WWW-Authenticate"] =
-                bearerToken(request.headers.authorization) === undefined
-                    ? challenge
-                    : `${challenge}, error="invalid_token"`
-            throw error
+            throw challenge(true)
         }
         request.tokenClaims = claims
     }

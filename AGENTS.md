@@ -37,29 +37,34 @@ rules in this file take precedence for anything specific to this repository.
   entry point (the `"."` export of `package.json` and the TypeDoc entry point); `README.md` (Usage,
   Project Structure) documents what it exports.
 - `createServer()` in `src/server.ts` is the composition root: it creates the Fastify instance from
-  `defaultFastifyOptions(logger)` merged with the caller's `fastifyOptions`, decorates `locals` and
-  any extra decorators, registers the plugin and route `Map`s, installs the Boom 404 handler,
-  `defaultErrorHandler`, the auth hook as an `onRequest` hook (only when `auth.paths` is non-empty)
+  `defaultFastifyOptions(logger)` merged with the caller's `fastifyOptions` (an option set to
+  `undefined` keeps the default), decorates `locals` and any extra decorators, registers
+  `@fastify/accepts` and then the plugins and routes, installs the Boom 404 handler,
+  `defaultErrorHandler`, the `onRoute` hook of `authPaths`, the auth hook as an `onRequest` hook
+  (when `verifyToken` is given; else an `onRoute` hook that throws for a route with `config.auth`)
   and the logging hooks. It does not listen: the caller runs `fastify.listen()`.
 - `src/defaults/` holds the defaults callers use or replace (`defaultFastifyOptions`,
   `defaultPlugins`, `defaultRoutes`, `defaultErrorHandler`); `src/hooks/` the access-log hooks
   (`logRequest`, `logResponse`) and `createAuthHook`; `src/handlers/` the 405 handler factory;
-  `src/auth/keycloak.ts` `createKeycloakVerifier`; `src/definePlugin.ts` `definePlugin`, which
-  creates the entries of the plugins `Map`; `src/types.ts` the types several modules share. An
-  option type lives next to its function (e.g. `ServerOptions` in `src/server.ts`), and
-  `src/index.ts` re-exports it.
+  `src/auth/oidc.ts` `createOidcVerifier`; `src/utils/` the helper functions shared across modules
+  (`definePlugin`, which creates the plugin entries, is the only public one); `src/types.ts` the
+  types several modules share. An option type lives next to its function (e.g. `ServerOptions` in
+  `src/server.ts`), and `src/index.ts` re-exports it.
 - `src/start.ts` is the application entry point (`npm start` and the Docker image): it reads the
   environment with `readConfig(env)` from `src/config.ts`, builds the server options with
   `createAppOptions(config, logger)` from `src/app.ts`, creates the server, and listens on
   `config.host` and `config.port`, inside the `launcher` of `main()` from `@darthcav/ts-utils`. Keep
   `src/start.ts` to that: wiring belongs in `src/app.ts`, which is tested, while `src/start.ts` is
-  not. `src/config.ts` is pure: it neither reads `process.env` nor logs, and returns `warnings` for
-  the caller to log. Values that would make the server listen or verify tokens other than intended
-  throw, so the server fails closed: a malformed `API_AUTH_PATHS` glob, a port that is not an
-  integer from 1 to 65535, a `KEYCLOAK_URL` that is not `http:`/`https:`, and a `KEYCLOAK_REALM`
-  with `/`, `\`, `?` or `#`. None of `src/config.ts`, `src/app.ts`, or `keycloakRealmUrl` in
-  `src/auth/keycloak.ts` is re-exported from `src/index.ts`; `src/__tests__/index.test.ts` lists the
-  runtime exports, so update it with the public API.
+  not. `src/config.ts` is pure: it neither reads `process.env` nor logs. Values that would make the
+  server listen or authenticate other than intended throw, so the server fails closed: a port that
+  is not an integer from 1 to 65535, a `TRUST_PROXY` that is not `true`, `false` (lowercase) or a
+  list of IP addresses and CIDR ranges in standard notation (no aliases, netmasks, zone IDs, `/0`,
+  host bits, or hop counts), an `ENABLE_DOCS` that is not `true` or `false` (lowercase), and only
+  some of `OIDC_ISSUER`, `OIDC_AUDIENCE` and `AUTH_PATHS` (`AppConfig.auth`, which
+  `createAppOptions()` turns into `createOidcVerifier()` and `authPaths`; the issuer and the entries
+  are checked there, not in `readConfig()`). Neither `src/config.ts` nor `src/app.ts` is re-exported
+  from `src/index.ts`; `src/__tests__/index.test.ts` lists the runtime exports, so update it with
+  the public API.
 - Runtime assets live in `src/`: EJS views in `src/views/` (`layout.ejs` wraps `index.ejs` and
   `_error.ejs`) and static files in `src/public/` (with the vendored Bootstrap CSS). The package
   publishes `dist/` and `src/` (excluding `src/__tests__`), so `defaultPlugins()` finds them from
@@ -172,9 +177,12 @@ code and tests, build paths with `node:path` and temporary folders with `os.tmpd
 - `isolatedDeclarations` is on: exported functions and constants need explicit return and value
   types. The compiler is also strict about `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`,
   and `noPropertyAccessFromIndexSignature` (use bracket access for index signatures).
-- Declare the optional properties of option and result types as `key?: T | undefined`, so callers
-  can pass a value that may be `undefined` without a conditional spread. Read them with `??`, never
-  with `in` or `Object.hasOwn`, since a present key can hold `undefined`.
+- Declare the optional properties of option and result types as `key?: T`, never
+  `key?: T | undefined`: an optional property is omitted, not set to `undefined`. To pass a value
+  that may be `undefined`, build the object with `omitUndefined()` (`src/utils/omitUndefined.ts`,
+  not exported), which drops the `undefined` properties, instead of conditional spreads. Still read
+  optional properties with `??`, never with `in` or `Object.hasOwn`: a JavaScript caller can set one
+  to `undefined`.
 - Use `type` instead of `interface` whenever possible and not conflicting with TypeScript best
   practices.
 - Give every exported function and type complete JSDoc; TypeDoc output is part of the package
@@ -183,9 +191,9 @@ code and tests, build paths with `node:path` and temporary folders with `os.tmpd
   Biome, `.editorconfig`, and Prettier; run `npm run lint:fix` instead of formatting by hand.
 - Name modules in camelCase after their main function (`src/defaults/defaultPlugins.ts`), after what
   a `create…` factory creates (`src/hooks/authHook.ts` for `createAuthHook`), or after their topic
-  (`src/config.ts`, `src/auth/keycloak.ts`). The main function of a module is its default export,
-  except for the `create…` factories and `readConfig`, which are named exports; `src/index.ts`
-  re-exports the public API by name.
+  (`src/config.ts`, `src/auth/oidc.ts`). The main function of a module is its default export, except
+  for the `create…` factories and `readConfig`, which are named exports; `src/index.ts` re-exports
+  the public API by name.
 - Prefer existing APIs (Node.js built-ins, Fastify, the plugins, `@hapi/boom`, `jose`,
   `@darthcav/ts-utils`) over hand-written equivalents, and narrow, typed code over casts: create
   plugin entries with `definePlugin()`, which checks the options against the plugin's own options
@@ -197,13 +205,33 @@ Each module's JSDoc is the source of truth for its behavior, and `README.md` doc
 The rules below must not change by accident:
 
 - `createServer()`:
-    - Plugins, routes, and decorators are `Map`s registered in insertion order, which stays
-      meaningful when adding defaults.
+    - Plugins, routes, and decorators are any iterables of `[name, value]` pairs (the defaults are
+      `Map`s, so callers can get, replace or delete an entry by name), registered in order. They are
+      read once, when `createServer()` is called (a one-shot iterator works; entries added later are
+      not registered), and a name given twice throws.
+    - It always registers `@fastify/accepts` itself, before the `plugins`, since the error handler
+      and the default routes negotiate with `request.accepts()`; `defaultPlugins()` leaves it out,
+      and `plugins` that list it throw (Fastify would fail on the duplicate decorator).
     - The routes are added in a `fastify.after()` callback, once the plugins have loaded, so the
       plugins' `onRoute` hooks (per-route `helmet`, `decompress`, rate limiting) apply to them, and
-      they stay in the root scope with its hooks and handlers.
+      they stay in the root scope with its hooks and handlers. The callback is `async`: an error
+      thrown in a synchronous one escapes avvio and `ready()` hangs until its timeout, while a
+      rejection (a duplicate route, an `onRoute` hook that throws) rejects `ready()` at once.
+    - With `verifyToken`, it registers `createAuthHook(verifyToken)` as an `onRequest` hook. Without
+      it, an `onRoute` hook throws for any route that sets `config.auth`, plugin routes included, so
+      `ready()` and `listen()` reject instead of serving a protected route unchecked.
+    - `authPaths` sets `config.auth` on the routes whose URL (as registered, not the request path)
+      equals an entry, or starts with an entry ending in `*` before its `*` (`/api/*` also matches
+      `/api`: a plugin's `/` route under that prefix gets one `onRoute` call, for `/api`, and its
+      `/api/` twin shares those options). Its `onRoute` hook is added before the plugins load and
+      before the missing-verifier hook, so plugin routes, the OpenAPI `transform` and that check all
+      see the mark. It throws for an entry that does not start with `/` or holds `*` before its end,
+      and an `onReady` hook rejects `ready()` for an entry that matched no route, else logs the
+      protected URLs at `info`. No globs: keep the two forms.
     - It caps the server's connections at `maxConnections` (default `10000`), so idle sockets cannot
-      use up the file descriptors.
+      use up the file descriptors. It throws a `RangeError` for a value that is neither an integer
+      from 1 nor `Infinity`: Node would drop every connection for `0` or a negative number and set
+      no limit for `NaN`.
     - It never listens: the caller calls `fastify.listen()` (or `ready()` and `inject()` in tests),
       with a `host` that is not empty, since Node listens on every interface for an empty one
       (`readConfig()` turns an empty `HOST` into `localhost`). A failing `listen` rejects; in
@@ -217,11 +245,12 @@ The rules below must not change by accident:
   `request.log`/`reply.log` to keep the request correlation, fall back to `-` for a missing
   `referer` or `user-agent`, and log `-` for a `request.ip` that is not a valid IP address. They log
   the URL through `logPath()` (a non-empty query becomes `?…`) and `Referer` through `logReferer()`
-  (origin and path only), both in `src/hooks/logUrl.ts`; don't log raw query strings.
-- Log messages built from client or error text (the access log, `defaultErrorHandler`) pass that
-  text through `escapeLogText()` (`src/escapeLogText.ts`, not exported): it escapes control
-  characters and doubles `{`, `}` and `%`, which the `@logtape/fastify` adapter and LogTape would
-  otherwise read as printf and template syntax (CWE-117).
+  (origin and path only), both in `src/utils/logUrl.ts`; don't log raw query strings.
+- Log messages built from client or error text (the access log, request ID included,
+  `defaultErrorHandler`) pass that text through `escapeLogText()` (`src/utils/escapeLogText.ts`, not
+  exported): it escapes control characters and doubles `{`, `}` and `%`, which the
+  `@logtape/fastify` adapter and LogTape would otherwise read as printf and template syntax
+  (CWE-117).
 - `defaultErrorHandler()`:
     - Boom errors answer with Boom's own payload and headers (`error.output.headers`, e.g.
       `WWW-Authenticate`, `Allow`, `Retry-After`); never copy `error.message` into the payload,
@@ -232,18 +261,17 @@ The rules below must not change by accident:
       500; the body is that of a Boom error of that status without a message (the reason phrase, or
       Boom's generic message for 500).
     - The format follows content negotiation (HTML through `_error.ejs`, JSON, plain text),
-      negotiated with the `accepts` package directly (`src/acceptedType.ts`, shared with
-      `defaultRoutes()`), not through `request.accepts()`: `createServer()` always installs the
-      handler, and the caller may leave out `@fastify/accepts`. HTML needs `@fastify/view`. When the
-      error page fails to render (or `@fastify/view` is missing), it logs the render error and
-      answers in plain text: the render error names files and template lines, so it never reaches
-      the client.
+      negotiated with `request.accepts()` (`src/utils/acceptedType.ts`, shared with
+      `defaultRoutes()`), which `createServer()` always provides by registering `@fastify/accepts`.
+      HTML needs `@fastify/view`. When the error page fails to render (or `@fastify/view` is
+      missing), it logs the render error and answers in plain text: the render error names files and
+      template lines, so it never reaches the client.
     - Every error response carries `Cache-Control: no-store`, as do `GET /api/` and `GET /health`
       (set in their handlers); the home page and static files keep their default caching.
 - `defaultPlugins()`:
     - Its `nodeEnv` option, like the one of `defaultRoutes()`, defaults to `NODE_ENV` through
-      `resolveNodeEnv()` (`src/nodeEnv.ts`); neither reads `process.env` otherwise. Test the
-      environments through the option; `withNodeEnv()` is for the default only.
+      `resolveNodeEnv()` (`src/utils/resolveNodeEnv.ts`); neither reads `process.env` otherwise.
+      Test the environments through the option; `withNodeEnv()` is for the default only.
     - Swagger UI (`/docs`) and the OpenAPI document are off by default when `nodeEnv` is
       `production`; the `docs` option overrides that.
     - Every response carries `Permissions-Policy: camera=(), geolocation=(), microphone=()` (the
@@ -269,32 +297,44 @@ The rules below must not change by accident:
       routes. There is no YAML document to keep in sync: change a route's `schema` with the route.
       The schemas also serialize the responses, so a field missing from a response schema is dropped
       from the body (the `/health` check items list every `HealthCheckResult` field, and
-      `observedValue` has no type). The `Error` schema is Boom's payload (`statusCode`, `error`,
-      `message`). `shareSchemas` moves the schemas the routes repeat to `components.schemas`, only
-      where they are equal. The operations of the routes that `auth.paths` protects (the same
-      `matchAuthPaths()` test as the auth hook) get a `401` and, with `keycloakAuth`, the
-      `openIdConnect` security requirement; the document has no global `security`. `openapi.test.ts`
+      `observedValue` has no type). Object schemas are built with `objectSchema<T>()`, which fails
+      the typecheck when their `properties` or `required` differ from the type `T`, so the type and
+      its schema change together; `HealthStatus` is derived from `HEALTH_STATUSES`. The `Error`
+      schema is Boom's payload (`statusCode`, `error`, `message`). `shareSchemas` moves the schemas
+      the routes repeat to `components.schemas`, only where they are equal. `defaultPlugins()` and
+      `defaultRoutes()` hand out `structuredClone()` copies of these module-level schemas, so a
+      caller changing the options it got back cannot change other servers. The `transform` gives the
+      operations of the routes that set `config.auth` (the same test as the auth hook) a `401` and
+      the `bearerAuth` security requirement (`components.securitySchemes.bearerAuth`, an HTTP
+      `bearer` scheme, is always present); the document has no global `security`. `openapi.test.ts`
       checks that every documented operation answers a documented status.
-- `createAuthHook()` takes the `AuthOptions` and calls their `verifyToken` directly; there is no
-  `verifyToken` decorator. It stores the claims the verifier returns as `request.tokenClaims`
-  (`createServer()` decorates the requests with it, `undefined` by default) and fails closed: any
-  value but an object, `true` from a JavaScript verifier included, answers 401. `createServer()`
-  registers it as an `onRequest` hook, not `preHandler`, so the body of an unauthenticated request
-  is never parsed, decompressed, or validated (it would get a `400` instead of `401`). It matches
-  the route pattern (`request.routeOptions.url`), not the request path, against the picomatch globs,
-  so requests without a route (404s) are not checked. The globs are compiled with `dot: true`, since
-  route patterns are URLs, not file names: `*` and `**` match segments that start with a dot. A
-  rejected request answers 401 with an RFC 6750 challenge set on the Boom error:
-  `Bearer realm="<realm>"` without bearer credentials, plus `, error="invalid_token"` when a bearer
-  token was rejected; the realm is a quoted-string (`"` and `\` escaped).
-- `createKeycloakVerifier()`: it accepts access tokens only (`requiredClaims` `exp` and `iat`,
-  payload `typ` `Bearer`; the header `typ` is `JWT` for every Keycloak token), and returns the JWT
-  payload as the claims, `undefined` on any failure. The realm URL keeps any path prefix of the
-  Keycloak URL (e.g. `/auth`) for the JWKS endpoint and the expected issuer; `defaultPlugins()`
-  derives the OpenID Connect discovery URL from the same `keycloakRealmUrl()`. The `Bearer` scheme
-  matches in any letter case and `clockTolerance` is 5 seconds. With `options.logger`, `jose` errors
-  whose code is in `TOKEN_ERRORS` (the token was rejected) log at `debug`, anything else (JWKS fetch
-  or key set failures) at `warn`; never log the token.
+- `createAuthHook(verifyToken)` calls the verifier directly; there is no `verifyToken` decorator. It
+  checks only the routes whose `request.routeOptions.config.auth` is set (the `FastifyContextConfig`
+  augmentation in `src/types.ts`), so requests without a route (404s) are not checked, and the
+  `HEAD` route of a protected `GET` is protected too (it copies a `config.auth` set on the route,
+  and gets its own `onRoute` call for `authPaths`). The `Bearer` scheme matches in any letter case;
+  the verifier gets the bare token, and is not called without one. It stores the claims the verifier
+  returns as `request.tokenClaims` (`createServer()` decorates the requests with it, `undefined` by
+  default) and fails closed: any value but an object, `true` from a JavaScript verifier included,
+  answers 401. `createServer()` registers it as an `onRequest` hook, not `preHandler`, so the body
+  of an unauthenticated request is never parsed, decompressed, or validated (it would get a `400`
+  instead of `401`). A rejected request answers 401 with an RFC 6750 challenge set on the Boom
+  error, without a realm: `Bearer` without bearer credentials, `Bearer error="invalid_token"` when a
+  token was rejected.
+- `createOidcVerifier({ issuer, audience, nodeEnv?, logger? })`: provider-neutral, so no Keycloak
+  URL layout. It reads `<issuer>/.well-known/openid-configuration` on the first verification (one
+  shared request), requests its key set through the same `fetch` wrapper (jose's `customFetch`),
+  which refuses any request to the provider for 10 seconds after a failure (the cached keys keep
+  verifying meanwhile), requires its `issuer` to equal the option and its `jwks_uri` to use `https:`
+  or the issuer's scheme, and verifies with that key set. The `issuer` is compared exactly as given
+  (Auth0's has a trailing slash). It accepts the asymmetric algorithms only, requires `exp` and
+  `iat`, refuses a header `typ` other than `at+jwt`/`JWT` and a `typ` claim other than `Bearer`
+  (Keycloak), and returns the JWT payload as the claims, `undefined` on any failure. It throws for
+  an issuer that is not `http:`/`https:` or holds credentials, a query or a fragment (`?` or `#` in
+  the string), and for an `http:` issuer when `nodeEnv` (`resolveNodeEnv()`) is `production`; tests
+  pass `nodeEnv` rather than rely on `NODE_ENV`. `clockTolerance` is 5 seconds. With `logger`,
+  `jose` errors whose code is in `TOKEN_ERRORS` (the token was rejected) log at `debug`, anything
+  else (discovery, JWKS fetch or key set failures) at `warn`; never log the token.
 - `src/start.ts`: shutdown goes through the `shutdown` option of `main()`, which closes the server
   once, flushes the logs, then exits; don't add `process.on("SIGINT" | "SIGTERM")` handlers next to
   it.
@@ -308,14 +348,19 @@ The rules below must not change by accident:
 - HTTP suites start real servers with `startServer()` from `src/__tests__/helpers.ts`: it creates
   the server with `createServer()`, listens on port `0` of `localhost`, so the system picks a free
   port, and returns `{ server, port, base }`. Don't hard-code ports; other servers a test needs
-  (e.g. the mock JWKS server of `keycloak.test.ts`) listen on `0` too. A suite that needs no socket
-  can call `createServer()`, `await server.ready()`, and `server.inject()` instead.
+  (e.g. the mock OpenID Connect provider of `oidc.test.ts`) listen on `0` too. A suite that needs no
+  socket can call `createServer()`, `await server.ready()`, and `server.inject()` instead.
 - Read JSON bodies with `readJson(res, guard)` from `helpers.ts` instead of casting `res.json()`:
   the guards (`isErrorBody`, `isMessageBody`, `isHealthBody`, or one built with `shape()`) check the
   body at run time.
 - Shared test helpers live in `src/__tests__/helpers.ts`; reuse them instead of redefining them per
   file: `startServer()` resolves once the server listens (never sleep instead), and `withNodeEnv()`
   runs a function with `NODE_ENV` set or unset, then restores it.
+- To assert log output, call `captureLogs(records, lowestLevel)` from `helpers.ts`, which configures
+  LogTape with a memory sink, give the server a `getLogger([...])` logger, read a record's text with
+  `messageOf()`, and call `reset()` of `@logtape/logtape` after the suite. The lines then go through
+  the `@logtape/fastify` adapter as in production; don't stub `FastifyBaseLogger` or mock logger
+  methods.
 - Tests import source files from `src/` directly; they do not test compiled output from `dist/` (the
   `check:exports` script covers the built entry point).
 - To test `defaultPlugins()` against other files, pass a temporary `baseDir` (`mkdtempSync`) with

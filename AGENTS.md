@@ -40,29 +40,31 @@ rules in this file take precedence for anything specific to this repository.
   `defaultFastifyOptions(logger)` merged with the caller's `fastifyOptions` (an option set to
   `undefined` keeps the default), decorates `locals` and any extra decorators, registers
   `@fastify/accepts` and then the plugins and routes, installs the Boom 404 handler,
-  `defaultErrorHandler`, the auth hook as an `onRequest` hook (when `verifyToken` is given; else an
-  `onRoute` hook that throws for a route with `config.auth`) and the logging hooks. It does not
-  listen: the caller runs `fastify.listen()`.
+  `defaultErrorHandler`, the `onRoute` hook of `authPaths`, the auth hook as an `onRequest` hook
+  (when `verifyToken` is given; else an `onRoute` hook that throws for a route with `config.auth`)
+  and the logging hooks. It does not listen: the caller runs `fastify.listen()`.
 - `src/defaults/` holds the defaults callers use or replace (`defaultFastifyOptions`,
   `defaultPlugins`, `defaultRoutes`, `defaultErrorHandler`); `src/hooks/` the access-log hooks
   (`logRequest`, `logResponse`) and `createAuthHook`; `src/handlers/` the 405 handler factory;
-  `src/auth/keycloak.ts` `createKeycloakVerifier`; `src/utils/` the helper functions shared across
-  modules (`definePlugin`, which creates the plugin entries, is the only public one); `src/types.ts`
-  the types several modules share. An option type lives next to its function (e.g. `ServerOptions`
-  in `src/server.ts`), and `src/index.ts` re-exports it.
+  `src/auth/oidc.ts` `createOidcVerifier`; `src/utils/` the helper functions shared across modules
+  (`definePlugin`, which creates the plugin entries, is the only public one); `src/types.ts` the
+  types several modules share. An option type lives next to its function (e.g. `ServerOptions` in
+  `src/server.ts`), and `src/index.ts` re-exports it.
 - `src/start.ts` is the application entry point (`npm start` and the Docker image): it reads the
   environment with `readConfig(env)` from `src/config.ts`, builds the server options with
   `createAppOptions(config, logger)` from `src/app.ts`, creates the server, and listens on
   `config.host` and `config.port`, inside the `launcher` of `main()` from `@darthcav/ts-utils`. Keep
   `src/start.ts` to that: wiring belongs in `src/app.ts`, which is tested, while `src/start.ts` is
   not. `src/config.ts` is pure: it neither reads `process.env` nor logs. Values that would make the
-  server listen other than intended throw, so the server fails closed: a port that is not an integer
-  from 1 to 65535, a `TRUST_PROXY` that is not `true`, `false` (lowercase) or a list of IP addresses
-  and CIDR ranges in standard notation (no aliases, netmasks, zone IDs, `/0`, host bits, or hop
-  counts), and an `ENABLE_DOCS` that is not `true` or `false` (lowercase). The bundled server has no
-  authentication: there are no auth environment variables. Neither `src/config.ts` nor `src/app.ts`
-  is re-exported from `src/index.ts`; `src/__tests__/index.test.ts` lists the runtime exports, so
-  update it with the public API.
+  server listen or authenticate other than intended throw, so the server fails closed: a port that
+  is not an integer from 1 to 65535, a `TRUST_PROXY` that is not `true`, `false` (lowercase) or a
+  list of IP addresses and CIDR ranges in standard notation (no aliases, netmasks, zone IDs, `/0`,
+  host bits, or hop counts), an `ENABLE_DOCS` that is not `true` or `false` (lowercase), and only
+  some of `OIDC_ISSUER`, `OIDC_AUDIENCE` and `AUTH_PATHS` (`AppConfig.auth`, which
+  `createAppOptions()` turns into `createOidcVerifier()` and `authPaths`; the issuer and the entries
+  are checked there, not in `readConfig()`). Neither `src/config.ts` nor `src/app.ts` is re-exported
+  from `src/index.ts`; `src/__tests__/index.test.ts` lists the runtime exports, so update it with
+  the public API.
 - Runtime assets live in `src/`: EJS views in `src/views/` (`layout.ejs` wraps `index.ejs` and
   `_error.ejs`) and static files in `src/public/` (with the vendored Bootstrap CSS). The package
   publishes `dist/` and `src/` (excluding `src/__tests__`), so `defaultPlugins()` finds them from
@@ -189,9 +191,9 @@ code and tests, build paths with `node:path` and temporary folders with `os.tmpd
   Biome, `.editorconfig`, and Prettier; run `npm run lint:fix` instead of formatting by hand.
 - Name modules in camelCase after their main function (`src/defaults/defaultPlugins.ts`), after what
   a `create…` factory creates (`src/hooks/authHook.ts` for `createAuthHook`), or after their topic
-  (`src/config.ts`, `src/auth/keycloak.ts`). The main function of a module is its default export,
-  except for the `create…` factories and `readConfig`, which are named exports; `src/index.ts`
-  re-exports the public API by name.
+  (`src/config.ts`, `src/auth/oidc.ts`). The main function of a module is its default export, except
+  for the `create…` factories and `readConfig`, which are named exports; `src/index.ts` re-exports
+  the public API by name.
 - Prefer existing APIs (Node.js built-ins, Fastify, the plugins, `@hapi/boom`, `jose`,
   `@darthcav/ts-utils`) over hand-written equivalents, and narrow, typed code over casts: create
   plugin entries with `definePlugin()`, which checks the options against the plugin's own options
@@ -218,6 +220,13 @@ The rules below must not change by accident:
     - With `verifyToken`, it registers `createAuthHook(verifyToken)` as an `onRequest` hook. Without
       it, an `onRoute` hook throws for any route that sets `config.auth`, plugin routes included, so
       `ready()` and `listen()` reject instead of serving a protected route unchecked.
+    - `authPaths` sets `config.auth` on the routes whose URL (as registered, not the request path)
+      equals an entry, or starts with an entry ending in `*` before its `*`. Its `onRoute` hook is
+      added before the plugins load and before the missing-verifier hook, so plugin routes, the
+      OpenAPI `transform` and that check all see the mark. It throws for an entry that does not
+      start with `/` or holds `*` before its end, and an `onReady` hook rejects `ready()` for an
+      entry that matched no route, else logs the protected URLs at `info`. No globs: keep the two
+      forms.
     - It caps the server's connections at `maxConnections` (default `10000`), so idle sockets cannot
       use up the file descriptors. It throws a `RangeError` for a value that is neither an integer
       from 1 nor `Infinity`: Node would drop every connection for `0` or a negative number and set
@@ -310,16 +319,19 @@ The rules below must not change by accident:
   validated (it would get a `400` instead of `401`). A rejected request answers 401 with an RFC 6750
   challenge set on the Boom error, without a realm: `Bearer` without bearer credentials,
   `Bearer error="invalid_token"` when a token was rejected.
-- `createKeycloakVerifier({ issuer, audience, nodeEnv?, logger? })`: it accepts access tokens only
-  (`requiredClaims` `exp` and `iat`, payload `typ` `Bearer`; the header `typ` is `JWT` for every
-  Keycloak token) signed with `RS256`, and returns the JWT payload as the claims, `undefined` on any
-  failure. The `issuer` is compared as Keycloak writes it in `iss` (normalized: trailing slashes
-  dropped, host in lowercase), and the JWKS URL is `<issuer>/protocol/openid-connect/certs`. It
-  throws for an issuer that is not `http:`/`https:` or holds credentials, a query or a fragment, and
-  for an `http:` issuer when `nodeEnv` (`resolveNodeEnv()`) is `production`; tests pass `nodeEnv`
-  rather than rely on `NODE_ENV`. `clockTolerance` is 5 seconds. With `logger`, `jose` errors whose
-  code is in `TOKEN_ERRORS` (the token was rejected) log at `debug`, anything else (JWKS fetch or
-  key set failures) at `warn`; never log the token.
+- `createOidcVerifier({ issuer, audience, nodeEnv?, logger? })`: provider-neutral, so no Keycloak
+  URL layout. It reads `<issuer>/.well-known/openid-configuration` on the first verification (one
+  shared request; after a failure, none for 10 seconds), requires its `issuer` to equal the option
+  and its `jwks_uri` to use `https:` or the issuer's scheme, and verifies with that key set. The
+  `issuer` is compared exactly as given (Auth0's has a trailing slash). It accepts the asymmetric
+  algorithms only, requires `exp` and `iat`, refuses a header `typ` other than `at+jwt`/`JWT` and a
+  `typ` claim other than `Bearer` (Keycloak), and returns the JWT payload as the claims, `undefined`
+  on any failure. It throws for an issuer that is not `http:`/`https:` or holds credentials, a query
+  or a fragment (`?` or `#` in the string), and for an `http:` issuer when `nodeEnv`
+  (`resolveNodeEnv()`) is `production`; tests pass `nodeEnv` rather than rely on `NODE_ENV`.
+  `clockTolerance` is 5 seconds. With `logger`, `jose` errors whose code is in `TOKEN_ERRORS` (the
+  token was rejected) log at `debug`, anything else (discovery, JWKS fetch or key set failures) at
+  `warn`; never log the token.
 - `src/start.ts`: shutdown goes through the `shutdown` option of `main()`, which closes the server
   once, flushes the logs, then exits; don't add `process.on("SIGINT" | "SIGTERM")` handlers next to
   it.
@@ -333,8 +345,8 @@ The rules below must not change by accident:
 - HTTP suites start real servers with `startServer()` from `src/__tests__/helpers.ts`: it creates
   the server with `createServer()`, listens on port `0` of `localhost`, so the system picks a free
   port, and returns `{ server, port, base }`. Don't hard-code ports; other servers a test needs
-  (e.g. the mock JWKS server of `keycloak.test.ts`) listen on `0` too. A suite that needs no socket
-  can call `createServer()`, `await server.ready()`, and `server.inject()` instead.
+  (e.g. the mock OpenID Connect provider of `oidc.test.ts`) listen on `0` too. A suite that needs no
+  socket can call `createServer()`, `await server.ready()`, and `server.inject()` instead.
 - Read JSON bodies with `readJson(res, guard)` from `helpers.ts` instead of casting `res.json()`:
   the guards (`isErrorBody`, `isMessageBody`, `isHealthBody`, or one built with `shape()`) check the
   body at run time.

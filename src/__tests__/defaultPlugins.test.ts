@@ -1,4 +1,4 @@
-import { deepEqual, equal, ok } from "node:assert/strict"
+import { deepEqual, equal, ok, throws } from "node:assert/strict"
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -44,6 +44,13 @@ suite("defaultPlugins", () => {
             plugins.get("@fastify/static")?.opts?.["root"],
             join(srcDir, "public"),
         )
+    })
+
+    test("throws for an empty baseDir instead of using the default", () => {
+        throws(() => defaultPlugins({ locals, baseDir: "" }), {
+            name: "TypeError",
+            message: /empty baseDir: leave it out/,
+        })
     })
 
     test("returns all plugins using explicit baseDir", () => {

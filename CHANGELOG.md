@@ -16,6 +16,9 @@ and several public types change incompatibly: read **Breaking changes** before u
 
 ### Breaking changes
 
+- `defaultPlugins()` throws a `TypeError` for an empty `baseDir`, which used to select the package's
+  own views and static files: an empty value is most likely a setting that was not filled in. Leave
+  `baseDir` out for the default
 - `createServer()` registers `@fastify/accepts` itself, before the `plugins`, so `request.accepts()`
   is always available. `defaultPlugins()` no longer includes it, and `createServer()` throws for
   `plugins` that list it: remove the entry

@@ -47,7 +47,8 @@ export type DefaultPluginsOptions = {
     auth?: Pick<AuthOptions, "paths">
     /**
      * Optional base directory whose `src/` folder holds the `views/` and
-     * `public/` folders; defaults to the package's own `src/`.
+     * `public/` folders; defaults to the package's own `src/`. It must not be
+     * empty: leave it out for the default.
      * When `views/` holds a `layout.ejs`, every view renders inside it (the
      * view's HTML is the layout's `body`).
      */
@@ -247,18 +248,25 @@ function swaggerOptions({
  * @param opts - The plugin options; see {@link DefaultPluginsOptions}.
  * @returns A `Map` of plugin names to plugin entries, suitable for passing as
  *   the `plugins` field of {@link ServerOptions}.
+ * @throws {TypeError} When `opts.baseDir` is an empty string.
  */
 export default function defaultPlugins(
     opts: DefaultPluginsOptions,
 ): Map<string, PluginEntry> {
     const { locals, baseDir } = opts
+    if (baseDir === "") {
+        // Most likely an unset setting: fail instead of serving other files.
+        throw new TypeError(
+            "defaultPlugins() got an empty baseDir: leave it out to use the package's own views and static files",
+        )
+    }
     const production = resolveNodeEnv(opts.nodeEnv) === "production"
     const docs = opts.docs ?? !production
     const plugins = new Map<string, PluginEntry>()
     // The package ships its views and static assets in src/
     // (see "files" in package.json). This module runs from src/defaults/ or,
     // once built, from dist/defaults/: two levels up is the package root.
-    const srcDir = join(baseDir || join(import.meta.dirname, "..", ".."), "src")
+    const srcDir = join(baseDir ?? join(import.meta.dirname, "..", ".."), "src")
     const viewsDir = join(srcDir, "views")
 
     // Response compression stays global. Request decompression is opt-in

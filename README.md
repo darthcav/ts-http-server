@@ -142,7 +142,8 @@ applies to every Fastify instance of a program that imports the package, includi
 ### Views, static files, and OpenAPI document
 
 The `defaultPlugins` function serves the EJS views and static files shipped in the package's `src/`
-folder. To use your own, pass a `baseDir` whose `src/` folder holds `views/` and `public/`:
+folder. To use your own, pass a `baseDir` whose `src/` folder holds `views/` and `public/` (an empty
+`baseDir` throws a `TypeError`; leave it out for the default):
 
 ```ts
 const plugins = defaultPlugins({ locals, baseDir: import.meta.dirname })

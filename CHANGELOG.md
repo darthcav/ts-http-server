@@ -248,7 +248,8 @@ and several public types change incompatibly: read **Breaking changes** before u
   (e.g. `499`) answers `Unknown` instead of `Bad Request` or `Internal Server Error`; and the plain
   text body is `<error> :: <message>`, as for Boom errors
 - A health check's `run` gets an `AbortSignal` that aborts when the check outlives
-  `healthCheckTimeout`, so a check that passes it on (e.g. to `fetch`) stops instead of running on
+  `healthCheckTimeout`, and only then, so a check that passes it on (e.g. to `fetch`) stops instead
+  of running on. The timer is cleared once the check settles, so a finished check holds no timer
 - `keycloakRealmUrl()` and `createKeycloakVerifier()` throw for a realm that is empty, `.` or `..`,
   or holds `/`, `\`, `?` or `#`, as `readConfig()` does for `KEYCLOAK_REALM`: such a realm changed
   the URL of the keys and the expected issuer. They also throw for a Keycloak URL holding
@@ -420,7 +421,7 @@ and several public types change incompatibly: read **Breaking changes** before u
 - Standard APIs replace hand-written code: `createServer()` adds the routes in a `fastify.after()`
   callback instead of a skip-override plugin, the `permissions-policy` plugin is wrapped with
   `fastify-plugin`, the auth hook checks the realm with Node's `validateHeaderValue()`, a health
-  check runs through `Promise.try()` with an `AbortSignal.timeout()`, and the error handler builds a
+  check runs through `Promise.try()` and `Promise.withResolvers()`, and the error handler builds a
   Boom error instead of looking up `STATUS_CODES`
 - The option types live next to their functions: `KeycloakVerifierOptions` in
   `src/auth/keycloak.ts`, `DefaultPluginsOptions` in `src/defaults/defaultPlugins.ts`,

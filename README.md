@@ -295,9 +295,9 @@ cache keeps it.
 Each check has 5 seconds to finish; set `healthCheckTimeout` (milliseconds) to change it:
 `defaultRoutes({ healthChecks, healthCheckTimeout: 2000 })`. A check still running then is reported
 as `fail` with the `output` `"Check timed out"` and logged, so a hanging dependency cannot hold the
-response. `run` gets an `AbortSignal` that aborts then: pass it on (e.g. `fetch(url, { signal })`)
-so the check stops too, or give your clients their own timeouts. The checks run on every request,
-without a cache; for a public `/health`, consider
+response. `run` gets an `AbortSignal` that aborts then, and only then: pass it on (e.g.
+`fetch(url, { signal })`) so the check stops too, or give your clients their own timeouts. The
+checks run on every request, without a cache; for a public `/health`, consider
 [`@fastify/rate-limit`](https://github.com/fastify/fastify-rate-limit).
 
 [health-check-rfc]: https://datatracker.ietf.org/doc/html/draft-inadarei-api-health-check-06

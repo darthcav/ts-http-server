@@ -1,6 +1,7 @@
 import { equal, match, ok, throws } from "node:assert/strict"
 import process from "node:process"
 import { after, before, suite, test } from "node:test"
+import { setTimeout as sleep } from "node:timers/promises"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import { configure, getLogger, type LogRecord, reset } from "@logtape/logtape"
 import type { FastifyInstance, RouteOptions } from "fastify"
@@ -481,6 +482,32 @@ suite("/health check signal", () => {
             signal?.reason instanceof DOMException && signal.reason.name,
             "TimeoutError",
         )
+    })
+
+    test("never aborts the signal of a check that finished in time", async (t) => {
+        let signal: AbortSignal | undefined
+        const { server } = await startServer({
+            plugins: new Map(),
+            routes: defaultRoutes({
+                healthCheckTimeout: 20,
+                healthChecks: [
+                    {
+                        name: "quick:availability",
+                        run: (given) => {
+                            signal = given
+                            return { status: "pass" }
+                        },
+                    },
+                ],
+            }),
+        })
+        t.after(() => server.close())
+
+        const response = await server.inject("/health")
+        equal(response.statusCode, 200)
+        // Wait past the timeout: a timer left running would abort it now.
+        await sleep(60)
+        equal(signal?.aborted, false)
     })
 })
 

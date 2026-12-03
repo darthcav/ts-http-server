@@ -129,9 +129,9 @@ export type HealthCheck = {
     name: string
     /**
      * Produces the check result; may be async. `signal` aborts when the
-     * check outlives the `healthCheckTimeout` of {@link defaultRoutes}:
-     * pass it on (e.g. to `fetch` or a database driver) so a timed-out
-     * check stops.
+     * check outlives the `healthCheckTimeout` of {@link defaultRoutes}, and
+     * only then: pass it on (e.g. to `fetch` or a database driver) so a
+     * timed-out check stops.
      */
     run: (signal: AbortSignal) => HealthCheckResult | Promise<HealthCheckResult>
 }
@@ -220,20 +220,32 @@ function invalidResult(result: unknown): string | undefined {
 
 /**
  * Runs one check with a signal that aborts after `timeout` milliseconds,
- * resolving {@link TIMED_OUT} then. A check that throws synchronously
- * rejects.
+ * with a `TimeoutError` `DOMException` as `AbortSignal.timeout()` would,
+ * resolving {@link TIMED_OUT} then. The timer is cleared once the check
+ * settles, so a finished check holds no timer and its signal never aborts.
+ * Like `AbortSignal.timeout()`'s, the timer does not keep the process
+ * alive. A check that throws synchronously rejects.
  */
 async function runCheck(
     hc: HealthCheck,
     timeout: number,
 ): Promise<HealthCheckResult | typeof TIMED_OUT> {
-    const signal = AbortSignal.timeout(timeout)
-    const timedOut = new Promise<typeof TIMED_OUT>((resolve) => {
-        signal.addEventListener("abort", () => resolve(TIMED_OUT), {
-            once: true,
-        })
-    })
-    return Promise.race([Promise.try(() => hc.run(signal)), timedOut])
+    const controller = new AbortController()
+    const timedOut = Promise.withResolvers<typeof TIMED_OUT>()
+    const timer = setTimeout(() => {
+        controller.abort(
+            new DOMException("The check timed out", "TimeoutError"),
+        )
+        timedOut.resolve(TIMED_OUT)
+    }, timeout).unref()
+    try {
+        return await Promise.race([
+            Promise.try(() => hc.run(controller.signal)),
+            timedOut.promise,
+        ])
+    } finally {
+        clearTimeout(timer)
+    }
 }
 
 /**

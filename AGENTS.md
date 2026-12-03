@@ -358,8 +358,10 @@ The rules below must not change by accident:
   the guards (`isErrorBody`, `isMessageBody`, `isHealthBody`, or one built with `shape()`) check the
   body at run time.
 - Shared test helpers live in `src/__tests__/helpers.ts`; reuse them instead of redefining them per
-  file: `startServer()` resolves once the server listens (never sleep instead), and `withNodeEnv()`
-  runs a function with `NODE_ENV` set or unset, then restores it.
+  file: `startServer()` resolves once the server listens (never sleep instead), `testLocals()`
+  returns a new `locals` with the test package metadata (write a fixture of your own only when the
+  test is about other metadata), and `withNodeEnv()` runs a function with `NODE_ENV` set or unset,
+  then restores it.
 - To assert log output, call `captureLogs(records, lowestLevel)` from `helpers.ts`, which configures
   LogTape with a memory sink, give the server a `getLogger([...])` logger, read a record's text with
   `messageOf()`, and call `reset()` of `@logtape/logtape` after the suite. The lines then go through

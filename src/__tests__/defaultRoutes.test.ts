@@ -12,6 +12,7 @@ import {
     readJson,
     sharesObject,
     startServer,
+    testLocals,
 } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
@@ -42,9 +43,7 @@ suite("defaultRoutes [HTTP]", () => {
     // ---------------------------------------------------------------------------
     // Full plugin + route setup (EJS views, static files, accepts negotiation)
     // ---------------------------------------------------------------------------
-    const locals = {
-        pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
-    }
+    const locals = testLocals()
     const routes = new Map([...defaultRoutes(), ...errorRoute()])
 
     let port: number

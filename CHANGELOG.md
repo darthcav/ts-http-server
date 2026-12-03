@@ -450,6 +450,8 @@ and several public types change incompatibly: read **Breaking changes** before u
 - The HTTP suites and the mock OpenID Connect provider listen on port `0`, through a `startServer()`
   helper that returns the server and its base URL, instead of fixed ports from a registry in
   `AGENTS.md`
+- The suites get their `locals` from a `testLocals()` helper instead of eleven copies of the same
+  fixture
 - `defaultRoutes.test.ts` is split into `defaultRoutes.test.ts` (routes, negotiation, 405s),
   `health.test.ts` (`/health`), and `auth.test.ts` (the auth hook)
 - Tests read JSON bodies through `readJson(res, guard)`, which checks them with type guards

@@ -15,6 +15,7 @@ import {
     messageOf,
     readJson,
     startServer,
+    testLocals,
     withNodeEnv,
 } from "./helpers.ts"
 
@@ -23,9 +24,7 @@ import {
 // ---------------------------------------------------------------------------
 
 suite("/health [HTTP]", () => {
-    const locals = {
-        pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
-    }
+    const locals = testLocals()
 
     let base: string
     let server: FastifyInstance
@@ -187,9 +186,7 @@ suite("/health [HTTP]", () => {
 suite("/health [HTTP] with dependency checks", () => {
     const records: LogRecord[] = []
 
-    const locals = {
-        pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
-    }
+    const locals = testLocals()
 
     let base: string
     let server: FastifyInstance
@@ -499,9 +496,7 @@ suite("/health healthCheckTimeout", () => {
 suite("/health [HTTP] with only passing/warning checks", () => {
     const testLogger = getDummyLogger()
 
-    const locals = {
-        pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
-    }
+    const locals = testLocals()
 
     let base: string
     let server: FastifyInstance
@@ -535,9 +530,7 @@ suite("/health [HTTP] with only passing/warning checks", () => {
 })
 
 suite("/health [HTTP] with checks named after Object.prototype members", () => {
-    const locals = {
-        pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
-    }
+    const locals = testLocals()
 
     let base: string
     let server: FastifyInstance

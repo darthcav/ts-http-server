@@ -6,7 +6,7 @@ import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import type { FastifyInstance } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
-import { getRaw, startServer } from "./helpers.ts"
+import { getRaw, startServer, testLocals } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // Static files suite
@@ -19,9 +19,7 @@ import { getRaw, startServer } from "./helpers.ts"
 suite("@fastify/static [HTTP]", () => {
     const testLogger = getDummyLogger()
 
-    const locals = {
-        pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
-    }
+    const locals = testLocals()
 
     let base: string
     let baseDir: string

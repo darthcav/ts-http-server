@@ -22,11 +22,10 @@ import {
     messageOf,
     readJson,
     startServer,
+    testLocals,
 } from "./helpers.ts"
 
-const locals = {
-    pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
-}
+const locals = testLocals()
 
 suite("auth [HTTP] with config.auth routes and a mock verifyToken", () => {
     let base: string

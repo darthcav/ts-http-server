@@ -20,7 +20,7 @@ import type { HealthReport } from "../defaults/defaultRoutes.ts"
 import { HEALTH_STATUSES } from "../defaults/routeSchemas.ts"
 import type { ServerOptions } from "../server.ts"
 import { createServer } from "../server.ts"
-import type { ServerLocals } from "../types.ts"
+import type { PackageMetadata, ServerLocals } from "../types.ts"
 
 /**
  * Creates a server with {@link createServer} and listens on a port the
@@ -43,6 +43,21 @@ export async function startServer(
     await server.listen({ host: "localhost", port: 0 })
     const port = portOf(server.server)
     return { server, port, base: `http://localhost:${port}` }
+}
+
+/**
+ * Returns the `locals` most suites pass to `createServer()` and
+ * `defaultPlugins()`: the package metadata of a test package. A new object
+ * on each call, so a suite that changes its copy leaves the others as they
+ * are.
+ *
+ * @returns `{ pkg }` with the `name`, `version` and `description` of the
+ *   test package.
+ */
+export function testLocals(): { pkg: PackageMetadata } {
+    return {
+        pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
+    }
 }
 
 /**

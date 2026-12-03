@@ -338,14 +338,15 @@ const fastify = createServer({
 An `authPaths` entry that ends in `*` protects every route whose URL starts with the text before it,
 and the URL without the `/*` (`/api/*` protects `/api/me` and `/api`, the URL of the `/` route of a
 plugin with the prefix `/api`); any other entry protects the routes of that exact URL (`/health`,
-with its `HEAD` and `405` routes). The entries are compared, case-sensitively, with the route URLs
-as registered, plugin prefix included (`/users/:id`), not with request paths, once, when the routes
-are added: the matching routes get `config: { auth: true }`, so the routes of your plugins are
-covered too, and the OpenAPI document marks them. An entry must start with `/` and may hold `*` only
-at its end, and an entry that matches no route (a typo) makes `ready()` and `listen()` reject. The
-server logs the URLs of the routes that `authPaths` protects when it is ready. A route can also set
-`config: { auth: true }` itself (`fastify.get(url, { config: { auth: true } }, handler)` in a
-plugin).
+with its `HEAD` and `405` routes). The entries are compared with the route URLs as registered,
+plugin prefix included (`/users/:id`), case-sensitively unless the router is not
+(`caseSensitive: false` in the `routerOptions` of `fastifyOptions`), not with request paths, once,
+when the routes are added: the matching routes get `config: { auth: true }`, so the routes of your
+plugins are covered too, and the OpenAPI document marks them. An entry must start with `/` and may
+hold `*` only at its end, and an entry that matches no route (a typo) makes `ready()` and `listen()`
+reject. The server logs the URLs of the routes that `authPaths` protects when it is ready. A route
+can also set `config: { auth: true }` itself
+(`fastify.get(url, { config: { auth: true } }, handler)` in a plugin).
 
 Mind what a prefix covers: `@fastify/static` serves `src/public/` through a `/*` route, so `/*` also
 protects the stylesheets, scripts, and favicon of the pages (anonymous visitors get unstyled pages),

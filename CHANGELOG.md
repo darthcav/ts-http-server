@@ -49,12 +49,13 @@ and several public types change incompatibly: read **Breaking changes** before u
 - Protected routes are chosen by route instead of by request-time path globs: the `authPaths` option
   of `createServer()` lists route URLs (`/health`) and prefixes ending in `*` (`/api/*`, which also
   covers `/api`, the URL of the `/` route of a plugin with that prefix), compared with the URLs of
-  the routes, plugin routes included, once, when they are added; or a route sets
-  `config: { auth: true }` itself (typed by a `FastifyContextConfig` augmentation). The `HEAD` route
-  that Fastify adds for a protected `GET` route is protected too. `authPaths` has no globs:
-  `/api/**` becomes `/api/*`, and brace lists become separate entries. An entry that does not start
-  with `/`, holds `*` before its end, or matches no route stops the server. `locals.authPaths` is
-  removed, and `picomatch` is no longer a dependency
+  the routes, plugin routes included, once, when they are added (in any letter case when the
+  router's `caseSensitive` option is `false`); or a route sets `config: { auth: true }` itself
+  (typed by a `FastifyContextConfig` augmentation). The `HEAD` route that Fastify adds for a
+  protected `GET` route is protected too. `authPaths` has no globs: `/api/**` becomes `/api/*`, and
+  brace lists become separate entries. An entry that does not start with `/`, holds `*` before its
+  end, or matches no route stops the server. `locals.authPaths` is removed, and `picomatch` is no
+  longer a dependency
 - The token verifier is the `verifyToken` option of `createServer()`, which the auth hook calls
   directly: the `verifyToken` decorator and its `FastifyInstance` augmentation are removed. Without
   `verifyToken`, a protected route makes `ready()` and `listen()` reject, instead of answering `401`
@@ -488,8 +489,9 @@ and several public types change incompatibly: read **Breaking changes** before u
 
 ### CI
 
-- `tests.yml`: the tests run on Ubuntu, Windows, and macOS; the lint job also runs the typecheck,
-  `npm run doc`, and `npm run check:exports`; `.env.example` is no longer copied to `.env.local`
+- `tests.yml`: the tests run on Ubuntu and Windows (macOS is dropped: its hosted runners lack
+  capacity, so its jobs waited in the queue); the lint job also runs the typecheck, `npm run doc`,
+  and `npm run check:exports`; `.env.example` is no longer copied to `.env.local`
 - `publish.yml`: a `verify` job checks that the tag matches the `package.json` version and is on
   `main`, then runs lint, typecheck, tests, and `check:exports` before anything is published. The
   npm `publish` job runs in the `npm` environment, without the npm cache and with

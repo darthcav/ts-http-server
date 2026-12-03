@@ -40,7 +40,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ ubuntu-latest, windows-latest, macos-latest ]
+        # No macOS: its hosted runners have too little capacity, and jobs wait in the queue.
+        os: [ ubuntu-latest, windows-latest ]
     name: Testing with Node.js 26.x on ${{ matrix.os }}
     defaults:
       run:

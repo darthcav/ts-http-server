@@ -297,7 +297,7 @@ suite("readConfig — OIDC_ISSUER, OIDC_AUDIENCE and AUTH_PATHS", () => {
                 OIDC_AUDIENCE: " api ",
                 AUTH_PATHS: " /api/* , /health,, ",
             }).auth,
-            { issuer, audience: "api", paths: ["/api/*", "/health"] },
+            { issuer, audience: "api", authPaths: ["/api/*", "/health"] },
         )
     })
 

@@ -52,7 +52,7 @@ export function createAppOptions(
                 nodeEnv,
                 logger,
             }),
-        authPaths: auth?.paths,
+        authPaths: auth?.authPaths,
         fastifyOptions: trustProxy === undefined ? undefined : { trustProxy },
     })
 }

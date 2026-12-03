@@ -51,8 +51,11 @@ export type AuthConfig = {
     issuer: string
     /** The identifier of this API at the provider, from `OIDC_AUDIENCE`. */
     audience: string
-    /** The URL patterns of the routes that require a token, from `AUTH_PATHS`. */
-    paths: readonly string[]
+    /**
+     * The `authPaths` of `createServer()`: the URL patterns of the routes
+     * that require a token, from `AUTH_PATHS`.
+     */
+    authPaths: readonly string[]
 }
 
 /** The environment variables {@link readConfig} reads. */
@@ -208,14 +211,14 @@ function readPort(env: Env): number {
 function readAuth(env: Env): AuthConfig | undefined {
     const issuer = env["OIDC_ISSUER"]?.trim() ?? ""
     const audience = env["OIDC_AUDIENCE"]?.trim() ?? ""
-    const paths = (env["AUTH_PATHS"] ?? "")
+    const authPaths = (env["AUTH_PATHS"] ?? "")
         .split(",")
         .map((path) => path.trim())
         .filter((path) => path !== "")
     const missing = [
         issuer === "" && "OIDC_ISSUER",
         audience === "" && "OIDC_AUDIENCE",
-        paths.length === 0 && "AUTH_PATHS",
+        authPaths.length === 0 && "AUTH_PATHS",
     ].filter((name) => name !== false)
     if (missing.length === 3) {
         return undefined
@@ -225,7 +228,7 @@ function readAuth(env: Env): AuthConfig | undefined {
             `OIDC_ISSUER, OIDC_AUDIENCE and AUTH_PATHS are set together or not at all; missing: ${missing.join(", ")}`,
         )
     }
-    return { issuer, audience, paths }
+    return { issuer, audience, authPaths }
 }
 
 /**

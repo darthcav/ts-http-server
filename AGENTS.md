@@ -111,8 +111,8 @@ rules in this file take precedence for anything specific to this repository.
 ## GitHub Workflows
 
 - `tests.yml` runs on pushes to `dev` and on every PR: lint, typecheck, `npm run doc`, and
-  `npm run check:exports` on Linux; the tests on Linux, Windows, and macOS; and coverage, uploaded
-  to Codecov.
+  `npm run check:exports` on Linux; the tests on Linux and Windows (no macOS: its runners lack
+  capacity); and coverage, uploaded to Codecov.
 - `publish.yml` runs on `v*` tags. Its `verify` job runs without any publish token: it fails unless
   the tag equals `v` + the `package.json` version and points to a commit on `main`, then runs lint,
   typecheck, tests, and `npm run check:exports`. Two jobs then need it:
@@ -160,10 +160,10 @@ since they use `src/` directly; CI runs the check too (`tests.yml` and `publish.
 
 ## Cross-Platform
 
-The tests run on Linux, Windows, and macOS in CI (`tests.yml`). In `package.json` scripts, quote
-globs with escaped double quotes (`\"src/**/*.test.ts\"`, not single quotes, which `cmd.exe` passes
-through literally). Instead of POSIX-only commands (`rm -rf`, `mkdir -p`), use Node built-ins via
-`node -e` with single-quoted JS strings (e.g.
+The tests run on Linux and Windows in CI (`tests.yml`), not on macOS, whose hosted runners lack
+capacity. In `package.json` scripts, quote globs with escaped double quotes (`\"src/**/*.test.ts\"`,
+not single quotes, which `cmd.exe` passes through literally). Instead of POSIX-only commands
+(`rm -rf`, `mkdir -p`), use Node built-ins via `node -e` with single-quoted JS strings (e.g.
 `node -e \"fs.rmSync('dist', { recursive: true, force: true })\"`) rather than adding a package. In
 code and tests, build paths with `node:path` and temporary folders with `os.tmpdir()`.
 
@@ -223,11 +223,13 @@ The rules below must not change by accident:
     - `authPaths` sets `config.auth` on the routes whose URL (as registered, not the request path)
       equals an entry, or starts with an entry ending in `*` before its `*` (`/api/*` also matches
       `/api`: a plugin's `/` route under that prefix gets one `onRoute` call, for `/api`, and its
-      `/api/` twin shares those options). Its `onRoute` hook is added before the plugins load and
-      before the missing-verifier hook, so plugin routes, the OpenAPI `transform` and that check all
-      see the mark. It throws for an entry that does not start with `/` or holds `*` before its end,
-      and an `onReady` hook rejects `ready()` for an entry that matched no route, else logs the
-      protected URLs at `info`. No globs: keep the two forms.
+      `/api/` twin shares those options), in any letter case when Fastify's router is
+      case-insensitive (`routerOptions.caseSensitive`, then `caseSensitive`, is `false`). Its
+      `onRoute` hook is added before the plugins load and before the missing-verifier hook, so
+      plugin routes, the OpenAPI `transform` and that check all see the mark. It throws for an entry
+      that does not start with `/` or holds `*` before its end, and an `onReady` hook rejects
+      `ready()` for an entry that matched no route, else logs the protected URLs at `info`. No
+      globs: keep the two forms.
     - It caps the server's connections at `maxConnections` (default `10000`), so idle sockets cannot
       use up the file descriptors. It throws a `RangeError` for a value that is neither an integer
       from 1 nor `Infinity`: Node would drop every connection for `0` or a negative number and set

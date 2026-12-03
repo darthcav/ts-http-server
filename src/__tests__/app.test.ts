@@ -1,11 +1,18 @@
 import { deepEqual, equal, match, ok } from "node:assert/strict"
 import { suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
+import { getLogger, type LogRecord, reset } from "@logtape/logtape"
 import pkg from "../../package.json" with { type: "json" }
 import { createAppOptions } from "../app.ts"
 import { type AppConfig, readConfig } from "../config.ts"
 import { createServer } from "../server.ts"
-import { isHealthReport, readJson, startServer } from "./helpers.ts"
+import {
+    captureLogs,
+    isHealthReport,
+    messageOf,
+    readJson,
+    startServer,
+} from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // The wiring of src/start.ts, which coverage leaves out
@@ -68,18 +75,21 @@ suite("createAppOptions", () => {
         equal(await auth?.verifyToken("Bearer anything"), undefined)
     })
 
-    test("logs each configuration warning", (t) => {
-        const logger = getDummyLogger()
-        const warn = t.mock.method(logger, "warn")
-        createAppOptions({ ...minimal, warnings: ["one", "two"] }, logger)
+    test("logs each configuration warning", async (t) => {
+        const records: LogRecord[] = []
+        await captureLogs(records, "warning")
+        t.after(() => reset())
+        createAppOptions(
+            { ...minimal, warnings: ["one", "two"] },
+            getLogger(["test-app"]),
+        )
 
-        // Tagged template calls: the warning is the first substitution.
         deepEqual(
-            warn.mock.calls.map((call) => {
-                const args: readonly unknown[] = call.arguments
-                return args[1]
-            }),
-            ["one", "two"],
+            records.map((record) => [record.level, messageOf(record)]),
+            [
+                ["warning", "Configuration warning: one"],
+                ["warning", "Configuration warning: two"],
+            ],
         )
     })
 

@@ -160,10 +160,11 @@ since they use `src/` directly; CI runs the check too (`tests.yml` and `publish.
 
 ## Cross-Platform
 
-The tests run on Linux and Windows in CI (`tests.yml`), not on macOS, whose hosted runners lack
-capacity. In `package.json` scripts, quote globs with escaped double quotes (`\"src/**/*.test.ts\"`,
-not single quotes, which `cmd.exe` passes through literally). Instead of POSIX-only commands
-(`rm -rf`, `mkdir -p`), use Node built-ins via `node -e` with single-quoted JS strings (e.g.
+The tests run on Linux and Windows in CI (`tests.yml`). Don't add a macOS leg back: GitHub's hosted
+macOS runners lack capacity, so the job waited in the queue and failed the workflow most of the
+time. In `package.json` scripts, quote globs with escaped double quotes (`\"src/**/*.test.ts\"`, not
+single quotes, which `cmd.exe` passes through literally). Instead of POSIX-only commands (`rm -rf`,
+`mkdir -p`), use Node built-ins via `node -e` with single-quoted JS strings (e.g.
 `node -e \"fs.rmSync('dist', { recursive: true, force: true })\"`) rather than adding a package. In
 code and tests, build paths with `node:path` and temporary folders with `os.tmpdir()`.
 

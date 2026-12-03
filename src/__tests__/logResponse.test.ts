@@ -1,4 +1,5 @@
 import { doesNotMatch, equal, match } from "node:assert/strict"
+import { Readable } from "node:stream"
 import { after, before, suite, test } from "node:test"
 import Fastify, {
     type FastifyBaseLogger,
@@ -51,6 +52,12 @@ suite("logResponse access logging", () => {
         app.addHook("onResponse", logResponse)
         app.get("/", async () => "hello")
         app.get("/empty", async (_request, reply) => reply.code(204).send())
+        // A stream keeps the Content-Length a handler sets, valid or not.
+        app.get("/sized", async (request, reply) => {
+            const { length } = request.query as { length: string }
+            reply.header("content-length", JSON.parse(length))
+            return Readable.from([])
+        })
         app.get("/error", async () => {
             throw new Error("boom")
         })
@@ -87,6 +94,32 @@ suite("logResponse access logging", () => {
         const empty = await logFor({ url: "/empty" })
         equal(empty[0]?.level, "info")
         match(empty[0]?.line ?? "", / -- GET \/empty HTTP\/1\.1 204 - /)
+    })
+
+    test("logs the size only for a valid Content-Length", async () => {
+        const cases: [length: unknown, size: string][] = [
+            ["0", "0"],
+            [0, "0"],
+            ["abc", "-"],
+            ["0x10", "-"],
+            ["1e3", "-"],
+            [" ", "-"],
+            ["-1", "-"],
+            [-1, "-"],
+            [1.5, "-"],
+            [["3", "3"], "-"],
+        ]
+        for (const [length, size] of cases) {
+            const [log] = await logFor({
+                url: "/sized",
+                query: { length: JSON.stringify(length) },
+            })
+            match(
+                log?.line ?? "",
+                new RegExp(` -- GET /sized\\?… HTTP/1\\.1 200 ${size} \\d+ms `),
+                `Content-Length ${JSON.stringify(length)}`,
+            )
+        }
     })
 
     test("logs 4xx and 5xx responses at error", async () => {

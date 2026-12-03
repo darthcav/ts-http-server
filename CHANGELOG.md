@@ -316,6 +316,10 @@ and several public types change incompatibly: read **Breaking changes** before u
 
 ### Fixed
 
+- `logResponse` logs the response size only when `Content-Length` is a valid length (digits only,
+  RFC 9110). A handler that set a malformed value on a streamed response got `NaN` (`abc`, a
+  repeated header) or a made-up size (`0x10` as `16`, `1e3` as `1000`) in the access log; such
+  values now log as `-`, like a missing header
 - `defaultErrorHandler` answered every error with `{"message":"request.accepts is not a function"}`
   when the caller's plugins left out `@fastify/accepts`, since `createServer()` always installs it.
   `createServer()` now always registers `@fastify/accepts`, which the handler and the default routes

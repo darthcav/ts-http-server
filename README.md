@@ -90,10 +90,13 @@ In tests, `await fastify.ready()` and `fastify.inject()` serve requests without 
 ### Plugins
 
 `createServer` registers `@fastify/accepts` itself (the error handler and the default routes
-negotiate the response format with `request.accepts()`), then the entries of its `plugins` `Map` in
-order; a map that also lists `@fastify/accepts` is rejected. Create an entry with
-`definePlugin(plugin, opts)`: it checks `opts` against the plugin's own options type, so a
-misspelled or mistyped option does not compile.
+negotiate the response format with `request.accepts()`), then its `plugins` in order; plugins that
+also list `@fastify/accepts` are rejected. `plugins`, `routes` and `decorators` take any iterable of
+`[name, value]` pairs: the `Map`s of `defaultPlugins()` and `defaultRoutes()`, or arrays. A name may
+appear only once (`createServer` throws otherwise), and they are read when `createServer` is called,
+so entries added later are not registered. Create an entry with `definePlugin(plugin, opts)`: it
+checks `opts` against the plugin's own options type, so a misspelled or mistyped option does not
+compile.
 
 ```ts
 import FastifyRateLimit from "@fastify/rate-limit"
@@ -101,6 +104,15 @@ import { defaultPlugins, definePlugin } from "@darthcav/ts-http-server"
 
 const plugins = defaultPlugins({ locals })
 plugins.set("@fastify/rate-limit", definePlugin(FastifyRateLimit, { max: 100, timeWindow: "1 minute" }))
+```
+
+Or as an array, keeping the defaults:
+
+```ts
+const plugins = [
+    ...defaultPlugins({ locals }),
+    ["@fastify/rate-limit", definePlugin(FastifyRateLimit, { max: 100, timeWindow: "1 minute" })],
+] as const
 ```
 
 An entry is a plain `{ plugin, opts }` object, so the options of a default plugin can be read and
@@ -462,7 +474,7 @@ src/
   start.ts          # Application entry point
   app.ts            # Server options of the application, used by start.ts
   config.ts         # Environment variable parser used by start.ts
-  definePlugin.ts   # Typed plugin entries for the plugins Map
+  definePlugin.ts   # Typed plugin entries for the createServer plugins
   escapeLogText.ts  # Escapes client and error text in log messages
   server.ts         # createServer (returns the FastifyInstance, not listening)
   types.ts          # Types shared by several modules

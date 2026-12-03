@@ -17,8 +17,8 @@ and several public types change incompatibly: read **Breaking changes** before u
 ### Breaking changes
 
 - `createServer()` registers `@fastify/accepts` itself, before the `plugins`, so `request.accepts()`
-  is always available. `defaultPlugins()` no longer includes it, and `createServer()` throws for a
-  `plugins` map that lists it: remove the entry
+  is always available. `defaultPlugins()` no longer includes it, and `createServer()` throws for
+  `plugins` that list it: remove the entry
 - `launcher()` is replaced by `createServer()`, which creates the Fastify instance without
   listening: call `await fastify.listen({ host, port })` yourself, as `src/start.ts` and the README
   example do (or `await fastify.ready()` and `fastify.inject()` in tests). The `done` option and
@@ -230,8 +230,12 @@ and several public types change incompatibly: read **Breaking changes** before u
   of reading `NODE_ENV` itself; both default to `NODE_ENV` when called, now trimmed (`development`
   when unset or empty). The bundled server passes the `NODE_ENV` it read to both, and its warning
   about an `http:` `KEYCLOAK_URL` uses the same trimmed value
-- `ServerOptions.plugins` and `ServerOptions.routes` are `ReadonlyMap`s: `createServer()` only reads
-  them, so a read-only map can be passed
+- `ServerOptions.plugins`, `routes` and `decorators` take any iterable of `[name, value]` pairs: the
+  `Map`s of `defaultPlugins()` and `defaultRoutes()`, a read-only map, or an array. `createServer()`
+  reads them once, when called, so a one-shot iterator registers every entry and entries added later
+  are not registered, and it throws for a name given twice
+- `readConfig()` takes a read-only environment (`Readonly<Record<string, string | undefined>>`): it
+  only reads it
 - The auth hook reads the bearer token as the Keycloak verifier does: an `Authorization` header with
   the `Bearer` scheme but without one token (`Bearer`, or `Bearer a b`) gets the challenge without
   `error="invalid_token"`, like a request without credentials
@@ -418,9 +422,9 @@ and several public types change incompatibly: read **Breaking changes** before u
   package entry point exports the same types
 - `defaultRoutes`: the `/health` status is the worst check status by rank, in the same pass that
   groups the checks, instead of a separate `worstStatus()` comparison
-- `createServer`: `decorators` is typed as a `ReadonlyMap` and iterated without the `instanceof Map`
-  check. The bundled server passes a named `denyAllTokens` verifier when `API_AUTH_PATHS` is set
-  without a complete Keycloak configuration
+- `createServer`: `decorators` is iterated without the `instanceof Map` check. The bundled server
+  passes a named `denyAllTokens` verifier when `API_AUTH_PATHS` is set without a complete Keycloak
+  configuration
 - `src/start.ts` only reads the environment, creates the server and listens in `main()`; the server
   options (locals, plugins, routes, `trustProxy`, the Keycloak verifier, and the configuration
   warnings) are built by `createAppOptions(config, logger)` in the new `src/app.ts`, which is not

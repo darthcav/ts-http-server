@@ -38,19 +38,24 @@ export type ServerOptions = {
      */
     maxConnections?: number
     /**
-     * Map of named plugins to register, in insertion order, after
-     * `@fastify/accepts`, which {@link createServer} always registers itself:
-     * a map that lists it too is rejected.
+     * Named plugins to register, in order, after `@fastify/accepts`, which
+     * {@link createServer} always registers itself: plugins that list it too
+     * are rejected. Any iterable of `[name, entry]` pairs, such as the
+     * `Map` of `defaultPlugins()` or an array; a name may appear once.
      */
-    plugins: ReadonlyMap<string, PluginEntry>
-    /** Map of named routes to register, in insertion order. */
-    routes: ReadonlyMap<string, RouteOptions>
+    plugins: Iterable<readonly [string, PluginEntry]>
     /**
-     * Map of named decorators to add to the Fastify instance, in insertion
-     * order. It is iterated as given, so JavaScript callers may pass any
-     * iterable of `[name, value]` pairs.
+     * Named routes to register, in order. Any iterable of
+     * `[name, route]` pairs, such as the `Map` of `defaultRoutes()` or
+     * an array; a name may appear once.
      */
-    decorators?: ReadonlyMap<string, unknown>
+    routes: Iterable<readonly [string, RouteOptions]>
+    /**
+     * Named decorators to add to the Fastify instance, in order. Any
+     * iterable of `[name, value]` pairs, such as a `Map` or an array; a
+     * name may appear once.
+     */
+    decorators?: Iterable<readonly [string, unknown]>
     /**
      * Optional Fastify server options, merged over
      * {@link defaultFastifyOptions}: any value, `0` or `false` included,
@@ -61,6 +66,32 @@ export type ServerOptions = {
      * the timeout off).
      */
     fastifyOptions?: FastifyServerOptions
+}
+
+/**
+ * Reads the `[name, value]` pairs of `entries` once, in order.
+ *
+ * @param entries - The pairs, from any iterable (a one-shot iterator too).
+ * @param option - The {@link ServerOptions} field, for the error message.
+ * @returns The pairs, as an array.
+ * @throws {Error} When a name appears more than once.
+ */
+function namedEntries<T>(
+    entries: Iterable<readonly [string, T]>,
+    option: string,
+): (readonly [string, T])[] {
+    const names = new Set<string>()
+    const pairs: (readonly [string, T])[] = []
+    for (const [name, value] of entries) {
+        if (names.has(name)) {
+            throw new Error(
+                `createServer() got the ${option} name "${name}" more than once`,
+            )
+        }
+        names.add(name)
+        pairs.push([name, value])
+    }
+    return pairs
 }
 
 /**
@@ -75,9 +106,8 @@ export type ServerOptions = {
  *    sets it).
  * 3. Registers `@fastify/accepts` (the error handler and the default routes
  *    negotiate the response format with `request.accepts()`), then the
- *    `plugins` in their `Map` order, then the `routes` in theirs, in the
- *    root scope. The routes are added once the plugins have
- *    loaded, so plugin `onRoute` hooks (e.g. per-route `helmet` or
+ *    `plugins` in their order, then the `routes` in theirs, in the root
+ *    scope. The routes are added once the plugins have loaded, so plugin `onRoute` hooks (e.g. per-route `helmet` or
  *    `decompress` options) apply to them.
  * 4. Sets a `notFound` handler (throws Boom 404) and {@link defaultErrorHandler}.
  * 5. Registers the {@link logRequest} hook as an `onRequest` hook, then
@@ -93,8 +123,13 @@ export type ServerOptions = {
  * without a socket. A `listen` failure (e.g. `EADDRINUSE`) rejects the
  * promise `listen` returns.
  *
+ * `plugins`, `routes` and `decorators` are read once, when it is called:
+ * entries added to them later are not registered.
+ *
  * @param opts - Options object configuring the server; see {@link ServerOptions} for details.
  * @returns The `FastifyInstance`, not yet listening.
+ * @throws {Error} When a name appears more than once in `plugins`,
+ *   `routes` or `decorators`.
  * @throws {Error} When `plugins` lists `@fastify/accepts`, which
  *   {@link createServer} registers itself (Fastify would fail to start with
  *   a duplicate `accepts` decorator).
@@ -109,7 +144,10 @@ export function createServer({
     decorators,
     fastifyOptions,
 }: ServerOptions): FastifyInstance {
-    for (const [name, value] of plugins) {
+    const pluginEntries = namedEntries(plugins, "plugins")
+    const routeEntries = namedEntries(routes, "routes")
+    const decoratorEntries = namedEntries(decorators ?? [], "decorators")
+    for (const [name, value] of pluginEntries) {
         if (value.plugin === FastifyAccepts) {
             throw new Error(
                 `createServer() registers @fastify/accepts itself: remove the "${name}" plugin`,
@@ -126,14 +164,14 @@ export function createServer({
     fastify.decorate("locals", locals)
     fastify.decorateRequest("tokenClaims", undefined)
 
-    for (const [key, value] of decorators ?? []) {
+    for (const [key, value] of decoratorEntries) {
         fastify.decorate(key, value)
     }
 
     // Always there: the error handler and the default routes negotiate the
     // response format with request.accepts().
     void fastify.register(FastifyAccepts)
-    for (const value of plugins.values()) {
+    for (const [, value] of pluginEntries) {
         void fastify.register(value.plugin, value.opts ?? {})
     }
 
@@ -142,7 +180,7 @@ export function createServer({
     // handler. The callback takes no error argument, so a plugin error
     // still rejects ready() and listen().
     void fastify.after(() => {
-        for (const value of routes.values()) {
+        for (const [, value] of routeEntries) {
             fastify.route(value)
         }
     })

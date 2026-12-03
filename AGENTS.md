@@ -39,16 +39,15 @@ rules in this file take precedence for anything specific to this repository.
 - `createServer()` in `src/server.ts` is the composition root: it creates the Fastify instance from
   `defaultFastifyOptions(logger)` merged with the caller's `fastifyOptions` (an option set to
   `undefined` keeps the default), decorates `locals` and any extra decorators, registers
-  `@fastify/accepts` and then the plugin and route `Map`s, installs the Boom 404 handler,
+  `@fastify/accepts` and then the plugins and routes, installs the Boom 404 handler,
   `defaultErrorHandler`, the auth hook as an `onRequest` hook (only when `auth.paths` is non-empty)
   and the logging hooks. It does not listen: the caller runs `fastify.listen()`.
 - `src/defaults/` holds the defaults callers use or replace (`defaultFastifyOptions`,
   `defaultPlugins`, `defaultRoutes`, `defaultErrorHandler`); `src/hooks/` the access-log hooks
   (`logRequest`, `logResponse`) and `createAuthHook`; `src/handlers/` the 405 handler factory;
   `src/auth/keycloak.ts` `createKeycloakVerifier`; `src/definePlugin.ts` `definePlugin`, which
-  creates the entries of the plugins `Map`; `src/types.ts` the types several modules share. An
-  option type lives next to its function (e.g. `ServerOptions` in `src/server.ts`), and
-  `src/index.ts` re-exports it.
+  creates the plugin entries; `src/types.ts` the types several modules share. An option type lives
+  next to its function (e.g. `ServerOptions` in `src/server.ts`), and `src/index.ts` re-exports it.
 - `src/start.ts` is the application entry point (`npm start` and the Docker image): it reads the
   environment with `readConfig(env)` from `src/config.ts`, builds the server options with
   `createAppOptions(config, logger)` from `src/app.ts`, creates the server, and listens on
@@ -204,11 +203,13 @@ Each module's JSDoc is the source of truth for its behavior, and `README.md` doc
 The rules below must not change by accident:
 
 - `createServer()`:
-    - Plugins, routes, and decorators are `Map`s registered in insertion order, which stays
-      meaningful when adding defaults.
+    - Plugins, routes, and decorators are any iterables of `[name, value]` pairs (the defaults are
+      `Map`s, so callers can get, replace or delete an entry by name), registered in order. They are
+      read once, when `createServer()` is called (a one-shot iterator works; entries added later are
+      not registered), and a name given twice throws.
     - It always registers `@fastify/accepts` itself, before the `plugins`, since the error handler
       and the default routes negotiate with `request.accepts()`; `defaultPlugins()` leaves it out,
-      and a `plugins` map that lists it throws (Fastify would fail on the duplicate decorator).
+      and `plugins` that list it throw (Fastify would fail on the duplicate decorator).
     - The routes are added in a `fastify.after()` callback, once the plugins have loaded, so the
       plugins' `onRoute` hooks (per-route `helmet`, `decompress`, rate limiting) apply to them, and
       they stay in the root scope with its hooks and handlers.

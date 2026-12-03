@@ -1,4 +1,5 @@
 import type { Logger } from "@logtape/logtape"
+import type { RouteOptions } from "fastify"
 import pkg from "../package.json" with { type: "json" }
 import { createKeycloakVerifier } from "./auth/keycloak.ts"
 import type { AppConfig } from "./config.ts"
@@ -6,7 +7,7 @@ import defaultPlugins from "./defaults/defaultPlugins.ts"
 import defaultRoutes from "./defaults/defaultRoutes.ts"
 import omitUndefined from "./omitUndefined.ts"
 import type { ServerOptions } from "./server.ts"
-import type { TokenVerifier } from "./types.ts"
+import type { PluginEntry, TokenVerifier } from "./types.ts"
 
 /** The verifier without a Keycloak configuration: rejects every token. */
 const denyAllTokens: TokenVerifier = async () => undefined
@@ -25,13 +26,17 @@ const denyAllTokens: TokenVerifier = async () => undefined
  *
  * @param config - The configuration read by `readConfig(env)`.
  * @param logger - The application logger.
- * @returns The server options. The caller listens on `config.host` and
- *   `config.port`.
+ * @returns The server options, with the `plugins` and `routes` as the
+ *   `Map`s of {@link defaultPlugins} and {@link defaultRoutes}. The caller
+ *   listens on `config.host` and `config.port`.
  */
 export function createAppOptions(
     config: AppConfig,
     logger: Logger,
-): ServerOptions {
+): ServerOptions & {
+    plugins: Map<string, PluginEntry>
+    routes: Map<string, RouteOptions>
+} {
     for (const warning of config.warnings) {
         logger.warn`Configuration warning: ${warning}`
     }

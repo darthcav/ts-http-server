@@ -6,6 +6,7 @@ import type {
     FastifyPluginAsync,
     FastifyServerOptions,
 } from "fastify"
+import { readConfig } from "../config.ts"
 import type { HealthCheck, HealthStatus } from "../defaults/defaultRoutes.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
 import type { RequiredKeys } from "../defaults/routeSchemas.ts"
@@ -43,7 +44,7 @@ suite("ServerOptions", () => {
                 Pick<ServerOptions, "fastifyOptions" | "decorators">,
                 {
                     fastifyOptions?: FastifyServerOptions
-                    decorators?: ReadonlyMap<string, unknown>
+                    decorators?: Iterable<readonly [string, unknown]>
                 }
             >
         >
@@ -71,6 +72,21 @@ suite("readonly array parameters", () => {
         equal(typeof createMethodNotAllowedHandler(methods), "function")
         equal(defaultRoutes({ healthChecks }).has("HEALTH"), true)
         equal(auth.paths, authPaths)
+    })
+})
+
+suite("readConfig", () => {
+    test("takes a read-only environment", () => {
+        type _Readonly = Assert<
+            Equal<
+                Parameters<typeof readConfig>[0],
+                Readonly<Record<string, string | undefined>>
+            >
+        >
+        const env: Readonly<Record<string, string | undefined>> = Object.freeze(
+            { NODE_ENV: "test" },
+        )
+        equal(readConfig(env).nodeEnv, "test")
     })
 })
 

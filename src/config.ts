@@ -346,7 +346,7 @@ function readPort(env: Env): number {
  *   (a hop count included); or when `ENABLE_DOCS` is neither `true` nor
  *   `false` (in lowercase).
  */
-export function readConfig(env: Record<string, string | undefined>): AppConfig {
+export function readConfig(env: Env): AppConfig {
     const warnings: string[] = []
     const nodeEnv = env["NODE_ENV"]?.trim() || "development"
     const authPaths = readAuthPaths(env)

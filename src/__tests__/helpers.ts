@@ -108,7 +108,7 @@ export function optional<T>(guard: TypeGuard<T>): TypeGuard<T | undefined> {
  * @param guard - The guard of each item.
  * @returns A type guard for `T[]`.
  */
-export function arrayOf<T>(guard: TypeGuard<T>): TypeGuard<T[]> {
+function arrayOf<T>(guard: TypeGuard<T>): TypeGuard<T[]> {
     return (value: unknown): value is T[] => isArrayOf(value, guard)
 }
 
@@ -172,7 +172,7 @@ export const isMessageBody: TypeGuard<MessageBody> = shape<MessageBody>({
  * @param values - The accepted values.
  * @returns A type guard for the union of `values`.
  */
-export function oneOf<const T extends readonly unknown[]>(
+function oneOf<const T extends readonly unknown[]>(
     ...values: T
 ): TypeGuard<T[number]> {
     const accepted: ReadonlySet<unknown> = new Set(values)

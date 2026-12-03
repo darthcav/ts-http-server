@@ -27,7 +27,7 @@ export type ServerOptions = {
     locals: ServerLocals
     /**
      * Verifies the bearer token of each request to a route whose
-     * `config.auth` is set, e.g. {@link createKeycloakVerifier}. Without it,
+     * `config.auth` is set, e.g. {@link createOidcVerifier}. Without it,
      * a route that sets `config.auth` fails the server's startup, so no
      * route that requires a token is served without one.
      */

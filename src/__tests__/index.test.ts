@@ -10,8 +10,8 @@ suite("index exports", () => {
     test("exports exactly the documented functions", () => {
         deepEqual(Object.keys(api).sort(), [
             "createAuthHook",
-            "createKeycloakVerifier",
             "createMethodNotAllowedHandler",
+            "createOidcVerifier",
             "createServer",
             "defaultErrorHandler",
             "defaultFastifyOptions",

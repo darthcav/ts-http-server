@@ -4,19 +4,27 @@ import { createServer } from "node:http"
 import { createServer as createNetServer } from "node:net"
 import { after, before, suite, test } from "node:test"
 import { getLogger, type LogRecord, reset } from "@logtape/logtape"
-import { exportJWK, generateKeyPair, SignJWT, UnsecuredJWT } from "jose"
-import { createKeycloakVerifier } from "../auth/keycloak.ts"
+import {
+    exportJWK,
+    generateKeyPair,
+    type JWTHeaderParameters,
+    type JWTPayload,
+    SignJWT,
+    UnsecuredJWT,
+} from "jose"
+import { createOidcVerifier } from "../auth/oidc.ts"
 import { captureLogs, messageOf, portOf, withNodeEnv } from "./helpers.ts"
 
+const DISCOVERY = "/.well-known/openid-configuration"
+
 // ---------------------------------------------------------------------------
-// Mock JWKS server + key pair used across all tests in this suite
+// Mock OpenID Connect provider (discovery documents and JWKS) + key pair
+// used across all tests in this suite
 // ---------------------------------------------------------------------------
 
-suite("createKeycloakVerifier", () => {
+suite("createOidcVerifier", () => {
     const testRealm = "test-realm"
-    const prefixedRealm = "prefixed-realm"
-    const brokenRealm = "broken-realm"
-    // Set once the mock JWKS server listens on the port the system picks.
+    // Set once the mock provider listens on the port the system picks.
     let mockBaseUrl: string
     let issuer: string
     // An http: issuer, which production refuses: nodeEnv is set.
@@ -24,8 +32,10 @@ suite("createKeycloakVerifier", () => {
 
     let privateKey!: CryptoKey
     let jwksServer!: Server
+    /** The number of requests per path. */
+    const requests = new Map<string, number>()
     const records: LogRecord[] = []
-    const logger = getLogger(["keycloak-test"])
+    const logger = getLogger(["oidc-test"])
 
     before(async () => {
         const keyPair = await generateKeyPair("RS256")
@@ -34,28 +44,70 @@ suite("createKeycloakVerifier", () => {
         publicJwk.kid = "test-key-1"
         publicJwk.use = "sig"
         publicJwk.alg = "RS256"
-
         const jwksBody = JSON.stringify({ keys: [publicJwk] })
-        // The prefixed realm is served only under the /auth context path, so
-        // a JWKS URL that drops the path of the server URL gets a 404.
-        const certsPaths = new Set([
-            `/realms/${testRealm}/protocol/openid-connect/certs`,
-            `/auth/realms/${prefixedRealm}/protocol/openid-connect/certs`,
+
+        /** A discovery document naming `issuerPath` and `jwksPath`. */
+        const discovery = (issuerPath: string, jwksPath: string) => () =>
+            JSON.stringify({
+                issuer: `${mockBaseUrl}${issuerPath}`,
+                jwks_uri: `${mockBaseUrl}${jwksPath}`,
+            })
+        /** The provider of the realm path, as Keycloak lays it out. */
+        const realm = (path: string): [string, () => string | number][] => [
+            [
+                `${path}${DISCOVERY}`,
+                discovery(path, `${path}/protocol/openid-connect/certs`),
+            ],
+            [`${path}/protocol/openid-connect/certs`, () => jwksBody],
+        ]
+        // A number answers with that status, a string with a 200 JSON body.
+        const responses = new Map<string, () => string | number>([
+            ...realm(`/realms/${testRealm}`),
+            // Served only under the /auth context path.
+            ...realm("/auth/realms/prefixed-realm"),
+            [
+                `/realms/broken-realm${DISCOVERY}`,
+                discovery("/realms/broken-realm", "/broken-certs"),
+            ],
+            ["/broken-certs", () => 500],
+            [`/failing${DISCOVERY}`, () => 503],
+            [`/other-issuer${DISCOVERY}`, discovery("/elsewhere", "/certs")],
+            [
+                `/no-jwks${DISCOVERY}`,
+                () => JSON.stringify({ issuer: `${mockBaseUrl}/no-jwks` }),
+            ],
+            [
+                `/ftp-jwks${DISCOVERY}`,
+                () =>
+                    JSON.stringify({
+                        issuer: `${mockBaseUrl}/ftp-jwks`,
+                        jwks_uri: "ftp://localhost/certs",
+                    }),
+            ],
+            [
+                `/https-jwks${DISCOVERY}`,
+                () =>
+                    JSON.stringify({
+                        issuer: `${mockBaseUrl}/https-jwks`,
+                        jwks_uri: `${mockBaseUrl.replace("http:", "https:")}/certs`,
+                    }),
+            ],
+            [`/not-an-object${DISCOVERY}`, () => JSON.stringify("text")],
+            // An issuer with a trailing slash, as Auth0's.
+            [`/slash${DISCOVERY}`, discovery("/slash/", "/certs")],
+            ["/certs", () => jwksBody],
         ])
 
-        jwksServer = createServer((_req, res) => {
-            if (
-                _req.url ===
-                `/realms/${brokenRealm}/protocol/openid-connect/certs`
-            ) {
-                res.writeHead(500)
+        jwksServer = createServer((req, res) => {
+            const path = req.url ?? ""
+            requests.set(path, (requests.get(path) ?? 0) + 1)
+            const body = responses.get(path)?.() ?? 404
+            if (typeof body === "number") {
+                res.writeHead(body)
                 res.end()
-            } else if (certsPaths.has(_req.url ?? "")) {
-                res.writeHead(200, { "Content-Type": "application/json" })
-                res.end(jwksBody)
             } else {
-                res.writeHead(404)
-                res.end()
+                res.writeHead(200, { "Content-Type": "application/json" })
+                res.end(body)
             }
         })
         await new Promise<void>((resolve) => {
@@ -119,8 +171,45 @@ suite("createKeycloakVerifier", () => {
             .sign(privateKey)
     }
 
+    /**
+     * Creates a token of `tokenIssuer` for the test audience, valid for an
+     * hour, with the given payload and extra header parameters.
+     */
+    async function tokenOf(
+        tokenIssuer: string,
+        payload: JWTPayload = {},
+        header: Partial<JWTHeaderParameters> = {},
+    ): Promise<string> {
+        return new SignJWT(payload)
+            .setProtectedHeader({ alg: "RS256", kid: "test-key-1", ...header })
+            .setIssuer(tokenIssuer)
+            .setAudience(options.audience)
+            .setIssuedAt()
+            .setExpirationTime("1h")
+            .sign(privateKey)
+    }
+
+    /**
+     * Verifies a token of `issuerPath` with a verifier for it, and returns
+     * the result and what it logged.
+     */
+    async function verifyAt(issuerPath: string): Promise<{
+        claims: unknown
+        logs: { level: string; message: string }[]
+    }> {
+        const verify = createOidcVerifier({
+            ...options,
+            issuer: `${mockBaseUrl}${issuerPath}`,
+            logger,
+        })
+        const token = await tokenOf(`${mockBaseUrl}${issuerPath}`)
+        takeLogs()
+        const claims = await verify(token)
+        return { claims, logs: takeLogs() }
+    }
+
     test("returns the payload of a valid signed JWT as its claims", async () => {
-        const verify = createKeycloakVerifier(options)
+        const verify = createOidcVerifier(options)
         const claims = await verify(await validToken())
         equal(claims?.["typ"], "Bearer")
         equal(claims?.["aud"], options.audience)
@@ -128,7 +217,7 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for a JWT with wrong issuer", async () => {
-        const verify = createKeycloakVerifier(options)
+        const verify = createOidcVerifier(options)
         const token = await new SignJWT({})
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer("https://wrong.example.com/realms/other")
@@ -139,7 +228,7 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for a JWT with wrong audience", async () => {
-        const verify = createKeycloakVerifier(options)
+        const verify = createOidcVerifier(options)
         const token = await new SignJWT({})
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer(issuer)
@@ -151,7 +240,7 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for a JWT with no audience", async () => {
-        const verify = createKeycloakVerifier(options)
+        const verify = createOidcVerifier(options)
         const token = await new SignJWT({})
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer(issuer)
@@ -162,7 +251,7 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for an expired JWT", async () => {
-        const verify = createKeycloakVerifier(options)
+        const verify = createOidcVerifier(options)
         const now = Math.floor(Date.now() / 1000)
         const token = await new SignJWT({})
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
@@ -174,7 +263,7 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("accepts a token expired within the 5 s clock tolerance", async () => {
-        const verify = createKeycloakVerifier(options)
+        const verify = createOidcVerifier(options)
         const now = Math.floor(Date.now() / 1000)
         const token = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
@@ -187,7 +276,7 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for a token expired beyond the clock tolerance", async () => {
-        const verify = createKeycloakVerifier(options)
+        const verify = createOidcVerifier(options)
         const now = Math.floor(Date.now() / 1000)
         const token = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
@@ -200,7 +289,7 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for an HS256 token and logs it at debug", async () => {
-        const verify = createKeycloakVerifier({ ...options, logger })
+        const verify = createOidcVerifier({ ...options, logger })
         const token = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "HS256", kid: "test-key-1" })
             .setIssuer(issuer)
@@ -218,7 +307,7 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for an unsecured (alg none) token", async () => {
-        const verify = createKeycloakVerifier({ ...options, logger })
+        const verify = createOidcVerifier({ ...options, logger })
         const token = new UnsecuredJWT({ typ: "Bearer" })
             .setIssuer(issuer)
             .setAudience(options.audience)
@@ -233,7 +322,7 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for a token signed with an unknown key and logs it at debug", async () => {
-        const verify = createKeycloakVerifier({ ...options, logger })
+        const verify = createOidcVerifier({ ...options, logger })
         const other = await generateKeyPair("RS256")
         const token = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "RS256", kid: "unknown-key" })
@@ -254,7 +343,7 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("logs a rejected claim at debug", async () => {
-        const verify = createKeycloakVerifier({ ...options, logger })
+        const verify = createOidcVerifier({ ...options, logger })
         const token = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer(issuer)
@@ -271,24 +360,12 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("logs a token of another type at debug", async () => {
-        const verify = createKeycloakVerifier({ ...options, logger })
-        const id = await new SignJWT({ typ: "ID" })
-            .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
-            .setIssuer(issuer)
-            .setAudience(options.audience)
-            .setIssuedAt()
-            .setExpirationTime("1h")
-            .sign(privateKey)
-        const untyped = await new SignJWT({})
-            .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
-            .setIssuer(issuer)
-            .setAudience(options.audience)
-            .setIssuedAt()
-            .setExpirationTime("1h")
-            .sign(privateKey)
+        const verify = createOidcVerifier({ ...options, logger })
+        const id = await tokenOf(issuer, { typ: "ID" })
+        const logout = await tokenOf(issuer, {}, { typ: "logout+jwt" })
         takeLogs()
         equal(await verify(id), undefined)
-        equal(await verify(untyped), undefined)
+        equal(await verify(logout), undefined)
         const logs = takeLogs()
         equal(logs.length, 2)
         equal(logs[0]?.level, "debug")
@@ -298,19 +375,33 @@ suite("createKeycloakVerifier", () => {
         )
         equal(
             logs[1]?.message,
-            'Bearer token rejected: its typ claim is missing, not "Bearer"',
+            'Bearer token rejected: its typ header is "logout+jwt", not at+jwt or JWT',
         )
     })
 
+    test("accepts the access token types of other providers", async () => {
+        const verify = createOidcVerifier(options)
+        for (const [payload, header] of [
+            // No typ claim, no typ header.
+            [{}, {}],
+            [{}, { typ: "JWT" }],
+            [{}, { typ: "at+jwt" }],
+            [{}, { typ: "application/AT+JWT" }],
+        ] as const) {
+            const claims = await verify(await tokenOf(issuer, payload, header))
+            equal(claims?.["iss"], issuer, JSON.stringify(header))
+        }
+    })
+
     test("returns undefined and logs at warn when the JWKS endpoint answers an error", async () => {
-        const verify = createKeycloakVerifier({
+        const verify = createOidcVerifier({
             ...options,
-            issuer: `${mockBaseUrl}/realms/${brokenRealm}`,
+            issuer: `${mockBaseUrl}/realms/broken-realm`,
             logger,
         })
         const token = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
-            .setIssuer(`${mockBaseUrl}/realms/${brokenRealm}`)
+            .setIssuer(`${mockBaseUrl}/realms/broken-realm`)
             .setAudience(options.audience)
             .setIssuedAt()
             .setExpirationTime("1h")
@@ -322,7 +413,7 @@ suite("createKeycloakVerifier", () => {
         equal(logs[0]?.level, "warning")
         match(
             logs[0]?.message ?? "",
-            /^Bearer token not verified against the Keycloak keys of http:\/\/localhost:\d+\/realms\/broken-realm: JOSEError/,
+            /^Bearer token not verified against the keys of http:\/\/localhost:\d+\/realms\/broken-realm: JOSEError/,
         )
     })
 
@@ -337,9 +428,9 @@ suite("createKeycloakVerifier", () => {
             .setIssuedAt()
             .setExpirationTime("1h")
             .sign(privateKey)
-        equal(await createKeycloakVerifier(unreachable)(token), undefined)
+        equal(await createOidcVerifier(unreachable)(token), undefined)
         takeLogs()
-        const verify = createKeycloakVerifier({ ...unreachable, logger })
+        const verify = createOidcVerifier({ ...unreachable, logger })
         equal(await verify(token), undefined)
         const logs = takeLogs()
         equal(logs.length, 1)
@@ -348,7 +439,7 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for an ID token of the same client", async () => {
-        const verify = createKeycloakVerifier(options)
+        const verify = createOidcVerifier(options)
         const token = await new SignJWT({ typ: "ID" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1", typ: "JWT" })
             .setIssuer(issuer)
@@ -360,7 +451,7 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for a logout token without exp", async () => {
-        const verify = createKeycloakVerifier(options)
+        const verify = createOidcVerifier(options)
         const token = await new SignJWT({ typ: "Logout" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1", typ: "JWT" })
             .setIssuer(issuer)
@@ -371,7 +462,7 @@ suite("createKeycloakVerifier", () => {
     })
 
     test("returns undefined for an access token without exp or iat", async () => {
-        const verify = createKeycloakVerifier(options)
+        const verify = createOidcVerifier(options)
         const noExp = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
             .setIssuer(issuer)
@@ -388,31 +479,19 @@ suite("createKeycloakVerifier", () => {
         equal(await verify(noIat), undefined)
     })
 
-    test("returns undefined for a token without a typ claim", async () => {
-        const verify = createKeycloakVerifier(options)
-        const token = await new SignJWT({})
-            .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
-            .setIssuer(issuer)
-            .setAudience(options.audience)
-            .setIssuedAt()
-            .setExpirationTime("1h")
-            .sign(privateKey)
-        equal(await verify(token), undefined)
-    })
-
     test("returns undefined for a malformed token string", async () => {
-        const verify = createKeycloakVerifier(options)
+        const verify = createOidcVerifier(options)
         equal(await verify("not-a-real-jwt"), undefined)
     })
 
-    test("fetches the keys under the path of the issuer (e.g. /auth)", async () => {
-        const verify = createKeycloakVerifier({
+    test("reads the discovery document under the path of the issuer (e.g. /auth)", async () => {
+        const verify = createOidcVerifier({
             ...options,
-            issuer: `${mockBaseUrl}/auth/realms/${prefixedRealm}`,
+            issuer: `${mockBaseUrl}/auth/realms/prefixed-realm`,
         })
         const token = await new SignJWT({ typ: "Bearer" })
             .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
-            .setIssuer(`${mockBaseUrl}/auth/realms/${prefixedRealm}`)
+            .setIssuer(`${mockBaseUrl}/auth/realms/prefixed-realm`)
             .setAudience(options.audience)
             .setIssuedAt()
             .setExpirationTime("1h")
@@ -420,27 +499,103 @@ suite("createKeycloakVerifier", () => {
         equal((await verify(token))?.["typ"], "Bearer")
     })
 
-    test("normalizes the issuer: trailing slashes, letter case, empty query", async () => {
-        for (const variant of [
-            `${issuer}/`,
-            `${issuer}//`,
-            `${issuer}?`,
-            issuer.replace("http://localhost", "HTTP://LOCALHOST"),
-        ]) {
-            const verify = createKeycloakVerifier({
-                ...options,
-                issuer: variant,
-            })
-            equal(
-                (await verify(await validToken()))?.["typ"],
-                "Bearer",
-                variant,
+    test("compares the issuer as given: a trailing slash is part of it", async () => {
+        const { claims, logs } = await verifyAt("/slash/")
+        equal(
+            (claims as JWTPayload | undefined)?.["iss"],
+            `${mockBaseUrl}/slash/`,
+        )
+        equal(logs.length, 0)
+        // The same issuer without the slash is another one.
+        const verify = createOidcVerifier({
+            ...options,
+            issuer: `${mockBaseUrl}/slash`,
+        })
+        equal(await verify(await tokenOf(`${mockBaseUrl}/slash/`)), undefined)
+    })
+
+    test("logs at warn when the discovery document cannot be read", async () => {
+        const failing = await verifyAt("/failing")
+        equal(failing.claims, undefined)
+        equal(failing.logs.length, 1)
+        equal(failing.logs[0]?.level, "warning")
+        match(
+            failing.logs[0]?.message ?? "",
+            /^Bearer token not verified against the keys of http:\/\/localhost:\d+\/failing: Error: http:\/\/localhost:\d+\/failing\/\.well-known\/openid-configuration answered 503$/,
+        )
+    })
+
+    test("logs at warn when the discovery document names another issuer", async () => {
+        for (const [path, named] of [
+            [
+                "/other-issuer",
+                /names another issuer: "http:\/\/localhost:\d+\/elsewhere"$/,
+            ],
+            ["/not-an-object", /names another issuer: none$/],
+        ] as const) {
+            const { claims, logs } = await verifyAt(path)
+            equal(claims, undefined, path)
+            equal(logs[0]?.level, "warning", path)
+            match(logs[0]?.message ?? "", named, path)
+        }
+    })
+
+    test("logs at warn when the discovery document has no usable jwks_uri", async () => {
+        for (const [path, value] of [
+            ["/no-jwks", "none"],
+            ["/ftp-jwks", '"ftp://localhost/certs"'],
+        ] as const) {
+            const { claims, logs } = await verifyAt(path)
+            equal(claims, undefined, path)
+            equal(logs[0]?.level, "warning", path)
+            ok(
+                logs[0]?.message.endsWith(
+                    `has no jwks_uri of the https: scheme or the issuer's: ${value}`,
+                ),
+                logs[0]?.message,
             )
         }
     })
+
+    test("accepts an https: jwks_uri of an http: issuer", async () => {
+        // The mock provider speaks no TLS: the key set request fails, after
+        // the discovery document was accepted.
+        const { claims, logs } = await verifyAt("/https-jwks")
+        equal(claims, undefined)
+        equal(logs[0]?.level, "warning")
+        ok(!logs[0]?.message.includes("jwks_uri"), logs[0]?.message)
+    })
+
+    test("reads the discovery document once, and retries a failure after 10 s", async (t) => {
+        const path = `/realms/${testRealm}${DISCOVERY}`
+        const before = requests.get(path) ?? 0
+        const verify = createOidcVerifier(options)
+        const tokens = await Promise.all([validToken(), validToken()])
+        await Promise.all(tokens.map(verify))
+        await verify(await validToken())
+        equal(requests.get(path), before + 1)
+
+        t.mock.timers.enable({ apis: ["Date"], now: Date.now() })
+        const failingPath = `/failing${DISCOVERY}`
+        const failing = createOidcVerifier({
+            ...options,
+            issuer: `${mockBaseUrl}/failing`,
+        })
+        const token = await tokenOf(`${mockBaseUrl}/failing`)
+        const failed = requests.get(failingPath) ?? 0
+        equal(await failing(token), undefined)
+        equal(await failing(token), undefined)
+        equal(requests.get(failingPath), failed + 1)
+        t.mock.timers.tick(9_999)
+        equal(await failing(token), undefined)
+        equal(requests.get(failingPath), failed + 1)
+        t.mock.timers.tick(1)
+        equal(await failing(token), undefined)
+        equal(requests.get(failingPath), failed + 2)
+    })
 })
 
-suite("createKeycloakVerifier — issuer", () => {
+suite("createOidcVerifier — issuer", () => {
     const audience = "c"
 
     test("rejects an issuer that is not an http: or https: URL", () => {
@@ -449,9 +604,9 @@ suite("createKeycloakVerifier — issuer", () => {
             "ftp://example.com/realms/r",
         ]) {
             throws(
-                () => createKeycloakVerifier({ issuer, audience }),
+                () => createOidcVerifier({ issuer, audience }),
                 new RegExp(
-                    `^Error: The Keycloak issuer is not an http: or https: URL: ${RegExp.escape(issuer)}$`,
+                    `^Error: The OIDC issuer is not an http: or https: URL: ${RegExp.escape(issuer)}$`,
                 ),
                 issuer,
             )
@@ -462,11 +617,12 @@ suite("createKeycloakVerifier — issuer", () => {
         for (const issuer of [
             "https://auth.example.com/realms/r?x=1",
             "https://auth.example.com/realms/r#top",
+            "https://auth.example.com/realms/r?",
         ]) {
             throws(
-                () => createKeycloakVerifier({ issuer, audience }),
+                () => createOidcVerifier({ issuer, audience }),
                 new RegExp(
-                    `^Error: The Keycloak issuer must not contain a query or a fragment: ${RegExp.escape(issuer)}$`,
+                    `^Error: The OIDC issuer must not contain a query or a fragment: ${RegExp.escape(issuer)}$`,
                 ),
                 issuer,
             )
@@ -479,11 +635,11 @@ suite("createKeycloakVerifier — issuer", () => {
             "https://user@auth.example.com/realms/r",
         ]) {
             throws(
-                () => createKeycloakVerifier({ issuer, audience }),
+                () => createOidcVerifier({ issuer, audience }),
                 (error: unknown) =>
                     error instanceof Error &&
                     error.message ===
-                        "The Keycloak issuer must not contain credentials (user:password@)",
+                        "The OIDC issuer must not contain credentials (user:password@)",
                 issuer,
             )
         }
@@ -492,10 +648,10 @@ suite("createKeycloakVerifier — issuer", () => {
     test("rejects an http: issuer in production only", async () => {
         const issuer = "http://auth.example.com/realms/r"
         const message =
-            /^Error: The Keycloak issuer must use https: with NODE_ENV=production, or the realm's signing keys are fetched without TLS: http:\/\/auth\.example\.com\/realms\/r$/
+            /^Error: The OIDC issuer must use https: with NODE_ENV=production, or the provider's signing keys are fetched without TLS: http:\/\/auth\.example\.com\/realms\/r$/
         throws(
             () =>
-                createKeycloakVerifier({
+                createOidcVerifier({
                     issuer,
                     audience,
                     nodeEnv: "production",
@@ -505,25 +661,25 @@ suite("createKeycloakVerifier — issuer", () => {
         // The scheme in any letter case.
         throws(
             () =>
-                createKeycloakVerifier({
+                createOidcVerifier({
                     issuer: "HTTP://auth.example.com/realms/r",
                     audience,
                     nodeEnv: "production",
                 }),
             /must use https:/,
         )
-        createKeycloakVerifier({ issuer, audience, nodeEnv: "development" })
-        createKeycloakVerifier({
+        createOidcVerifier({ issuer, audience, nodeEnv: "development" })
+        createOidcVerifier({
             issuer: "https://auth.example.com/realms/r",
             audience,
             nodeEnv: "production",
         })
         // nodeEnv defaults to NODE_ENV.
         await withNodeEnv(" production ", () => {
-            throws(() => createKeycloakVerifier({ issuer, audience }), message)
+            throws(() => createOidcVerifier({ issuer, audience }), message)
         })
         await withNodeEnv(undefined, () => {
-            createKeycloakVerifier({ issuer, audience })
+            createOidcVerifier({ issuer, audience })
         })
     })
 })

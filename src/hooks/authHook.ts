@@ -49,7 +49,7 @@ function challenge(invalidToken: boolean): Boom {
  * an object (`undefined`, or `true` from a JavaScript verifier).
  *
  * @param verifyToken - Verifies the bearer token of each request to a
- *   protected route, e.g. {@link createKeycloakVerifier}.
+ *   protected route, e.g. {@link createOidcVerifier}.
  * @returns An async Fastify `onRequest` (or `preHandler`) hook that
  *   enforces bearer-token authentication on the routes whose `config.auth`
  *   is set.

@@ -345,9 +345,6 @@ and several public types change incompatibly: read **Breaking changes** before u
   files, and OpenAPI document in `dist/`, which holds none of them, so the README usage example
   failed with `ENOENT` on `dist/openapi/api.yaml` outside production. It now uses the package's own
   `src/` folder
-- The Keycloak verifier: with a Keycloak URL that had a path (e.g. `https://host/auth`), the JWKS
-  URL dropped the path while the issuer check kept it, so every token was rejected. The keys are now
-  found through the discovery document of the issuer, path included
 - `defaultFastifyOptions`: replaced Fastify's deprecated top-level `disableRequestLogging` option
   (`FSTDEP023`, to be removed in Fastify 6) with
   `logController: new LogController({ disableRequestLogging: true })`
@@ -416,7 +413,7 @@ and several public types change incompatibly: read **Breaking changes** before u
 - Duplicated code merged: one `quotedString()` quotes the logged headers, one `packageInfo()` reads
   the string fields of `locals.pkg`, the `401` message is one constant, the error handler uses
   Boom's `Payload` type, and one ordered list of the health statuses, `HEALTH_STATUSES`, gives the
-  `HealthStatus` type, the schema `enum` and the worst status
+  schema `enum` and the worst status, and a type test keeps it equal to the `HealthStatus` type
 - The `Error` and `/health` object schemas are built with `objectSchema<T>()` from their types
   (Boom's `Payload`, `HealthReport` and its parts): a property added to, removed from or made
   optional in a type fails the typecheck until the schema follows, instead of being dropped from the
@@ -449,10 +446,10 @@ and several public types change incompatibly: read **Breaking changes** before u
 ### Tests
 
 - The HTTP suites wait for the server to listen instead of fixed sleeps, so the suite runs in about
-  a second instead of ten. The Swagger UI suite moved off port 19010, which the Keycloak mock JWKS
-  server also binds
-- The HTTP suites and the mock JWKS server listen on port `0`, through a `startServer()` helper that
-  returns the server and its base URL, instead of fixed ports from a registry in `AGENTS.md`
+  a second instead of ten
+- The HTTP suites and the mock OpenID Connect provider listen on port `0`, through a `startServer()`
+  helper that returns the server and its base URL, instead of fixed ports from a registry in
+  `AGENTS.md`
 - `defaultRoutes.test.ts` is split into `defaultRoutes.test.ts` (routes, negotiation, 405s),
   `health.test.ts` (`/health`), and `auth.test.ts` (the auth hook)
 - Tests read JSON bodies through `readJson(res, guard)`, which checks them with type guards

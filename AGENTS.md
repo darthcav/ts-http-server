@@ -301,15 +301,16 @@ The rules below must not change by accident:
       from the body (the `/health` check items list every `HealthCheckResult` field, and
       `observedValue` has no type). Object schemas are built with `objectSchema<T>()`, which fails
       the typecheck when their `properties` or `required` differ from the type `T`, so the type and
-      its schema change together; `HealthStatus` is derived from `HEALTH_STATUSES`. The `Error`
-      schema is Boom's payload (`statusCode`, `error`, `message`). `shareSchemas` moves the schemas
-      the routes repeat to `components.schemas`, only where they are equal. `defaultPlugins()` and
-      `defaultRoutes()` hand out `structuredClone()` copies of these module-level schemas, so a
-      caller changing the options it got back cannot change other servers. The `transform` gives the
-      operations of the routes that set `config.auth` (the same test as the auth hook) a `401` and
-      the `bearerAuth` security requirement (`components.securitySchemes.bearerAuth`, an HTTP
-      `bearer` scheme, is always present); the document has no global `security`. `openapi.test.ts`
-      checks that every documented operation answers a documented status.
+      its schema change together; `HEALTH_STATUSES` gives the schema `enum` and the worst status,
+      and a type test keeps it equal to `HealthStatus`. The `Error` schema is Boom's payload
+      (`statusCode`, `error`, `message`). `shareSchemas` moves the schemas the routes repeat to
+      `components.schemas`, only where they are equal. `defaultPlugins()` and `defaultRoutes()` hand
+      out `structuredClone()` copies of these module-level schemas, so a caller changing the options
+      it got back cannot change other servers. The `transform` gives the operations of the routes
+      that set `config.auth` (the same test as the auth hook) a `401` and the `bearerAuth` security
+      requirement (`components.securitySchemes.bearerAuth`, an HTTP `bearer` scheme, is always
+      present); the document has no global `security`. `openapi.test.ts` checks that every
+      documented operation answers a documented status.
 - `createAuthHook(verifyToken)` calls the verifier directly; there is no `verifyToken` decorator. It
   checks only the routes whose `request.routeOptions.config.auth` is set (the `FastifyContextConfig`
   augmentation in `src/types.ts`), so requests without a route (404s) are not checked, and the

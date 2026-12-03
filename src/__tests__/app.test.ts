@@ -1,18 +1,11 @@
 import { deepEqual, equal, match, ok } from "node:assert/strict"
 import { suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
-import { getLogger, type LogRecord, reset } from "@logtape/logtape"
 import pkg from "../../package.json" with { type: "json" }
 import { createAppOptions } from "../app.ts"
 import { type AppConfig, readConfig } from "../config.ts"
 import { createServer } from "../server.ts"
-import {
-    captureLogs,
-    isHealthReport,
-    messageOf,
-    readJson,
-    startServer,
-} from "./helpers.ts"
+import { isHealthReport, readJson, startServer } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // The wiring of src/start.ts, which coverage leaves out
@@ -22,18 +15,10 @@ const minimal: AppConfig = {
     host: "localhost",
     port: 8888,
     nodeEnv: "staging",
-    warnings: [],
 }
 
 const full: AppConfig = {
     ...minimal,
-    authPaths: ["/api/**"],
-    authRealm: "my-realm",
-    keycloakAuth: {
-        url: "https://keycloak.example",
-        realm: "my-realm",
-        clientId: "my-client",
-    },
     trustProxy: "10.0.0.0/8",
     docs: true,
 }
@@ -51,46 +36,13 @@ suite("createAppOptions", () => {
         equal(options.fastifyOptions, undefined)
     })
 
-    test("passes the auth, Keycloak, proxy and docs settings on", () => {
+    test("passes the proxy and docs settings on", () => {
         const options = createAppOptions(full, getDummyLogger())
 
         deepEqual(options.locals, { pkg })
-        deepEqual(options.auth?.paths, ["/api/**"])
-        equal(options.auth?.realm, "my-realm")
-        // The Keycloak verifier.
-        equal(options.auth?.verifyToken.name, "verifyToken")
         deepEqual(options.fastifyOptions, { trustProxy: "10.0.0.0/8" })
         // docs: true adds Swagger whatever NODE_ENV is.
         ok(options.plugins.has("@fastify/swagger"))
-    })
-
-    test("rejects every token when the auth paths come without Keycloak", async () => {
-        const { auth } = createAppOptions(
-            { ...minimal, authPaths: ["/api/**"] },
-            getDummyLogger(),
-        )
-
-        deepEqual(auth?.paths, ["/api/**"])
-        equal(auth?.realm, undefined)
-        equal(await auth?.verifyToken("Bearer anything"), undefined)
-    })
-
-    test("logs each configuration warning", async (t) => {
-        const records: LogRecord[] = []
-        await captureLogs(records, "warning")
-        t.after(() => reset())
-        createAppOptions(
-            { ...minimal, warnings: ["one", "two"] },
-            getLogger(["test-app"]),
-        )
-
-        deepEqual(
-            records.map((record) => [record.level, messageOf(record)]),
-            [
-                ["warning", "Configuration warning: one"],
-                ["warning", "Configuration warning: two"],
-            ],
-        )
     })
 
     test("serves /health with the configured NODE_ENV", async (t) => {

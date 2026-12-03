@@ -1,6 +1,7 @@
 import type { Logger } from "@logtape/logtape"
 import {
     createRemoteJWKSet,
+    customFetch,
     errors,
     type JWTPayload,
     type JWTVerifyGetKey,
@@ -19,7 +20,7 @@ export type OidcVerifierOptions = {
      * `iss` claim and in its discovery document, e.g.
      * `https://auth.example.com/realms/my-realm` (Keycloak),
      * `https://my-tenant.eu.auth0.com/` (Auth0, with its trailing slash) or
-     * `https://login.microsoftonline.com/<tenant>/v2.0` (Microsoft Entra ID).
+     * `https://login.microsoftonline.com/<tenant-id>/v2.0` (Microsoft Entra ID).
      * An `https:` URL, or `http:` outside production; without credentials,
      * query, or fragment. It is compared as given.
      */
@@ -27,8 +28,8 @@ export type OidcVerifierOptions = {
     /**
      * The identifier of this API at the provider, verified as the token's
      * `aud` claim, so tokens minted for other clients or APIs are rejected
-     * (Keycloak: the client ID; Auth0: the API identifier; Entra ID: the
-     * application ID URI or client ID of the API).
+     * (Keycloak: the client ID, with an audience mapper; Auth0: the API
+     * identifier; Entra ID: the client ID of the API).
      */
     audience: string
     /**
@@ -81,11 +82,12 @@ const ACCESS_TOKEN_TYPES: ReadonlySet<string> = new Set(["jwt", "at+jwt"])
 const DISCOVERY_TIMEOUT = 5_000
 
 /**
- * Milliseconds after a failed discovery before the next attempt: until
- * then, the tokens are rejected without a request, so an unreachable
- * provider is not asked again for every request.
+ * Milliseconds after a failure to get the provider's keys (discovery
+ * document or key set) during which the provider is not asked again, so
+ * an unreachable provider is not asked for every request: the tokens that
+ * the cached keys cannot verify are rejected meanwhile.
  */
-const DISCOVERY_RETRY_DELAY = 10_000
+const RETRY_DELAY = 10_000
 
 /**
  * The `jose` error codes that mean the token itself was rejected. Any other
@@ -95,6 +97,7 @@ const DISCOVERY_RETRY_DELAY = 10_000
 const TOKEN_ERRORS: ReadonlySet<string> = new Set([
     "ERR_JOSE_ALG_NOT_ALLOWED",
     "ERR_JOSE_NOT_SUPPORTED",
+    "ERR_JWKS_MULTIPLE_MATCHING_KEYS",
     "ERR_JWKS_NO_MATCHING_KEY",
     "ERR_JWS_INVALID",
     "ERR_JWS_SIGNATURE_VERIFICATION_FAILED",
@@ -102,6 +105,11 @@ const TOKEN_ERRORS: ReadonlySet<string> = new Set([
     "ERR_JWT_EXPIRED",
     "ERR_JWT_INVALID",
 ])
+
+/** Whether `jose` threw the error because of the token itself. */
+function isTokenError(error: unknown): boolean {
+    return error instanceof errors.JOSEError && TOKEN_ERRORS.has(error.code)
+}
 
 /** Describes a verification error for the log, with the cause of a failed fetch. */
 function describe(error: unknown): string {
@@ -160,10 +168,13 @@ function parseIssuer(issuer: string, nodeEnv: string): URL {
 async function discoverKeys(
     issuer: string,
     issuerUrl: URL,
+    fetchFromProvider: (url: string, init: RequestInit) => Promise<Response>,
 ): Promise<JWTVerifyGetKey> {
     const url = `${issuer.replace(/\/+$/, "")}/.well-known/openid-configuration`
-    const response = await fetch(url, {
+    // No redirects: the document must answer at this URL.
+    const response = await fetchFromProvider(url, {
         headers: { accept: "application/json" },
+        redirect: "error",
         signal: AbortSignal.timeout(DISCOVERY_TIMEOUT),
     })
     if (!response.ok) {
@@ -190,7 +201,7 @@ async function discoverKeys(
             `${url} has no jwks_uri of the https: scheme or the issuer's: ${JSON.stringify(jwksUri) ?? "none"}`,
         )
     }
-    return createRemoteJWKSet(jwksUrl)
+    return createRemoteJWKSet(jwksUrl, { [customFetch]: fetchFromProvider })
 }
 
 /**
@@ -200,16 +211,17 @@ async function discoverKeys(
  * `<issuer>/.well-known/openid-configuration`.
  *
  * The discovery document is read on the first verification, and must name
- * the same `issuer`; after a failure, the next attempt waits 10 seconds,
- * and tokens are rejected meanwhile. The keys (its `jwks_uri`) are fetched
- * then and cached; `jose` refetches them for a token signed with an
- * unknown key, at most once every 30 seconds, so key rotation needs no
- * restart.
+ * the same `issuer`. The keys (its `jwks_uri`) are fetched then and cached
+ * for 10 minutes; `jose` refetches them for a token signed with an unknown
+ * key, at most once every 30 seconds, so key rotation needs no restart.
+ * After a failure to get the document or the keys, the provider is not
+ * asked again for 10 seconds, and the tokens that the cached keys cannot
+ * verify are rejected meanwhile.
  *
  * The verifier gets the bearer token from the auth hook, verifies the JWT
- * signature with an asymmetric algorithm (`RS*`, `PS*`, `ES*`, `EdDSA`),
- * and validates the issuer and audience claims. It accepts access tokens
- * only, as far as their type shows: the token must carry `exp` and `iat`,
+ * signature with an asymmetric algorithm (`RS*`, `PS*`, `ES*`, `EdDSA`,
+ * `Ed25519`), and validates the issuer and audience claims. It accepts
+ * access tokens only, as far as their type shows: the token must carry `exp` and `iat`,
  * its JWT header `typ`, when present, must be `at+jwt` (RFC 9068) or
  * `JWT`, and its `typ` claim, when present, must be `Bearer` (Keycloak
  * sets it on every token: `ID` on ID tokens). An ID token of a provider
@@ -241,22 +253,44 @@ export function createOidcVerifier({
     const issuerUrl = parseIssuer(issuer, resolveNodeEnv(nodeEnv))
 
     let keys: Promise<JWTVerifyGetKey> | undefined
-    let retryAt = Number.POSITIVE_INFINITY
-    // Shared by concurrent requests; replaced once a failure has waited for
-    // the retry delay.
+    let retryAt = 0
+    // Every request to the provider goes through it: none until retryAt.
+    function fetchFromProvider(
+        url: string,
+        init: RequestInit,
+    ): Promise<Response> {
+        if (Date.now() < retryAt) {
+            return Promise.reject(
+                new Error(
+                    `${url} is not asked until ${new Date(retryAt).toISOString()}, after a failure`,
+                ),
+            )
+        }
+        return fetch(url, init)
+    }
+    // Shared by concurrent requests; dropped when it fails, so a later
+    // request reads the discovery document again.
     function keySet(): Promise<JWTVerifyGetKey> {
-        if (keys === undefined || Date.now() >= retryAt) {
-            retryAt = Number.POSITIVE_INFINITY
-            const pending = discoverKeys(issuer, issuerUrl)
-            pending.catch(() => {
-                retryAt = Date.now() + DISCOVERY_RETRY_DELAY
+        if (keys === undefined) {
+            keys = discoverKeys(issuer, issuerUrl, fetchFromProvider)
+            keys.catch(() => {
+                keys = undefined
             })
-            keys = pending
         }
         return keys
     }
-    const getKey: JWTVerifyGetKey = async (header, token) =>
-        (await keySet())(header, token)
+    const getKey: JWTVerifyGetKey = async (header, token) => {
+        try {
+            return await (await keySet())(header, token)
+        } catch (error) {
+            // Not while waiting already, or each request would put the
+            // retry off.
+            if (!isTokenError(error) && Date.now() >= retryAt) {
+                retryAt = Date.now() + RETRY_DELAY
+            }
+            throw error
+        }
+    }
 
     /** Logs why a verified token is refused, and refuses it. */
     function refuse(reason: string): undefined {
@@ -299,10 +333,7 @@ export function createOidcVerifier({
             if (!logger) {
                 return undefined
             }
-            if (
-                error instanceof errors.JOSEError &&
-                TOKEN_ERRORS.has(error.code)
-            ) {
+            if (isTokenError(error)) {
                 logger.debug`Bearer token rejected: ${describe(error)}`
             } else {
                 logger.warn`Bearer token not verified against the keys of ${issuer}: ${describe(error)}`

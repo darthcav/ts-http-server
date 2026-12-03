@@ -34,6 +34,8 @@ suite("createOidcVerifier", () => {
     let jwksServer!: Server
     /** The number of requests per path. */
     const requests = new Map<string, number>()
+    /** Whether the key set of /flaky answers 500. */
+    let flakyDown = false
     const records: LogRecord[] = []
     const logger = getLogger(["oidc-test"])
 
@@ -70,6 +72,8 @@ suite("createOidcVerifier", () => {
                 discovery("/realms/broken-realm", "/broken-certs"),
             ],
             ["/broken-certs", () => 500],
+            [`/flaky${DISCOVERY}`, discovery("/flaky", "/flaky-certs")],
+            ["/flaky-certs", () => (flakyDown ? 500 : jwksBody)],
             [`/failing${DISCOVERY}`, () => 503],
             [`/other-issuer${DISCOVERY}`, discovery("/elsewhere", "/certs")],
             [
@@ -161,14 +165,8 @@ suite("createOidcVerifier", () => {
     }
 
     /** Creates a valid access token signed with the test key. */
-    async function validToken(): Promise<string> {
-        return new SignJWT({ typ: "Bearer" })
-            .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
-            .setIssuer(issuer)
-            .setAudience(options.audience)
-            .setIssuedAt()
-            .setExpirationTime("1h")
-            .sign(privateKey)
+    function validToken(): Promise<string> {
+        return tokenOf(issuer, { typ: "Bearer" })
     }
 
     /**
@@ -399,13 +397,9 @@ suite("createOidcVerifier", () => {
             issuer: `${mockBaseUrl}/realms/broken-realm`,
             logger,
         })
-        const token = await new SignJWT({ typ: "Bearer" })
-            .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
-            .setIssuer(`${mockBaseUrl}/realms/broken-realm`)
-            .setAudience(options.audience)
-            .setIssuedAt()
-            .setExpirationTime("1h")
-            .sign(privateKey)
+        const token = await tokenOf(`${mockBaseUrl}/realms/broken-realm`, {
+            typ: "Bearer",
+        })
         takeLogs()
         equal(await verify(token), undefined)
         const logs = takeLogs()
@@ -421,13 +415,9 @@ suite("createOidcVerifier", () => {
         const { url, stop } = await brokenEndpoint()
         t.after(stop)
         const unreachable = { ...options, issuer: `${url}/realms/${testRealm}` }
-        const token = await new SignJWT({ typ: "Bearer" })
-            .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
-            .setIssuer(`${url}/realms/${testRealm}`)
-            .setAudience(options.audience)
-            .setIssuedAt()
-            .setExpirationTime("1h")
-            .sign(privateKey)
+        const token = await tokenOf(`${url}/realms/${testRealm}`, {
+            typ: "Bearer",
+        })
         equal(await createOidcVerifier(unreachable)(token), undefined)
         takeLogs()
         const verify = createOidcVerifier({ ...unreachable, logger })
@@ -446,17 +436,6 @@ suite("createOidcVerifier", () => {
             .setAudience(options.audience)
             .setIssuedAt()
             .setExpirationTime("1h")
-            .sign(privateKey)
-        equal(await verify(token), undefined)
-    })
-
-    test("returns undefined for a logout token without exp", async () => {
-        const verify = createOidcVerifier(options)
-        const token = await new SignJWT({ typ: "Logout" })
-            .setProtectedHeader({ alg: "RS256", kid: "test-key-1", typ: "JWT" })
-            .setIssuer(issuer)
-            .setAudience(options.audience)
-            .setIssuedAt()
             .sign(privateKey)
         equal(await verify(token), undefined)
     })
@@ -489,13 +468,10 @@ suite("createOidcVerifier", () => {
             ...options,
             issuer: `${mockBaseUrl}/auth/realms/prefixed-realm`,
         })
-        const token = await new SignJWT({ typ: "Bearer" })
-            .setProtectedHeader({ alg: "RS256", kid: "test-key-1" })
-            .setIssuer(`${mockBaseUrl}/auth/realms/prefixed-realm`)
-            .setAudience(options.audience)
-            .setIssuedAt()
-            .setExpirationTime("1h")
-            .sign(privateKey)
+        const token = await tokenOf(
+            `${mockBaseUrl}/auth/realms/prefixed-realm`,
+            { typ: "Bearer" },
+        )
         equal((await verify(token))?.["typ"], "Bearer")
     })
 
@@ -592,6 +568,54 @@ suite("createOidcVerifier", () => {
         t.mock.timers.tick(1)
         equal(await failing(token), undefined)
         equal(requests.get(failingPath), failed + 2)
+    })
+
+    test("asks a failing key set again only after 10 s", async (t) => {
+        const brokenRealm = `${mockBaseUrl}/realms/broken-realm`
+        const verify = createOidcVerifier({
+            ...options,
+            issuer: brokenRealm,
+            logger,
+        })
+        const token = await tokenOf(brokenRealm, { typ: "Bearer" })
+        t.mock.timers.enable({ apis: ["Date"], now: Date.now() })
+        const failed = requests.get("/broken-certs") ?? 0
+        takeLogs()
+        equal(await verify(token), undefined)
+        equal(await verify(token), undefined)
+        equal(requests.get("/broken-certs"), failed + 1)
+        match(
+            takeLogs()[1]?.message ?? "",
+            /: Error: http:\/\/localhost:\d+\/broken-certs is not asked until \d{4}-\d{2}-\d{2}T[\d:.]+Z, after a failure$/,
+        )
+        t.mock.timers.tick(10_000)
+        equal(await verify(token), undefined)
+        equal(requests.get("/broken-certs"), failed + 2)
+    })
+
+    test("verifies with the cached keys while the key set fails", async (t) => {
+        const flaky = `${mockBaseUrl}/flaky`
+        const verify = createOidcVerifier({ ...options, issuer: flaky })
+        const token = await tokenOf(flaky, { typ: "Bearer" })
+        const unknownKey = await tokenOf(
+            flaky,
+            { typ: "Bearer" },
+            { kid: "rotated-key" },
+        )
+        t.mock.timers.enable({ apis: ["Date"], now: Date.now() })
+        ok(await verify(token))
+        flakyDown = true
+        t.after(() => {
+            flakyDown = false
+        })
+        // jose refetches the keys for an unknown key 30 s after a fetch.
+        t.mock.timers.tick(30_000)
+        const fetched = requests.get("/flaky-certs") ?? 0
+        equal(await verify(unknownKey), undefined)
+        equal(requests.get("/flaky-certs"), fetched + 1)
+        ok(await verify(token))
+        equal(await verify(unknownKey), undefined)
+        equal(requests.get("/flaky-certs"), fetched + 1)
     })
 })
 

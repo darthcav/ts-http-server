@@ -489,8 +489,9 @@ and several public types change incompatibly: read **Breaking changes** before u
 
 ### CI
 
-- `tests.yml`: the tests run on Ubuntu, Windows, and macOS; the lint job also runs the typecheck,
-  `npm run doc`, and `npm run check:exports`; `.env.example` is no longer copied to `.env.local`
+- `tests.yml`: the tests run on Ubuntu and Windows (macOS is dropped: its hosted runners lack
+  capacity, so its jobs waited in the queue); the lint job also runs the typecheck, `npm run doc`,
+  and `npm run check:exports`; `.env.example` is no longer copied to `.env.local`
 - `publish.yml`: a `verify` job checks that the tag matches the `package.json` version and is on
   `main`, then runs lint, typecheck, tests, and `check:exports` before anything is published. The
   npm `publish` job runs in the `npm` environment, without the npm cache and with

@@ -111,8 +111,8 @@ rules in this file take precedence for anything specific to this repository.
 ## GitHub Workflows
 
 - `tests.yml` runs on pushes to `dev` and on every PR: lint, typecheck, `npm run doc`, and
-  `npm run check:exports` on Linux; the tests on Linux, Windows, and macOS; and coverage, uploaded
-  to Codecov.
+  `npm run check:exports` on Linux; the tests on Linux and Windows (no macOS: its runners lack
+  capacity); and coverage, uploaded to Codecov.
 - `publish.yml` runs on `v*` tags. Its `verify` job runs without any publish token: it fails unless
   the tag equals `v` + the `package.json` version and points to a commit on `main`, then runs lint,
   typecheck, tests, and `npm run check:exports`. Two jobs then need it:
@@ -160,10 +160,10 @@ since they use `src/` directly; CI runs the check too (`tests.yml` and `publish.
 
 ## Cross-Platform
 
-The tests run on Linux, Windows, and macOS in CI (`tests.yml`). In `package.json` scripts, quote
-globs with escaped double quotes (`\"src/**/*.test.ts\"`, not single quotes, which `cmd.exe` passes
-through literally). Instead of POSIX-only commands (`rm -rf`, `mkdir -p`), use Node built-ins via
-`node -e` with single-quoted JS strings (e.g.
+The tests run on Linux and Windows in CI (`tests.yml`), not on macOS, whose hosted runners lack
+capacity. In `package.json` scripts, quote globs with escaped double quotes (`\"src/**/*.test.ts\"`,
+not single quotes, which `cmd.exe` passes through literally). Instead of POSIX-only commands
+(`rm -rf`, `mkdir -p`), use Node built-ins via `node -e` with single-quoted JS strings (e.g.
 `node -e \"fs.rmSync('dist', { recursive: true, force: true })\"`) rather than adding a package. In
 code and tests, build paths with `node:path` and temporary folders with `os.tmpdir()`.
 

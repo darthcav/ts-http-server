@@ -1,8 +1,6 @@
 import { deepEqual, equal } from "node:assert/strict"
 import { after, before, suite, test } from "node:test"
-import FastifyAccepts from "@fastify/accepts"
 import type { FastifyInstance, RouteOptions } from "fastify"
-import { definePlugin } from "../definePlugin.ts"
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
 import type { PluginEntry } from "../types.ts"
 import { isErrorBody, readJson, startServer } from "./helpers.ts"
@@ -33,9 +31,7 @@ suite("createMethodNotAllowedHandler [HTTP]", () => {
         ])
         methods.push("PUT")
         ;({ server } = await startServer({
-            plugins: new Map<string, PluginEntry>([
-                ["@fastify/accepts", definePlugin(FastifyAccepts)],
-            ]),
+            plugins: new Map<string, PluginEntry>(),
             routes,
         }))
     })

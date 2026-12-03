@@ -1,10 +1,8 @@
 import { deepEqual, equal, match, ok } from "node:assert/strict"
 import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
-import FastifyAccepts from "@fastify/accepts"
 import { tooManyRequests, unauthorized } from "@hapi/boom"
 import type { FastifyInstance, RouteOptions } from "fastify"
-import { definePlugin } from "../definePlugin.ts"
 import type { PluginEntry } from "../types.ts"
 import {
     type ErrorBody,
@@ -25,9 +23,7 @@ function errorWithStatus(statusCode: number, message: string): never {
     throw Object.assign(new Error(message), { statusCode })
 }
 
-const plugins = new Map<string, PluginEntry>([
-    ["@fastify/accepts", definePlugin(FastifyAccepts)],
-])
+const plugins = new Map<string, PluginEntry>()
 
 const routes = new Map<string, RouteOptions>([
     [
@@ -264,11 +260,11 @@ suite("defaultErrorHandler [HTTP]", () => {
 })
 
 // ---------------------------------------------------------------------------
-// Without @fastify/accepts and @fastify/view
+// Without @fastify/view
 //
-// createServer() always installs the handler, so it must negotiate the format
-// without the plugins the caller may leave out, and never answer with the
-// message of its own failure.
+// createServer() always installs the handler and registers @fastify/accepts,
+// so the handler negotiates the format with an empty plugin map, and never
+// answers with the message of its own failure.
 // ---------------------------------------------------------------------------
 
 suite("defaultErrorHandler [HTTP] without plugins", () => {

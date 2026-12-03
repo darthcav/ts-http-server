@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { isRuntimeObject } from "@darthcav/ts-utils/core"
-import FastifyAccepts from "@fastify/accepts"
 import FastifyCompress from "@fastify/compress"
 import FastifyCors, { type FastifyCorsOptions } from "@fastify/cors"
 import FastifyEtag from "@fastify/etag"
@@ -217,7 +216,7 @@ function swaggerOptions({
 
 /**
  * Builds the default plugin map for use with {@link createServer}, in this order:
- * `@fastify/accepts`, `@fastify/compress` (compresses responses; decompresses
+ * `@fastify/compress` (compresses responses; decompresses
  * `gzip` and `deflate` request bodies only on routes that set
  * `decompress: {}`), `@fastify/cors` (same-origin
  * only unless `opts.cors` says otherwise), `@fastify/etag`,
@@ -229,7 +228,8 @@ function swaggerOptions({
  * `layout.ejs` when the folder has one), `@fastify/static` (`src/public/`,
  * without dotfiles), and,
  * when `opts.docs` is enabled, `@fastify/swagger` and `@fastify/swagger-ui`
- * (`/docs`, with its own CSP).
+ * (`/docs`, with its own CSP). `@fastify/accepts` is not in the map:
+ * {@link createServer} always registers it.
  *
  * With `opts.docs` enabled, `@fastify/swagger` builds the OpenAPI 3.1
  * document from the route schemas (dynamic mode), so routes added by the
@@ -256,7 +256,6 @@ export default function defaultPlugins(
     const srcDir = join(baseDir || join(import.meta.dirname, "..", ".."), "src")
     const viewsDir = join(srcDir, "views")
 
-    plugins.set("@fastify/accepts", definePlugin(FastifyAccepts))
     // Response compression stays global. Request decompression is opt-in
     // per route (`decompress: {}`): bodyLimit does not bound inflation, so
     // routes that never read a body (the CORS preflight, static files)

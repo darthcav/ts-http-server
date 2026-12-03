@@ -1,7 +1,6 @@
 import { equal } from "node:assert/strict"
 import { request } from "node:http"
 import { after, before, suite, test } from "node:test"
-import FastifyAccepts from "@fastify/accepts"
 import {
     configure,
     getLogger,
@@ -10,7 +9,6 @@ import {
     reset,
 } from "@logtape/logtape"
 import type { FastifyInstance, RouteOptions } from "fastify"
-import { definePlugin } from "../definePlugin.ts"
 import escapeLogText from "../escapeLogText.ts"
 import type { PluginEntry } from "../types.ts"
 import { startServer } from "./helpers.ts"
@@ -97,9 +95,7 @@ suite("log lines with client input [HTTP]", () => {
         })
         ;({ server, base, port } = await startServer({
             logger: getLogger(["test-app"]),
-            plugins: new Map<string, PluginEntry>([
-                ["@fastify/accepts", definePlugin(FastifyAccepts)],
-            ]),
+            plugins: new Map<string, PluginEntry>(),
             routes,
         }))
     })

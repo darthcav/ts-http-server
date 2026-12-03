@@ -1,3 +1,4 @@
+import FastifyAccepts from "@fastify/accepts"
 import { notFound } from "@hapi/boom"
 import type { Logger } from "@logtape/logtape"
 import Fastify, {
@@ -36,7 +37,11 @@ export type ServerOptions = {
      * below the descriptor limit (`ulimit -n`).
      */
     maxConnections?: number
-    /** Map of named plugins to register, in insertion order. */
+    /**
+     * Map of named plugins to register, in insertion order, after
+     * `@fastify/accepts`, which {@link createServer} always registers itself:
+     * a map that lists it too is rejected.
+     */
     plugins: ReadonlyMap<string, PluginEntry>
     /** Map of named routes to register, in insertion order. */
     routes: ReadonlyMap<string, RouteOptions>
@@ -68,8 +73,10 @@ export type ServerOptions = {
  * 2. Decorates the instance with `locals` and any extra `decorators`, and
  *    the requests with `tokenClaims` (`undefined` until the auth hook
  *    sets it).
- * 3. Registers the `plugins` in their `Map` order, then the `routes` in
- *    theirs, in the root scope. The routes are added once the plugins have
+ * 3. Registers `@fastify/accepts` (the error handler and the default routes
+ *    negotiate the response format with `request.accepts()`), then the
+ *    `plugins` in their `Map` order, then the `routes` in theirs, in the
+ *    root scope. The routes are added once the plugins have
  *    loaded, so plugin `onRoute` hooks (e.g. per-route `helmet` or
  *    `decompress` options) apply to them.
  * 4. Sets a `notFound` handler (throws Boom 404) and {@link defaultErrorHandler}.
@@ -88,6 +95,9 @@ export type ServerOptions = {
  *
  * @param opts - Options object configuring the server; see {@link ServerOptions} for details.
  * @returns The `FastifyInstance`, not yet listening.
+ * @throws {Error} When `plugins` lists `@fastify/accepts`, which
+ *   {@link createServer} registers itself (Fastify would fail to start with
+ *   a duplicate `accepts` decorator).
  */
 export function createServer({
     logger,
@@ -99,6 +109,14 @@ export function createServer({
     decorators,
     fastifyOptions,
 }: ServerOptions): FastifyInstance {
+    for (const [name, value] of plugins) {
+        if (value.plugin === FastifyAccepts) {
+            throw new Error(
+                `createServer() registers @fastify/accepts itself: remove the "${name}" plugin`,
+            )
+        }
+    }
+
     const fastify = Fastify({
         ...defaultFastifyOptions(logger),
         ...omitUndefined(fastifyOptions ?? {}),
@@ -112,6 +130,9 @@ export function createServer({
         fastify.decorate(key, value)
     }
 
+    // Always there: the error handler and the default routes negotiate the
+    // response format with request.accepts().
+    void fastify.register(FastifyAccepts)
     for (const value of plugins.values()) {
         void fastify.register(value.plugin, value.opts ?? {})
     }

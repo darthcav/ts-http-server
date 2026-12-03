@@ -16,6 +16,9 @@ and several public types change incompatibly: read **Breaking changes** before u
 
 ### Breaking changes
 
+- `createServer()` registers `@fastify/accepts` itself, before the `plugins`, so `request.accepts()`
+  is always available. `defaultPlugins()` no longer includes it, and `createServer()` throws for a
+  `plugins` map that lists it: remove the entry
 - `launcher()` is replaced by `createServer()`, which creates the Fastify instance without
   listening: call `await fastify.listen({ host, port })` yourself, as `src/start.ts` and the README
   example do (or `await fastify.ready()` and `fastify.inject()` in tests). The `done` option and
@@ -308,8 +311,8 @@ and several public types change incompatibly: read **Breaking changes** before u
 
 - `defaultErrorHandler` answered every error with `{"message":"request.accepts is not a function"}`
   when the caller's plugins left out `@fastify/accepts`, since `createServer()` always installs it.
-  It now negotiates the format with the `accepts` package directly (a new dependency, already
-  installed with `@fastify/accepts`), as do the default routes
+  `createServer()` now always registers `@fastify/accepts`, which the handler and the default routes
+  use
 - `/health` answered `500` when a health check was named after an `Object.prototype` member, such as
   `constructor` or `toString`: the results were grouped in a plain object. A check named `__proto__`
   was lost as well. Each name now gets its own entry in `checks`

@@ -1,4 +1,11 @@
-import { deepEqual, equal, match, ok, rejects } from "node:assert/strict"
+import {
+    deepEqual,
+    equal,
+    match,
+    ok,
+    rejects,
+    throws,
+} from "node:assert/strict"
 import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import { isBoolean } from "@darthcav/ts-utils/core"
@@ -30,9 +37,7 @@ const testLogger = getDummyLogger()
 // Minimal plugins and routes (no EJS/static required)
 // ---------------------------------------------------------------------------
 
-const plugins = new Map<string, PluginEntry>([
-    ["@fastify/accepts", definePlugin(FastifyAccepts)],
-])
+const plugins = new Map<string, PluginEntry>()
 
 const routes = new Map<string, RouteOptions>([
     [
@@ -284,7 +289,6 @@ suite("createServer plugin onRoute hooks [HTTP]", () => {
             logger: testLogger,
             maxConnections: 100,
             plugins: new Map<string, PluginEntry>([
-                ["@fastify/accepts", definePlugin(FastifyAccepts)],
                 ["@fastify/helmet", definePlugin(FastifyHelmet)],
                 ["tagRoutes", definePlugin(tagRoutes)],
             ]),
@@ -365,6 +369,36 @@ suite("createServer without listening", () => {
         await rejects(second.listen({ host: "localhost", port }), {
             code: "EADDRINUSE",
         })
+    })
+
+    test("registers @fastify/accepts without it in plugins", async (t) => {
+        const server = createServer({
+            logger: testLogger,
+            locals: {},
+            plugins: new Map(),
+            routes: new Map(),
+        })
+        t.after(() => server.close())
+        await server.ready()
+        equal(server.hasRequestDecorator("accepts"), true)
+    })
+
+    test("rejects plugins that list @fastify/accepts", () => {
+        throws(
+            () =>
+                createServer({
+                    logger: testLogger,
+                    locals: {},
+                    plugins: new Map([
+                        ["accepts", definePlugin(FastifyAccepts)],
+                    ]),
+                    routes: new Map(),
+                }),
+            {
+                message:
+                    'createServer() registers @fastify/accepts itself: remove the "accepts" plugin',
+            },
+        )
     })
 })
 

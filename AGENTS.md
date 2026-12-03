@@ -38,10 +38,10 @@ rules in this file take precedence for anything specific to this repository.
   Project Structure) documents what it exports.
 - `createServer()` in `src/server.ts` is the composition root: it creates the Fastify instance from
   `defaultFastifyOptions(logger)` merged with the caller's `fastifyOptions` (an option set to
-  `undefined` keeps the default), decorates `locals` and any extra decorators, registers the plugin
-  and route `Map`s, installs the Boom 404 handler, `defaultErrorHandler`, the auth hook as an
-  `onRequest` hook (only when `auth.paths` is non-empty) and the logging hooks. It does not listen:
-  the caller runs `fastify.listen()`.
+  `undefined` keeps the default), decorates `locals` and any extra decorators, registers
+  `@fastify/accepts` and then the plugin and route `Map`s, installs the Boom 404 handler,
+  `defaultErrorHandler`, the auth hook as an `onRequest` hook (only when `auth.paths` is non-empty)
+  and the logging hooks. It does not listen: the caller runs `fastify.listen()`.
 - `src/defaults/` holds the defaults callers use or replace (`defaultFastifyOptions`,
   `defaultPlugins`, `defaultRoutes`, `defaultErrorHandler`); `src/hooks/` the access-log hooks
   (`logRequest`, `logResponse`) and `createAuthHook`; `src/handlers/` the 405 handler factory;
@@ -206,6 +206,9 @@ The rules below must not change by accident:
 - `createServer()`:
     - Plugins, routes, and decorators are `Map`s registered in insertion order, which stays
       meaningful when adding defaults.
+    - It always registers `@fastify/accepts` itself, before the `plugins`, since the error handler
+      and the default routes negotiate with `request.accepts()`; `defaultPlugins()` leaves it out,
+      and a `plugins` map that lists it throws (Fastify would fail on the duplicate decorator).
     - The routes are added in a `fastify.after()` callback, once the plugins have loaded, so the
       plugins' `onRoute` hooks (per-route `helmet`, `decompress`, rate limiting) apply to them, and
       they stay in the root scope with its hooks and handlers.
@@ -239,12 +242,11 @@ The rules below must not change by accident:
       500; the body is that of a Boom error of that status without a message (the reason phrase, or
       Boom's generic message for 500).
     - The format follows content negotiation (HTML through `_error.ejs`, JSON, plain text),
-      negotiated with the `accepts` package directly (`src/acceptedType.ts`, shared with
-      `defaultRoutes()`), not through `request.accepts()`: `createServer()` always installs the
-      handler, and the caller may leave out `@fastify/accepts`. HTML needs `@fastify/view`. When the
-      error page fails to render (or `@fastify/view` is missing), it logs the render error and
-      answers in plain text: the render error names files and template lines, so it never reaches
-      the client.
+      negotiated with `request.accepts()` (`src/acceptedType.ts`, shared with `defaultRoutes()`),
+      which `createServer()` always provides by registering `@fastify/accepts`. HTML needs
+      `@fastify/view`. When the error page fails to render (or `@fastify/view` is missing), it logs
+      the render error and answers in plain text: the render error names files and template lines,
+      so it never reaches the client.
     - Every error response carries `Cache-Control: no-store`, as do `GET /api/` and `GET /health`
       (set in their handlers); the home page and static files keep their default caching.
 - `defaultPlugins()`:

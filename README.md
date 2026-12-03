@@ -13,7 +13,8 @@ A TypeScript wrapper HTTP server for Node.js >= 26 based upon [Fastify](https://
 
 - Native TypeScript execution (Node.js type stripping, no transpiler needed at runtime)
 - Strict TypeScript configuration with isolated declarations
-- Content negotiation for error responses (HTML / JSON / plain-text)
+- Content negotiation for error responses (HTML / JSON / plain-text), with `@fastify/accepts`, which
+  `createServer()` always registers, so your routes can call `request.accepts()` too
 - Error responses never expose internal error messages: Boom errors keep their client-facing
   payload, and any other error answers as a Boom error of its status without a message would: the
   status reason phrase (e.g. `400 Bad Request` for an invalid JSON body), or Boom's generic message
@@ -22,8 +23,8 @@ A TypeScript wrapper HTTP server for Node.js >= 26 based upon [Fastify](https://
   `info` for 2xx/3xx, `error` for 4xx/5xx; client-supplied text (URL, `Referer`, `User-Agent`, error
   messages) is logged literally, on one line. URLs are logged without their query (shown as `?…`),
   and `Referer` as origin and path, since query strings often carry tokens or personal data
-- Default plugin set: accepts, CORS, compression, ETag, Helmet CSP, a `Permissions-Policy` header,
-  EJS views, static files, Swagger, and Swagger UI
+- Default plugin set: CORS, compression, ETag, Helmet CSP, a `Permissions-Policy` header, EJS views,
+  static files, Swagger, and Swagger UI
 - Static files served from `src/public/`, except dotfiles and hidden directories (e.g. `.env`,
   `.well-known/`)
 - Home and error pages built on Bootstrap 5 that load nothing from other origins (Bootstrap's CSS
@@ -88,7 +89,9 @@ In tests, `await fastify.ready()` and `fastify.inject()` serve requests without 
 
 ### Plugins
 
-`createServer` registers the entries of its `plugins` `Map` in order. Create an entry with
+`createServer` registers `@fastify/accepts` itself (the error handler and the default routes
+negotiate the response format with `request.accepts()`), then the entries of its `plugins` `Map` in
+order; a map that also lists `@fastify/accepts` is rejected. Create an entry with
 `definePlugin(plugin, opts)`: it checks `opts` against the plugin's own options type, so a
 misspelled or mistyped option does not compile.
 

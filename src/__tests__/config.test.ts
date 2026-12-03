@@ -274,3 +274,52 @@ suite("readConfig — NODE_ENV", () => {
         equal(readConfig({ NODE_ENV: "  " }).nodeEnv, "development")
     })
 })
+
+suite("readConfig — OIDC_ISSUER, OIDC_AUDIENCE and AUTH_PATHS", () => {
+    const issuer = "https://auth.example.com/realms/r"
+
+    test("leaves auth undefined when the three are unset or empty", () => {
+        equal(readConfig({}).auth, undefined)
+        equal(
+            readConfig({
+                OIDC_ISSUER: " ",
+                OIDC_AUDIENCE: "",
+                AUTH_PATHS: " , ",
+            }).auth,
+            undefined,
+        )
+    })
+
+    test("reads the three, trimmed, and splits AUTH_PATHS on commas", () => {
+        deepEqual(
+            readConfig({
+                OIDC_ISSUER: ` ${issuer} `,
+                OIDC_AUDIENCE: " api ",
+                AUTH_PATHS: " /api/* , /health,, ",
+            }).auth,
+            { issuer, audience: "api", paths: ["/api/*", "/health"] },
+        )
+    })
+
+    test("throws when only some of them are set, naming the missing ones", () => {
+        for (const [env, missing] of [
+            [{ OIDC_ISSUER: issuer }, "OIDC_AUDIENCE, AUTH_PATHS"],
+            [{ OIDC_ISSUER: issuer, OIDC_AUDIENCE: "api" }, "AUTH_PATHS"],
+            [
+                { OIDC_ISSUER: issuer, OIDC_AUDIENCE: "api", AUTH_PATHS: "," },
+                "AUTH_PATHS",
+            ],
+            [{ AUTH_PATHS: "/api/*" }, "OIDC_ISSUER, OIDC_AUDIENCE"],
+            [{ OIDC_AUDIENCE: "api", AUTH_PATHS: "/api/*" }, "OIDC_ISSUER"],
+        ] as const) {
+            throws(
+                () => readConfig(env),
+                (error: unknown) =>
+                    error instanceof Error &&
+                    error.message ===
+                        `OIDC_ISSUER, OIDC_AUDIENCE and AUTH_PATHS are set together or not at all; missing: ${missing}`,
+                JSON.stringify(env),
+            )
+        }
+    })
+})

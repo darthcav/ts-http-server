@@ -36,6 +36,23 @@ export type AppConfig = {
      * `development` when unset or empty.
      */
     nodeEnv: string
+    /**
+     * Bearer-token authentication against an OpenID Connect provider, from
+     * `OIDC_ISSUER`, `OIDC_AUDIENCE` and `AUTH_PATHS` (the `authPaths` of
+     * `createServer()`, comma-separated), trimmed, without empty
+     * `AUTH_PATHS` entries. Omitted when the three are unset or empty.
+     */
+    auth?: AuthConfig
+}
+
+/** The authentication settings of {@link AppConfig}. */
+export type AuthConfig = {
+    /** The provider's issuer, from `OIDC_ISSUER`. */
+    issuer: string
+    /** The identifier of this API at the provider, from `OIDC_AUDIENCE`. */
+    audience: string
+    /** The URL patterns of the routes that require a token, from `AUTH_PATHS`. */
+    paths: readonly string[]
 }
 
 /** The environment variables {@link readConfig} reads. */
@@ -180,20 +197,53 @@ function readPort(env: Env): number {
 }
 
 /**
+ * Reads `OIDC_ISSUER`, `OIDC_AUDIENCE` and `AUTH_PATHS`, or `undefined`
+ * when the three are unset or empty. The URL patterns of `AUTH_PATHS` are
+ * checked by `createServer()`, the issuer by `createOidcVerifier()`.
+ *
+ * @throws {Error} When some of them are set and others are not: a
+ *   provider without protected routes, or protected routes without a
+ *   provider, is most likely a setting that was not filled in.
+ */
+function readAuth(env: Env): AuthConfig | undefined {
+    const issuer = env["OIDC_ISSUER"]?.trim() ?? ""
+    const audience = env["OIDC_AUDIENCE"]?.trim() ?? ""
+    const paths = (env["AUTH_PATHS"] ?? "")
+        .split(",")
+        .map((path) => path.trim())
+        .filter((path) => path !== "")
+    const missing = [
+        issuer === "" && "OIDC_ISSUER",
+        audience === "" && "OIDC_AUDIENCE",
+        paths.length === 0 && "AUTH_PATHS",
+    ].filter((name) => name !== false)
+    if (missing.length === 3) {
+        return undefined
+    }
+    if (missing.length > 0) {
+        throw new Error(
+            `OIDC_ISSUER, OIDC_AUDIENCE and AUTH_PATHS are set together or not at all; missing: ${missing.join(", ")}`,
+        )
+    }
+    return { issuer, audience, paths }
+}
+
+/**
  * Reads and validates the runtime environment variables used by the
  * application entry point (`src/start.ts`).
  *
  * Pure and side-effect free: it neither reads `process.env` itself nor logs.
- * Values that would make the server listen other than intended throw, so the
- * server fails closed at startup.
+ * Values that would make the server listen or authenticate other than
+ * intended throw, so the server fails closed at startup.
  *
  * @param env - Environment variables to read, typically `process.env`.
  * @returns The parsed configuration.
  * @throws {Error} When `CONTAINER_EXPOSE_PORT` is not an integer from 1 to
  *   65535; when `TRUST_PROXY` is not `true`, `false` (in lowercase), or a
  *   comma-separated list of IP addresses and CIDR ranges with a prefix length
- *   from 1 and zero host bits (a hop count included); or when `ENABLE_DOCS`
- *   is neither `true` nor `false` (in lowercase).
+ *   from 1 and zero host bits (a hop count included); when `ENABLE_DOCS`
+ *   is neither `true` nor `false` (in lowercase); or when only some of
+ *   `OIDC_ISSUER`, `OIDC_AUDIENCE` and `AUTH_PATHS` are set.
  */
 export function readConfig(env: Env): AppConfig {
     return omitUndefined({
@@ -202,5 +252,6 @@ export function readConfig(env: Env): AppConfig {
         host: readHost(env),
         port: readPort(env),
         nodeEnv: env["NODE_ENV"]?.trim() || "development",
+        auth: readAuth(env),
     })
 }

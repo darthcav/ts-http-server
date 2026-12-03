@@ -1,4 +1,4 @@
-import { deepEqual, equal, match, ok } from "node:assert/strict"
+import { deepEqual, equal, match, ok, throws } from "node:assert/strict"
 import { suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import pkg from "../../package.json" with { type: "json" }
@@ -31,6 +31,7 @@ suite("createAppOptions", () => {
         equal(options.logger, logger)
         deepEqual(options.locals, { pkg })
         equal(options.verifyToken, undefined)
+        equal(options.authPaths, undefined)
         ok(options.plugins.has("@fastify/static"))
         ok(options.routes.has("HEALTH"))
         equal(options.fastifyOptions, undefined)
@@ -55,6 +56,41 @@ suite("createAppOptions", () => {
         const body = await readJson(res, isHealthReport)
         equal(body.environment.nodeEnv, "staging")
         match(res.headers.get("content-type") ?? "", /json/)
+    })
+
+    test("protects the AUTH_PATHS routes with a verifier of the OIDC provider", async (t) => {
+        const options = createAppOptions(
+            readConfig({
+                NODE_ENV: "test",
+                OIDC_ISSUER: "http://localhost:1/realms/r",
+                OIDC_AUDIENCE: "api",
+                AUTH_PATHS: "/health",
+            }),
+            getDummyLogger(),
+        )
+        equal(typeof options.verifyToken, "function")
+        deepEqual(options.authPaths, ["/health"])
+
+        const server = createServer(options)
+        t.after(() => server.close())
+        equal((await server.inject({ url: "/health" })).statusCode, 401)
+        equal((await server.inject({ url: "/" })).statusCode, 200)
+    })
+
+    test("fails for an issuer the verifier refuses", () => {
+        throws(
+            () =>
+                createAppOptions(
+                    readConfig({
+                        NODE_ENV: "production",
+                        OIDC_ISSUER: "http://auth.example.com/realms/r",
+                        OIDC_AUDIENCE: "api",
+                        AUTH_PATHS: "/api/*",
+                    }),
+                    getDummyLogger(),
+                ),
+            /must use https: with NODE_ENV=production/,
+        )
     })
 
     test("hands Fastify every TRUST_PROXY allowlist readConfig accepts", async () => {

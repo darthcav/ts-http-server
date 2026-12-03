@@ -4,7 +4,10 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { cwd } from "node:process"
 import { suite, test } from "node:test"
+import { getDummyLogger } from "@darthcav/ts-utils"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
+import defaultRoutes from "../defaults/defaultRoutes.ts"
+import { createServer } from "../server.ts"
 import { withNodeEnv } from "./helpers.ts"
 
 suite("defaultPlugins", () => {
@@ -148,5 +151,30 @@ suite("defaultPlugins", () => {
         const cors = plugins.get("@fastify/cors")
         equal(cors?.opts?.["origin"], allowlist)
         equal(cors?.opts?.["credentials"], true)
+    })
+
+    test("CORS keeps origin: false for an option set to undefined", async (t) => {
+        // A JavaScript caller can set an option to undefined, which the types
+        // of FastifyCorsOptions reject under exactOptionalPropertyTypes.
+        // @ts-expect-error an option set to undefined, as JavaScript allows
+        const plugins = defaultPlugins({ locals, cors: { origin: undefined } })
+        equal(plugins.get("@fastify/cors")?.opts?.["origin"], false)
+
+        const server = createServer({
+            logger: getDummyLogger(),
+            locals,
+            plugins,
+            routes: defaultRoutes(),
+        })
+        t.after(() => server.close())
+        const res = await server.inject({
+            url: "/api/",
+            headers: {
+                accept: "application/json",
+                origin: "https://other.example.com",
+            },
+        })
+        equal(res.statusCode, 200)
+        equal(res.headers["access-control-allow-origin"], undefined)
     })
 })

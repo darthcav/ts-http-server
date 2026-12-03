@@ -19,6 +19,7 @@ import { keycloakRealmUrl } from "../auth/keycloak.ts"
 import { definePlugin } from "../definePlugin.ts"
 import { matchAuthPaths, UNAUTHORIZED_MESSAGE } from "../hooks/authHook.ts"
 import resolveNodeEnv from "../nodeEnv.ts"
+import omitUndefined from "../omitUndefined.ts"
 import packageInfo from "../packageInfo.ts"
 import type {
     AuthOptions,
@@ -63,7 +64,8 @@ export type DefaultPluginsOptions = {
      * `{ origin: false }`, which disables cross-origin requests (same-origin
      * only). To allow specific origins, set `cors: { origin: [...] }` with an
      * explicit allowlist; avoid `origin: true` (reflects every origin) in
-     * production.
+     * production. An option that a JavaScript caller sets to `undefined`
+     * (e.g. `origin: undefined`) keeps the default instead of erasing it.
      */
     cors?: FastifyCorsOptions
     /**
@@ -269,7 +271,10 @@ export default function defaultPlugins(
     )
     plugins.set(
         "@fastify/cors",
-        definePlugin(FastifyCors, { origin: false, ...opts.cors }),
+        definePlugin(FastifyCors, {
+            origin: false,
+            ...omitUndefined(opts.cors ?? {}),
+        }),
     )
     plugins.set(
         "@fastify/etag",

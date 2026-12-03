@@ -214,7 +214,9 @@ The rules below must not change by accident:
       plugins' `onRoute` hooks (per-route `helmet`, `decompress`, rate limiting) apply to them, and
       they stay in the root scope with its hooks and handlers.
     - It caps the server's connections at `maxConnections` (default `10000`), so idle sockets cannot
-      use up the file descriptors.
+      use up the file descriptors. It throws a `RangeError` for a value that is neither an integer
+      from 1 nor `Infinity`: Node would drop every connection for `0` or a negative number and set
+      no limit for `NaN`.
     - It never listens: the caller calls `fastify.listen()` (or `ready()` and `inject()` in tests),
       with a `host` that is not empty, since Node listens on every interface for an empty one
       (`readConfig()` turns an empty `HOST` into `localhost`). A failing `listen` rejects; in

@@ -34,7 +34,9 @@ export type ServerOptions = {
      * Maximum number of concurrent connections; the server drops new ones
      * past it (`server.maxConnections`), so idle sockets of one client cannot
      * use up the process's file descriptors. Defaults to `10000`; keep it
-     * below the descriptor limit (`ulimit -n`).
+     * below the descriptor limit (`ulimit -n`). Must be an integer of at
+     * least 1, or `Infinity` for no limit: Node drops every connection for
+     * `0` or a negative number, and sets no limit for `NaN`.
      */
     maxConnections?: number
     /**
@@ -129,6 +131,8 @@ function namedEntries<T>(
  *
  * @param opts - Options object configuring the server; see {@link ServerOptions} for details.
  * @returns The `FastifyInstance`, not yet listening.
+ * @throws {RangeError} When `maxConnections` is neither an integer of at
+ *   least 1 nor `Infinity`.
  * @throws {Error} When a name appears more than once in `plugins`,
  *   `routes` or `decorators`.
  * @throws {Error} When `plugins` lists `@fastify/accepts`, which
@@ -145,6 +149,15 @@ export function createServer({
     decorators,
     fastifyOptions,
 }: ServerOptions): FastifyInstance {
+    if (
+        maxConnections !== undefined &&
+        maxConnections !== Number.POSITIVE_INFINITY &&
+        !(Number.isSafeInteger(maxConnections) && maxConnections >= 1)
+    ) {
+        throw new RangeError(
+            `maxConnections must be an integer from 1, or Infinity for no limit: ${maxConnections}`,
+        )
+    }
     const pluginEntries = namedEntries(plugins, "plugins")
     const routeEntries = namedEntries(routes, "routes")
     const decoratorEntries = namedEntries(decorators ?? [], "decorators")

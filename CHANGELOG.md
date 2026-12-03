@@ -151,7 +151,9 @@ and several public types change incompatibly: read **Breaking changes** before u
 - `createServer()` caps the concurrent connections at `maxConnections` (default `10000`)
   (`ts-http-server/fastify-defaults/no-aggregate-connection-cap-fd-exhaustion`). Without a cap, idle
   sockets from one client could use up the file descriptors, and static files, views, `/health` and
-  new connections failed with `EMFILE`. `/health` also answers without its `memory` figures when
+  new connections failed with `EMFILE`. It throws a `RangeError` for a `maxConnections` that is
+  neither an integer from 1 nor `Infinity`, since Node drops every connection for `0` or a negative
+  number and sets no limit for `NaN`. `/health` also answers without its `memory` figures when
   `process.memoryUsage()` fails, instead of failing
 - `publish.yml`: the `docker` job needs `publish`
   (`ts-http-server/release/ghcr-push-outside-npm-environment-gate`). It ran right after `verify`,

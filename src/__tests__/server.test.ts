@@ -143,6 +143,41 @@ suite("createServer [HTTP]", () => {
         equal(server.server.maxConnections, 10_000)
     })
 
+    test("rejects a maxConnections that is not an integer from 1 or Infinity", () => {
+        // Node drops every connection for 0 or -1, and sets no limit for NaN.
+        for (const maxConnections of [0, -1, Number.NaN, 1.5]) {
+            throws(
+                () =>
+                    createServer({
+                        logger: testLogger,
+                        locals: {},
+                        plugins: [],
+                        routes: [],
+                        maxConnections,
+                    }),
+                {
+                    name: "RangeError",
+                    message: `maxConnections must be an integer from 1, or Infinity for no limit: ${maxConnections}`,
+                },
+                String(maxConnections),
+            )
+        }
+    })
+
+    test("accepts a maxConnections of 1 or Infinity", async () => {
+        for (const maxConnections of [1, Number.POSITIVE_INFINITY]) {
+            const instance = createServer({
+                logger: testLogger,
+                locals: {},
+                plugins: [],
+                routes: [],
+                maxConnections,
+            })
+            equal(instance.server.maxConnections, maxConnections)
+            await instance.close()
+        }
+    })
+
     test("applies the request timeout of defaultFastifyOptions", () => {
         equal(server.server.requestTimeout, 120_000)
         // Node's own headers timeout stays below it.

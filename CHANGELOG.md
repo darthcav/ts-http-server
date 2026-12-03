@@ -317,6 +317,10 @@ and several public types change incompatibly: read **Breaking changes** before u
 
 ### Fixed
 
+- `defaultPlugins()` and `defaultRoutes()` give each call its own copies of the OpenAPI and route
+  schemas. All calls shared the same objects, so a caller that added a schema to the
+  `components.schemas` of its `@fastify/swagger` options, or changed a route's `schema`, changed the
+  OpenAPI document and the response schemas of every server in the process
 - `logResponse` logs the response size only when `Content-Length` is a valid length (digits only,
   RFC 9110). A handler that set a malformed value on a streamed response got `NaN` (`abc`, a
   repeated header) or a made-up size (`0x10` as `16`, `1e3` as `1000`) in the access log; such

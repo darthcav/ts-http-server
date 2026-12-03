@@ -193,7 +193,8 @@ function swaggerOptions({
             },
             tags: API_TAGS,
             components: {
-                schemas: SHARED_SCHEMAS,
+                // A copy, so a caller's change stays in its own options.
+                schemas: structuredClone(SHARED_SCHEMAS),
                 ...(keycloakAuth
                     ? {
                           securitySchemes: {
@@ -238,6 +239,10 @@ function swaggerOptions({
  * `0.0.0` otherwise). The operations of the routes that `opts.auth.paths`
  * protects get a `401` response, and, with `opts.keycloakAuth`, the
  * `openIdConnect` security scheme of the realm.
+ *
+ * Each call returns new plugin options, with its own copy of the shared
+ * `components.schemas`: changing the options of one map leaves other maps,
+ * and the servers built from them, as they are.
  *
  * @param opts - The plugin options; see {@link DefaultPluginsOptions}.
  * @returns A `Map` of plugin names to plugin entries, suitable for passing as

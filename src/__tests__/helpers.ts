@@ -216,6 +216,24 @@ export const isHealthReport: TypeGuard<HealthReport> = shape<HealthReport>({
 })
 
 /**
+ * Whether `a` and `b` share an object or array at any depth, so that
+ * changing one in place would change the other.
+ */
+export function sharesObject(a: unknown, b: unknown): boolean {
+    const objects = (value: unknown, found: Set<unknown>): Set<unknown> => {
+        if (typeof value === "object" && value !== null && !found.has(value)) {
+            found.add(value)
+            for (const entry of Object.values(value)) {
+                objects(entry, found)
+            }
+        }
+        return found
+    }
+    const inA = objects(a, new Set())
+    return [...objects(b, new Set())].some((value) => inA.has(value))
+}
+
+/**
  * Returns the port a listening `node:http` or `node:net` server is bound to.
  *
  * @param server - A listening server.

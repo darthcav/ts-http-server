@@ -362,13 +362,15 @@ function setGetRoute(
         method: "GET",
         url,
         exposeHeadRoute: true,
-        schema,
+        schema: structuredClone(schema),
         handler,
     })
     routes.set(`${name}_405`, {
         method: [...NOT_ALLOWED],
         url,
-        schema: tag ? methodNotAllowedSchema(tag) : hiddenSchema,
+        schema: structuredClone(
+            tag ? methodNotAllowedSchema(tag) : hiddenSchema,
+        ),
         handler: createMethodNotAllowedHandler(["GET", "HEAD"]),
     })
 }
@@ -407,6 +409,10 @@ function requireType(request: FastifyRequest, type: "html" | "json"): void {
  *
  * `GET /api/` and `GET /health` answer with `Cache-Control: no-store`: their
  * bodies describe the moment of the request.
+ *
+ * Each call returns new routes, with their own copies of the route schemas:
+ * changing a route of one map leaves other maps, and the servers built from
+ * them, as they are.
  *
  * Authentication is not part of the routes: {@link createServer} adds the
  * {@link createAuthHook} hook when `auth.paths` is set.
@@ -516,7 +522,7 @@ export default function defaultRoutes(
         method: "GET",
         url: "/.well-known/appspecific/com.chrome.devtools.json",
         exposeHeadRoute: true,
-        schema: hiddenSchema,
+        schema: structuredClone(hiddenSchema),
         handler: async (_request, reply) => reply.code(204).send(),
     })
 

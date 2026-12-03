@@ -6,7 +6,13 @@ import type { FastifyInstance, RouteOptions } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
 import type { PackageMetadata } from "../types.ts"
-import { isErrorBody, isMessageBody, readJson, startServer } from "./helpers.ts"
+import {
+    isErrorBody,
+    isMessageBody,
+    readJson,
+    sharesObject,
+    startServer,
+} from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // HTTP server suite
@@ -330,6 +336,15 @@ suite("defaultRoutes [HTTP]", () => {
                 ],
             ],
         )
+    })
+
+    test("each call gets its own copies of the route schemas", () => {
+        const schemas = (): unknown[] =>
+            [...defaultRoutes().values()].map(({ schema }) => schema)
+        const first = schemas()
+        const second = schemas()
+        deepEqual(first, second)
+        equal(sharesObject(first, second), false)
     })
 
     test("GET /api/ leaves the package name out of the message without a string one", async () => {

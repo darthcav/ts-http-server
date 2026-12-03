@@ -284,7 +284,9 @@ The rules below must not change by accident:
       the typecheck when their `properties` or `required` differ from the type `T`, so the type and
       its schema change together; `HealthStatus` is derived from `HEALTH_STATUSES`. The `Error`
       schema is Boom's payload (`statusCode`, `error`, `message`). `shareSchemas` moves the schemas
-      the routes repeat to `components.schemas`, only where they are equal. The operations of the
+      the routes repeat to `components.schemas`, only where they are equal. `defaultPlugins()` and
+      `defaultRoutes()` hand out `structuredClone()` copies of these module-level schemas, so a
+      caller changing the options it got back cannot change other servers. The operations of the
       routes that `auth.paths` protects (the same `matchAuthPaths()` test as the auth hook) get a
       `401` and, with `keycloakAuth`, the `openIdConnect` security requirement; the document has no
       global `security`. `openapi.test.ts` checks that every documented operation answers a

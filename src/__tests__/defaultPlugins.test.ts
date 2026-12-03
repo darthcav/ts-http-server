@@ -8,7 +8,7 @@ import { getDummyLogger } from "@darthcav/ts-utils"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
 import { createServer } from "../server.ts"
-import { withNodeEnv } from "./helpers.ts"
+import { sharesObject, withNodeEnv } from "./helpers.ts"
 
 suite("defaultPlugins", () => {
     const locals = {
@@ -133,6 +133,26 @@ suite("defaultPlugins", () => {
                 })
             }
         }
+    })
+
+    test("each call gets its own copy of the shared OpenAPI schemas", () => {
+        const schemasOf = (): Record<string, unknown> =>
+            defaultPlugins({ locals, docs: true }).get("@fastify/swagger")?.opts
+                .openapi.components.schemas
+        const first = schemasOf()
+        first["Mine"] = { type: "string" }
+        const second = schemasOf()
+        deepEqual(Object.keys(second), [
+            "Error",
+            "HealthReport",
+            "WelcomeMessage",
+        ])
+        equal(sharesObject(first, second), false)
+        // The default routes use the same schemas in their responses.
+        const routeSchemas = [...defaultRoutes().values()].map(
+            ({ schema }) => schema,
+        )
+        equal(sharesObject(second, routeSchemas), false)
     })
 
     test("CORS defaults to origin: false (same-origin only)", () => {

@@ -1,13 +1,28 @@
-import { deepEqual, equal, match, ok, rejects } from "node:assert/strict"
+import {
+    deepEqual,
+    equal,
+    match,
+    ok,
+    rejects,
+    throws,
+} from "node:assert/strict"
 import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
+import { getLogger, type LogRecord, reset } from "@logtape/logtape"
 import type { FastifyInstance, FastifyPluginAsync } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
 import { createServer } from "../server.ts"
 import type { TokenVerifier } from "../types.ts"
-import { isErrorBody, isMessageBody, readJson, startServer } from "./helpers.ts"
+import {
+    captureLogs,
+    isErrorBody,
+    isMessageBody,
+    messageOf,
+    readJson,
+    startServer,
+} from "./helpers.ts"
 
 const locals = {
     pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
@@ -337,5 +352,154 @@ suite("auth without verifyToken", () => {
             headers: { authorization: "Bearer anything" },
         })
         deepEqual(res.json(), { hasClaims: false })
+    })
+})
+
+suite("auth [HTTP] with authPaths", () => {
+    let base: string
+    let server: FastifyInstance
+    const records: LogRecord[] = []
+
+    before(async () => {
+        await captureLogs(records, "info")
+        const verifyToken: TokenVerifier = async (token) =>
+            token === "test-token" ? { sub: "test-user" } : undefined
+        const plugin: FastifyPluginAsync = async (fastify) => {
+            fastify.get("/api/plugin", async () => ({ reached: true }))
+        }
+        const prefixed: FastifyPluginAsync = async (fastify) => {
+            fastify.get("/items", async () => ({ reached: true }))
+        }
+        const plugins = defaultPlugins({ locals })
+            .set("plugin", { plugin })
+            .set("prefixed", { plugin: prefixed, opts: { prefix: "/v2" } })
+        ;({ server, base } = await startServer({
+            logger: getLogger(["auth-paths-test"]),
+            locals,
+            verifyToken,
+            authPaths: ["/api/*", "/health", "/v2/*"],
+            plugins,
+            routes: defaultRoutes().set("ITEM", {
+                method: "GET",
+                url: "/api/items/:id",
+                handler: async (request) => ({ claims: request.tokenClaims }),
+            }),
+        }))
+    })
+
+    after(async () => {
+        await server.close()
+        await reset()
+    })
+
+    test("protects the routes of an exact URL or a prefix, plugin routes included", async () => {
+        for (const [method, path] of [
+            ["GET", "/api/"],
+            ["OPTIONS", "/api/"],
+            ["GET", "/api/items/1"],
+            ["GET", "/api/plugin"],
+            ["GET", "/v2/items"],
+            ["GET", "/health"],
+            ["HEAD", "/health"],
+            ["OPTIONS", "/health"],
+        ] as const) {
+            const res = await fetch(`${base}${path}`, { method })
+            equal(res.status, 401, `${method} ${path}`)
+            equal(res.headers.get("www-authenticate"), "Bearer")
+        }
+        const res = await fetch(`${base}/api/items/1`, {
+            headers: { authorization: "Bearer test-token" },
+        })
+        deepEqual(await res.json(), { claims: { sub: "test-user" } })
+    })
+
+    test("leaves the other routes public", async () => {
+        for (const path of ["/", "/favicon.ico"]) {
+            equal((await fetch(`${base}${path}`)).status, 200, path)
+        }
+    })
+
+    test("logs the URLs of the protected routes once ready", () => {
+        const logged = records.map(messageOf)
+        const line = logged.find((message) =>
+            message.startsWith("Routes requiring a token (authPaths): "),
+        )
+        ok(line, logged.join("\n"))
+        for (const url of [
+            "/api/",
+            "/api/items/:id",
+            "/api/plugin",
+            "/v2/items",
+            "/health",
+        ]) {
+            ok(line.split(": ")[1]?.split(", ").includes(url), url)
+        }
+        ok(!line.includes("/docs"))
+    })
+})
+
+suite("auth with invalid or unused authPaths", () => {
+    /** Creates a server with `authPaths` and one `/private` route. */
+    function serverWith(
+        authPaths: readonly string[],
+        verifyToken?: TokenVerifier,
+    ): FastifyInstance {
+        return createServer({
+            logger: getDummyLogger(),
+            locals: {},
+            ...(verifyToken ? { verifyToken } : {}),
+            authPaths,
+            plugins: new Map(),
+            routes: new Map([
+                [
+                    "PRIVATE",
+                    {
+                        method: "GET",
+                        url: "/private",
+                        handler: async () => ({ reached: true }),
+                    },
+                ],
+            ]),
+        })
+    }
+    const verifyToken: TokenVerifier = async () => ({ sub: "x" })
+
+    test("throws for an entry that is not a route URL or a prefix ending in *", () => {
+        for (const entry of ["", "*", "private", "/a*b", "/a**", " /private"]) {
+            throws(
+                () => serverWith([entry], verifyToken),
+                new RegExp(
+                    `^Error: createServer\\(\\) got an authPaths entry that is neither a route URL nor a prefix ending in \\*: ${RegExp.escape(entry)}$`,
+                ),
+                JSON.stringify(entry),
+            )
+        }
+    })
+
+    test("an entry that matches no route fails the startup", async (t) => {
+        const server = serverWith(
+            ["/private", "/privat", "/public/*"],
+            verifyToken,
+        )
+        t.after(() => server.close())
+        await rejects(
+            async () => server.ready(),
+            /^Error: createServer\(\) got authPaths entries that match no route: \/privat, \/public\/\*$/,
+        )
+    })
+
+    test("a route it protects fails the startup without verifyToken", async (t) => {
+        const server = serverWith(["/priv*"])
+        t.after(() => server.close())
+        await rejects(
+            async () => server.ready(),
+            /^Error: createServer\(\) got no verifyToken, but the route GET \/private requires a token \(config\.auth\)$/,
+        )
+    })
+
+    test("an empty list protects nothing", async (t) => {
+        const server = serverWith([])
+        t.after(() => server.close())
+        equal((await server.inject({ url: "/private" })).statusCode, 200)
     })
 })

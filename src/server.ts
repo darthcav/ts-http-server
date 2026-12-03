@@ -33,6 +33,18 @@ export type ServerOptions = {
      */
     verifyToken?: TokenVerifier
     /**
+     * URL patterns of the routes that require a bearer token, besides the
+     * routes that set `config.auth`: an entry ending in `*` marks every
+     * route whose URL starts with the text before it (`/api/*`), any other
+     * entry the routes of that exact URL (`/health`). They are compared with
+     * the route URLs as registered (`/users/:id`), plugin routes and the
+     * `HEAD` routes included, not with request paths, and each matching
+     * route gets `config: { auth: true }` when it is added. An entry must
+     * start with `/` and may hold `*` only as its last character; an entry
+     * that matches no route makes `ready()` and `listen()` reject.
+     */
+    authPaths?: readonly string[]
+    /**
      * Maximum number of concurrent connections; the server drops new ones
      * past it (`server.maxConnections`), so idle sockets of one client cannot
      * use up the process's file descriptors. Defaults to `10000`; keep it
@@ -70,6 +82,28 @@ export type ServerOptions = {
      * the timeout off).
      */
     fastifyOptions?: FastifyServerOptions
+}
+
+/** An {@link ServerOptions.authPaths} entry: `/`, then `*` at most at the end. */
+const AUTH_PATH = /^\/[^*]*\*?$/
+
+/**
+ * Returns the test of an {@link ServerOptions.authPaths} entry on a route
+ * URL: a prefix test for an entry ending in `*`, else an equality test.
+ *
+ * @throws {Error} When the entry does not start with `/`, or holds `*`
+ *   elsewhere than at its end.
+ */
+function authPathTest(path: string): (url: string) => boolean {
+    if (!AUTH_PATH.test(path)) {
+        throw new Error(
+            `createServer() got an authPaths entry that is neither a route URL nor a prefix ending in *: ${path}`,
+        )
+    }
+    const prefix = path.slice(0, -1)
+    return path.endsWith("*")
+        ? (url) => url.startsWith(prefix)
+        : (url) => url === path
 }
 
 /**
@@ -115,7 +149,10 @@ function namedEntries<T>(
  *    `onRoute` hooks (e.g. per-route `helmet` or `decompress` options)
  *    apply to them.
  * 4. Sets a `notFound` handler (throws Boom 404) and {@link defaultErrorHandler}.
- * 5. Registers the {@link logRequest} hook as an `onRequest` hook, then,
+ * 5. With `authPaths`, sets `config.auth` on the routes they match, as
+ *    the routes are added (an `onRoute` hook), and logs their URLs once
+ *    the server is ready.
+ * 6. Registers the {@link logRequest} hook as an `onRequest` hook, then,
  *    with `verifyToken`, the {@link createAuthHook} hook as one, so
  *    requests to the routes whose `config.auth` is set are rejected
  *    without a valid token before their body is read, decompressed or
@@ -137,6 +174,8 @@ function namedEntries<T>(
  * @returns The `FastifyInstance`, not yet listening.
  * @throws {RangeError} When `maxConnections` is neither an integer of at
  *   least 1 nor `Infinity`.
+ * @throws {Error} When an `authPaths` entry does not start with `/`, or
+ *   holds `*` elsewhere than at its end.
  * @throws {Error} When a name appears more than once in `plugins`,
  *   `routes` or `decorators`.
  * @throws {Error} When `plugins` lists `@fastify/accepts`, which
@@ -147,6 +186,7 @@ export function createServer({
     logger,
     locals,
     verifyToken,
+    authPaths,
     maxConnections,
     plugins,
     routes,
@@ -162,6 +202,9 @@ export function createServer({
             `maxConnections must be an integer from 1, or Infinity for no limit: ${maxConnections}`,
         )
     }
+    const authPathTests = new Map(
+        (authPaths ?? []).map((path) => [path, authPathTest(path)]),
+    )
     const pluginEntries = namedEntries(plugins, "plugins")
     const routeEntries = namedEntries(routes, "routes")
     const decoratorEntries = namedEntries(decorators ?? [], "decorators")
@@ -213,6 +256,34 @@ export function createServer({
 
     // Before the auth hook, so the requests it rejects are logged too.
     fastify.addHook("onRequest", logRequest)
+
+    if (authPathTests.size > 0) {
+        // Before the routes are added, and before the onRoute hooks of the
+        // plugins (OpenAPI) and of the missing-verifier check below.
+        const unmatched = new Set(authPathTests.keys())
+        const protectedUrls = new Set<string>()
+        fastify.addHook("onRoute", (route) => {
+            let matched = false
+            for (const [path, matches] of authPathTests) {
+                if (matches(route.url)) {
+                    unmatched.delete(path)
+                    matched = true
+                }
+            }
+            if (matched) {
+                protectedUrls.add(route.url)
+                route.config = { ...route.config, auth: true }
+            }
+        })
+        fastify.addHook("onReady", async () => {
+            if (unmatched.size > 0) {
+                throw new Error(
+                    `createServer() got authPaths entries that match no route: ${[...unmatched].join(", ")}`,
+                )
+            }
+            logger.info`Routes requiring a token (authPaths): ${[...protectedUrls].join(", ")}`
+        })
+    }
 
     // onRequest, not preHandler: the body of an unauthenticated request must
     // not be parsed, decompressed or validated (a 400 would answer first).

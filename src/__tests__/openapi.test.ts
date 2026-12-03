@@ -276,6 +276,32 @@ suite("OpenAPI document [HTTP] with auth", () => {
         }
     })
 
+    test("documents the routes that authPaths protects", async (t) => {
+        const locals = { pkg }
+        const { server } = await startServer({
+            locals,
+            verifyToken: async () => undefined,
+            authPaths: ["/health"],
+            plugins: defaultPlugins({ locals, docs: true }),
+            routes: defaultRoutes(),
+        })
+        t.after(() => server.close())
+        const document = await readJson(
+            await server.inject("/docs/json"),
+            isOpenApiDocument,
+        )
+        const operations = Object.entries(document.paths["/health"] ?? {})
+        // GET, HEAD, and the 405 route of the other methods.
+        ok(operations.length > 2)
+        for (const [method, operation] of operations) {
+            deepEqual(operation.security, [{ bearerAuth: [] }], method)
+            ok(operation.responses["401"], method)
+        }
+        for (const operation of Object.values(document.paths["/api/"] ?? {})) {
+            equal(operation.security, undefined)
+        }
+    })
+
     test("documents the routes of the caller, keeping their own schemas", async (t) => {
         // Titled like the shared Error schema, but different: stays inline.
         const ownError = {

@@ -31,7 +31,7 @@ import {
  * - `warn` — healthy but with concerns (HTTP `200`).
  * - `fail` — unhealthy (HTTP `503`).
  */
-export type HealthStatus = "pass" | "warn" | "fail"
+export type HealthStatus = (typeof HEALTH_STATUSES)[number]
 
 /**
  * Result of a single dependency health check, mapped into the `checks` object

@@ -276,12 +276,15 @@ The rules below must not change by accident:
       routes. There is no YAML document to keep in sync: change a route's `schema` with the route.
       The schemas also serialize the responses, so a field missing from a response schema is dropped
       from the body (the `/health` check items list every `HealthCheckResult` field, and
-      `observedValue` has no type). The `Error` schema is Boom's payload (`statusCode`, `error`,
-      `message`). `shareSchemas` moves the schemas the routes repeat to `components.schemas`, only
-      where they are equal. The operations of the routes that `auth.paths` protects (the same
-      `matchAuthPaths()` test as the auth hook) get a `401` and, with `keycloakAuth`, the
-      `openIdConnect` security requirement; the document has no global `security`. `openapi.test.ts`
-      checks that every documented operation answers a documented status.
+      `observedValue` has no type). Object schemas are built with `objectSchema<T>()`, which fails
+      the typecheck when their `properties` or `required` differ from the type `T`, so the type and
+      its schema change together; `HealthStatus` is derived from `HEALTH_STATUSES`. The `Error`
+      schema is Boom's payload (`statusCode`, `error`, `message`). `shareSchemas` moves the schemas
+      the routes repeat to `components.schemas`, only where they are equal. The operations of the
+      routes that `auth.paths` protects (the same `matchAuthPaths()` test as the auth hook) get a
+      `401` and, with `keycloakAuth`, the `openIdConnect` security requirement; the document has no
+      global `security`. `openapi.test.ts` checks that every documented operation answers a
+      documented status.
 - `createAuthHook()` takes the `AuthOptions` and calls their `verifyToken` directly; there is no
   `verifyToken` decorator. It stores the claims the verifier returns as `request.tokenClaims`
   (`createServer()` decorates the requests with it, `undefined` by default) and fails closed: any

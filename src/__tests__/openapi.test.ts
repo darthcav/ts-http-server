@@ -205,6 +205,18 @@ suite("OpenAPI document [HTTP]", () => {
         ])
         // Any JSON value: the schema gives no type.
         deepEqual(at(item, "observedValue", "type"), undefined)
+        // The handler stamps every result with its time.
+        deepEqual(
+            at(
+                document.components.schemas["HealthReport"],
+                "properties",
+                "checks",
+                "additionalProperties",
+                "items",
+                "required",
+            ),
+            ["status", "time"],
+        )
     })
 
     test("has the Keycloak security scheme but no protected operation without auth", () => {

@@ -362,6 +362,8 @@ and several public types change incompatibly: read **Breaking changes** before u
   (`/.well-known/appspecific/com.chrome.devtools.json?v=1`), instead of a logged `404`; it is a
   hidden `DEVTOOLS_PROBE` route of `defaultRoutes()` (`GET` and `HEAD`) instead of a check in the
   request-logging hook, which ran for every request and method
+- The OpenAPI schema of the `/health` check results lists `time` as required: the handler always
+  sets it
 - `/health` checks the value each check resolves to: anything but a plain object whose `status` is
   `pass`, `warn` or `fail`, with string `componentId`, `componentType`, `observedUnit` and `output`
   when present, is reported as `fail` with the `output` `Invalid check result` and logged. A
@@ -395,8 +397,12 @@ and several public types change incompatibly: read **Breaking changes** before u
   the Keycloak verifier, one `quotedString()` quotes the realm and the logged headers, one
   `packageInfo()` reads the string fields of `locals.pkg`, the `401` message is one constant, the
   `API_AUTH_PATHS` parser checks the braces in the same pass that splits the list, the error handler
-  uses Boom's `Payload` type, and one ordered list of the health statuses gives the schema `enum`
-  and the worst status
+  uses Boom's `Payload` type, and one ordered list of the health statuses, `HEALTH_STATUSES`, gives
+  the `HealthStatus` type, the schema `enum` and the worst status
+- The `Error` and `/health` object schemas are built with `objectSchema<T>()` from their types
+  (Boom's `Payload`, `HealthReport` and its parts): a property added to, removed from or made
+  optional in a type fails the typecheck until the schema follows, instead of being dropped from the
+  response
 - Standard APIs replace hand-written code: `createServer()` adds the routes in a `fastify.after()`
   callback instead of a skip-override plugin, the `permissions-policy` plugin is wrapped with
   `fastify-plugin`, the auth hook checks the realm with Node's `validateHeaderValue()`, a health

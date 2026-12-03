@@ -1,4 +1,4 @@
-import { equal } from "node:assert/strict"
+import { deepEqual, equal } from "node:assert/strict"
 import { suite, test } from "node:test"
 import type { Assert, Equal } from "@darthcav/ts-utils/type-testing"
 import type {
@@ -6,8 +6,10 @@ import type {
     FastifyPluginAsync,
     FastifyServerOptions,
 } from "fastify"
-import type { HealthCheck } from "../defaults/defaultRoutes.ts"
+import type { HealthCheck, HealthStatus } from "../defaults/defaultRoutes.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
+import type { RequiredKeys } from "../defaults/routeSchemas.ts"
+import { HEALTH_STATUSES, objectSchema } from "../defaults/routeSchemas.ts"
 import { definePlugin } from "../definePlugin.ts"
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
 import { createAuthHook } from "../hooks/authHook.ts"
@@ -69,6 +71,65 @@ suite("readonly array parameters", () => {
         equal(typeof createMethodNotAllowedHandler(methods), "function")
         equal(defaultRoutes({ healthChecks }).has("HEALTH"), true)
         equal(auth.paths, authPaths)
+    })
+})
+
+suite("health statuses", () => {
+    test("HealthStatus is the union of HEALTH_STATUSES, best to worst", () => {
+        type _Union = Assert<Equal<HealthStatus, "pass" | "warn" | "fail">>
+        deepEqual(HEALTH_STATUSES, ["pass", "warn", "fail"])
+    })
+})
+
+suite("objectSchema", () => {
+    type Body = { name: string; size?: number; tags: string[] }
+    const name = { type: "string" } as const
+
+    test("RequiredKeys keeps the properties that are not optional", () => {
+        type _Required = Assert<Equal<RequiredKeys<Body>, "name" | "tags">>
+        type _None = Assert<Equal<RequiredKeys<{ a?: string }>, never>>
+        equal(typeof objectSchema, "function")
+    })
+
+    test("builds an object schema with the required list", () => {
+        const schema = objectSchema<Body>({
+            title: "Body",
+            required: { name: true, tags: true },
+            properties: { name, size: { type: "integer" }, tags: {} },
+        })
+        deepEqual(schema, {
+            title: "Body",
+            type: "object",
+            required: ["name", "tags"],
+            properties: { name, size: { type: "integer" }, tags: {} },
+        })
+    })
+
+    test("rejects a schema that does not match the type", () => {
+        const properties = { name, size: name, tags: name }
+        const schemas = [
+            objectSchema<Body>({
+                // @ts-expect-error `tags` is required but not listed
+                required: { name: true },
+                properties,
+            }),
+            objectSchema<Body>({
+                // @ts-expect-error `size` is optional in the type
+                required: { name: true, tags: true, size: true },
+                properties,
+            }),
+            objectSchema<Body>({
+                required: { name: true, tags: true },
+                // @ts-expect-error `size` has no schema
+                properties: { name, tags: name },
+            }),
+            objectSchema<Body>({
+                required: { name: true, tags: true },
+                // @ts-expect-error `color` is not a property of the type
+                properties: { ...properties, color: name },
+            }),
+        ]
+        equal(schemas.length, 4)
     })
 })
 

@@ -36,8 +36,8 @@ export type AppConfig = {
     trustProxy?: true | string
     /**
      * Explicit Swagger UI (`/docs`) toggle, from `ENABLE_DOCS` (`true` or
-     * `false`, in any letter case). Omitted when unset or not recognized,
-     * leaving the decision to `defaultPlugins` (off in production).
+     * `false`, in lowercase). Omitted when unset or empty, leaving the
+     * decision to `defaultPlugins` (off in production).
      */
     docs?: boolean
     /**
@@ -277,25 +277,21 @@ function readTrustProxy(env: Env): true | string | undefined {
 }
 
 /**
- * Reads `ENABLE_DOCS`, in any letter case: `true`, `false`, or `undefined`
- * when unset or empty. Any other value is ignored with a warning.
+ * Reads `ENABLE_DOCS`: `true`, `false`, or `undefined` when unset or empty.
+ *
+ * @throws {Error} When the value is neither `true` nor `false` (both in
+ *   lowercase): ignoring it would leave the docs on or off against the
+ *   caller's intent.
  */
-function readDocs(env: Env, warnings: string[]): boolean | undefined {
+function readDocs(env: Env): boolean | undefined {
     const value = env["ENABLE_DOCS"]?.trim()
     if (!value) {
         return undefined
     }
-    switch (value.toLowerCase()) {
-        case "true":
-            return true
-        case "false":
-            return false
-        default:
-            warnings.push(
-                `ENABLE_DOCS must be true or false; it is ignored. Received: ${value}`,
-            )
-            return undefined
+    if (value !== "true" && value !== "false") {
+        throw new Error(`ENABLE_DOCS must be true or false: ${value}`)
     }
+    return value === "true"
 }
 
 /**
@@ -333,8 +329,7 @@ function readPort(env: Env): number {
  * Values that would make the server listen or verify tokens other than
  * intended throw, so the server fails closed at startup. Other doubtful values
  * are reported through {@link AppConfig.warnings}, for the caller to log: an
- * `ENABLE_DOCS` other than `true`/`false`, an incomplete Keycloak
- * configuration, `API_AUTH_PATHS` without a complete one
+ * incomplete Keycloak configuration, `API_AUTH_PATHS` without a complete one
  * (every protected route then answers 401), and an `http:` `KEYCLOAK_URL`
  * when `NODE_ENV` is `production`.
  *
@@ -348,7 +343,8 @@ function readPort(env: Env): number {
  *   `..`, or contains `/`, `\\`, `?` or `#`; or when `TRUST_PROXY` is not
  *   `true`, `false` (in lowercase), or a comma-separated list of IP
  *   addresses and CIDR ranges with a prefix length from 1 and zero host bits
- *   (a hop count included).
+ *   (a hop count included); or when `ENABLE_DOCS` is neither `true` nor
+ *   `false` (in lowercase).
  */
 export function readConfig(env: Record<string, string | undefined>): AppConfig {
     const warnings: string[] = []
@@ -356,7 +352,7 @@ export function readConfig(env: Record<string, string | undefined>): AppConfig {
     const authPaths = readAuthPaths(env)
     const { keycloakAuth, authRealm } = readKeycloak(env, nodeEnv, warnings)
     const trustProxy = readTrustProxy(env)
-    const docs = readDocs(env, warnings)
+    const docs = readDocs(env)
     if (authPaths && !keycloakAuth) {
         warnings.push(
             "API_AUTH_PATHS is set without a complete Keycloak configuration, so every protected route answers 401",

@@ -180,17 +180,9 @@ suite("readConfig — ENABLE_DOCS", () => {
         equal(readConfig({ ENABLE_DOCS: "false" }).docs, false)
     })
 
-    test("accepts any letter case and surrounding whitespace", () => {
-        for (const [value, docs] of [
-            ["TRUE", true],
-            [" True ", true],
-            ["FALSE", false],
-            ["False", false],
-        ] as const) {
-            const config = readConfig({ ENABLE_DOCS: value })
-            equal(config.docs, docs, value)
-            deepEqual(config.warnings, [])
-        }
+    test("trims surrounding whitespace", () => {
+        equal(readConfig({ ENABLE_DOCS: " true " }).docs, true)
+        equal(readConfig({ ENABLE_DOCS: " false " }).docs, false)
     })
 
     test("leaves docs undefined without a warning for an empty value", () => {
@@ -199,16 +191,23 @@ suite("readConfig — ENABLE_DOCS", () => {
         deepEqual(config.warnings, [])
     })
 
-    test("leaves docs undefined and warns for an unrecognised value", () => {
-        for (const value of ["yes", "1", "on", "no"]) {
-            const config = readConfig({ ENABLE_DOCS: value })
-            equal(config.docs, undefined)
-            equal(config.warnings.length, 1)
-            match(
-                String(config.warnings[0]),
+    test("throws for true or false in another letter case, or another value", () => {
+        for (const value of [
+            "TRUE",
+            "True",
+            "FALSE",
+            "False",
+            "yes",
+            "1",
+            "on",
+            "no",
+        ]) {
+            throws(
+                () => readConfig({ ENABLE_DOCS: value }),
                 new RegExp(
-                    `^ENABLE_DOCS must be true or false.*Received: ${value}$`,
+                    `^Error: ENABLE_DOCS must be true or false: ${value}$`,
                 ),
+                value,
             )
         }
     })
@@ -482,8 +481,8 @@ suite("readConfig — purity", () => {
     })
 
     test("returns a fresh warnings array per call", () => {
-        const first = readConfig({ ENABLE_DOCS: "maybe" })
-        const second = readConfig({ ENABLE_DOCS: "other" })
+        const first = readConfig({ KEYCLOAK_REALM: "first" })
+        const second = readConfig({ KEYCLOAK_REALM: "second" })
         ok(first.warnings !== second.warnings)
         equal(first.warnings.length, 1)
         equal(second.warnings.length, 1)

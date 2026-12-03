@@ -66,6 +66,8 @@ and several public types change incompatibly: read **Breaking changes** before u
 - The OpenAPI document takes its `info.title` and `info.description` from `locals.pkg` (`name` and
   `description`) instead of the fixed "Basic API" and "Reference implementation of the HTTP
   server."; without a `name`, the title is `API`, and without a `description`, the document has none
+- `ENABLE_DOCS` accepts only `true` and `false` (lowercase); the bundled server refuses to start for
+  any other value, which was ignored, so the docs stayed on or off against the setting
 - `TRUST_PROXY` accepts only `true`, `false` (lowercase), and comma-separated IPv4/IPv6 addresses
   and CIDR ranges in standard notation; the bundled server refuses to start for anything else. A hop
   count (e.g. `1`), which was logged as a warning and left proxy trust disabled, now stops the
@@ -156,10 +158,10 @@ and several public types change incompatibly: read **Breaking changes** before u
   `.` or `..` or contains `/`, `\`, `?` or `#`, which changed the JWKS URL and the expected issuer,
   or when `TRUST_PROXY` is not `true`, `false` or an allowlist of IP addresses and CIDR ranges
   (`False` or a mistyped address made `createServer()` throw `invalid IP address` from inside
-  Fastify). It warns when `ENABLE_DOCS` is neither `true` nor `false` (now accepted in any letter
-  case), when only some `KEYCLOAK_*` variables are set, when `API_AUTH_PATHS` is set without a
-  complete Keycloak configuration (every protected route answered `401` without a word), and when
-  `KEYCLOAK_URL` uses `http:` with `NODE_ENV=production`
+  Fastify), or when `ENABLE_DOCS` is neither `true` nor `false`. It warns when only some
+  `KEYCLOAK_*` variables are set, when `API_AUTH_PATHS` is set without a complete Keycloak
+  configuration (every protected route answered `401` without a word), and when `KEYCLOAK_URL` uses
+  `http:` with `NODE_ENV=production`
 - Docker image: the base image is pinned by digest (`node:26-alpine@sha256:…`), and Dependabot
   updates the digest (`docker` ecosystem, monthly, Node.js majors excluded); `BUILD_IMAGE` still
   replaces it. The image sets `HOST=0.0.0.0`, so `docker run -p` works without `-e HOST`, has a

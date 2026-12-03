@@ -288,7 +288,7 @@ suite("auth with a verifier returning something other than claims", () => {
 
 suite("auth without verifyToken", () => {
     const message =
-        /^Error: createServer\(\) got no verifyToken, but the route GET \/private requires a token \(config\.auth\)$/
+        /^Error: createServer\(\) got no verifyToken, but the route GET \/private requires a token \(config\.auth or authPaths\)$/
 
     test("a route that sets config.auth fails the startup", async (t) => {
         const server = createServer({
@@ -369,6 +369,8 @@ suite("auth [HTTP] with authPaths", () => {
         }
         const prefixed: FastifyPluginAsync = async (fastify) => {
             fastify.get("/items", async () => ({ reached: true }))
+            // Served at /v2 and /v2/, with one onRoute call.
+            fastify.get("/", async () => ({ reached: true }))
         }
         const plugins = defaultPlugins({ locals })
             .set("plugin", { plugin })
@@ -399,6 +401,9 @@ suite("auth [HTTP] with authPaths", () => {
             ["GET", "/api/items/1"],
             ["GET", "/api/plugin"],
             ["GET", "/v2/items"],
+            ["GET", "/v2"],
+            ["GET", "/v2/"],
+            ["HEAD", "/v2/"],
             ["GET", "/health"],
             ["HEAD", "/health"],
             ["OPTIONS", "/health"],
@@ -430,6 +435,7 @@ suite("auth [HTTP] with authPaths", () => {
             "/api/items/:id",
             "/api/plugin",
             "/v2/items",
+            "/v2",
             "/health",
         ]) {
             ok(line.split(": ")[1]?.split(", ").includes(url), url)
@@ -493,7 +499,7 @@ suite("auth with invalid or unused authPaths", () => {
         t.after(() => server.close())
         await rejects(
             async () => server.ready(),
-            /^Error: createServer\(\) got no verifyToken, but the route GET \/private requires a token \(config\.auth\)$/,
+            /^Error: createServer\(\) got no verifyToken, but the route GET \/private requires a token \(config\.auth or authPaths\)$/,
         )
     })
 

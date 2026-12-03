@@ -35,10 +35,12 @@ export type ServerOptions = {
     /**
      * URL patterns of the routes that require a bearer token, besides the
      * routes that set `config.auth`: an entry ending in `*` marks every
-     * route whose URL starts with the text before it (`/api/*`), any other
-     * entry the routes of that exact URL (`/health`). They are compared with
-     * the route URLs as registered (`/users/:id`), plugin routes and the
-     * `HEAD` routes included, not with request paths, and each matching
+     * route whose URL starts with the text before it (`/api/*`), and the URL
+     * without the `/*` (`/api`, the URL of the `/` route of a plugin with
+     * that prefix), any other entry the routes of that exact URL
+     * (`/health`). They are compared, case-sensitively, with the route URLs
+     * as registered, plugin prefix included (`/users/:id`), plugin routes
+     * and the `HEAD` routes included, not with request paths, and each matching
      * route gets `config: { auth: true }` when it is added. An entry must
      * start with `/` and may hold `*` only as its last character; an entry
      * that matches no route makes `ready()` and `listen()` reject.
@@ -89,7 +91,8 @@ const AUTH_PATH = /^\/[^*]*\*?$/
 
 /**
  * Returns the test of an {@link ServerOptions.authPaths} entry on a route
- * URL: a prefix test for an entry ending in `*`, else an equality test.
+ * URL: a prefix test for an entry ending in `*` (which also matches the
+ * URL without its `/*`), else an equality test.
  *
  * @throws {Error} When the entry does not start with `/`, or holds `*`
  *   elsewhere than at its end.
@@ -101,8 +104,11 @@ function authPathTest(path: string): (url: string) => boolean {
         )
     }
     const prefix = path.slice(0, -1)
+    // "/api/*" covers "/api" too: the URL of the "/" route of a plugin with
+    // the prefix "/api", whose "/api/" twin gets no onRoute call of its own.
+    const bare = prefix.endsWith("/") ? prefix.slice(0, -1) : prefix
     return path.endsWith("*")
-        ? (url) => url.startsWith(prefix)
+        ? (url) => url.startsWith(prefix) || url === bare
         : (url) => url === path
 }
 
@@ -295,7 +301,7 @@ export function createServer({
         fastify.addHook("onRoute", (route) => {
             if (route.config?.auth) {
                 throw new Error(
-                    `createServer() got no verifyToken, but the route ${String(route.method)} ${route.url} requires a token (config.auth)`,
+                    `createServer() got no verifyToken, but the route ${String(route.method)} ${route.url} requires a token (config.auth or authPaths)`,
                 )
             }
         })

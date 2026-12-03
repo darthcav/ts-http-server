@@ -47,8 +47,9 @@ and several public types change incompatibly: read **Breaking changes** before u
   out of it. `locals.maxConnections` becomes the `maxConnections` option of `createServer()`, and
   `locals.authPaths` and `locals.authRealm` are removed (see below)
 - Protected routes are chosen by route instead of by request-time path globs: the `authPaths` option
-  of `createServer()` lists route URLs (`/health`) and prefixes ending in `*` (`/api/*`), compared
-  with the URLs of the routes, plugin routes included, once, when they are added; or a route sets
+  of `createServer()` lists route URLs (`/health`) and prefixes ending in `*` (`/api/*`, which also
+  covers `/api`, the URL of the `/` route of a plugin with that prefix), compared with the URLs of
+  the routes, plugin routes included, once, when they are added; or a route sets
   `config: { auth: true }` itself (typed by a `FastifyContextConfig` augmentation). The `HEAD` route
   that Fastify adds for a protected `GET` route is protected too. `authPaths` has no globs:
   `/api/**` becomes `/api/*`, and brace lists become separate entries. An entry that does not start
@@ -75,17 +76,18 @@ and several public types change incompatibly: read **Breaking changes** before u
   provider (Keycloak, Auth0, Microsoft Entra ID, Okta, …). `KeycloakAuthConfig`
   (`{ url, realm, clientId }`) is removed: `issuer` is the issuer as in the `iss` claim of the
   tokens, for Keycloak the realm URL (`https://auth.example.com/realms/my-realm`, with any `/auth`
-  path), and `audience` the identifier of the API, for Keycloak the client ID. The keys are found
-  through the provider's discovery document (`<issuer>/.well-known/openid-configuration`), which
-  must name the same issuer. It throws for an issuer that is not an `http:` or `https:` URL or holds
-  credentials, a query, or a fragment, and for an `http:` issuer when `nodeEnv` (`NODE_ENV` by
-  default) is `production`: the signing keys would be fetched without TLS, so whoever can change
-  that traffic could sign tokens of their own
+  path), and `audience` the identifier of the API, for Keycloak the client ID (with an audience
+  mapper). The keys are found through the provider's discovery document
+  (`<issuer>/.well-known/openid-configuration`), which must name the same issuer. It throws for an
+  issuer that is not an `http:` or `https:` URL or holds credentials, a query, or a fragment, and
+  for an `http:` issuer when `nodeEnv` (`NODE_ENV` by default) is `production`: the signing keys
+  would be fetched without TLS, so whoever can change that traffic could sign tokens of their own
 - The bundled server (`npm start` and the Docker image) reads `OIDC_ISSUER`, `OIDC_AUDIENCE`, and
   `AUTH_PATHS` instead of `KEYCLOAK_URL`, `KEYCLOAK_REALM`, `KEYCLOAK_CLIENT_ID`, and
   `API_AUTH_PATHS`: `OIDC_ISSUER` is `<KEYCLOAK_URL>/realms/<KEYCLOAK_REALM>` for Keycloak,
-  `OIDC_AUDIENCE` the client ID, and `AUTH_PATHS` the `authPaths` entries (`/api/*,/health`). It
-  refuses to start when only some of the three are set, where it logged a warning
+  `OIDC_AUDIENCE` the client ID (with an audience mapper), and `AUTH_PATHS` the `authPaths` entries
+  (`/api/*,/health`). It refuses to start when only some of the three are set, where it logged a
+  warning
 - The logging hooks are renamed after what they do: `preHandler` becomes `logRequest` and
   `onResponse` becomes `logResponse`. `createServer()` registers `logRequest` as an `onRequest`
   hook, before the auth hook, so the requests that the auth hook rejects or that match no route are
@@ -205,7 +207,8 @@ and several public types change incompatibly: read **Breaking changes** before u
   optional `logger`: failures to get or use the provider's keys (an unreachable discovery or JWKS
   endpoint, an error response) are logged at `warn`, so an outage of the provider that answers every
   protected request with `401` is no longer silent; rejected tokens are logged at `debug`, without
-  the token. After a failed discovery, it waits 10 seconds before asking the provider again
+  the token. After a failure to get the discovery document or the keys, it does not ask the provider
+  again for 10 seconds, and verifies with the keys it has cached meanwhile
 - `/health`, `/api/`, and every response of `defaultErrorHandler` are sent with
   `Cache-Control: no-store`. Without a cache policy, shared caches could store the health report
   (with its runtime details) and per-request error pages. Static files and the home page keep their

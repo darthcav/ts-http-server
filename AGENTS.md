@@ -221,12 +221,13 @@ The rules below must not change by accident:
       it, an `onRoute` hook throws for any route that sets `config.auth`, plugin routes included, so
       `ready()` and `listen()` reject instead of serving a protected route unchecked.
     - `authPaths` sets `config.auth` on the routes whose URL (as registered, not the request path)
-      equals an entry, or starts with an entry ending in `*` before its `*`. Its `onRoute` hook is
-      added before the plugins load and before the missing-verifier hook, so plugin routes, the
-      OpenAPI `transform` and that check all see the mark. It throws for an entry that does not
-      start with `/` or holds `*` before its end, and an `onReady` hook rejects `ready()` for an
-      entry that matched no route, else logs the protected URLs at `info`. No globs: keep the two
-      forms.
+      equals an entry, or starts with an entry ending in `*` before its `*` (`/api/*` also matches
+      `/api`: a plugin's `/` route under that prefix gets one `onRoute` call, for `/api`, and its
+      `/api/` twin shares those options). Its `onRoute` hook is added before the plugins load and
+      before the missing-verifier hook, so plugin routes, the OpenAPI `transform` and that check all
+      see the mark. It throws for an entry that does not start with `/` or holds `*` before its end,
+      and an `onReady` hook rejects `ready()` for an entry that matched no route, else logs the
+      protected URLs at `info`. No globs: keep the two forms.
     - It caps the server's connections at `maxConnections` (default `10000`), so idle sockets cannot
       use up the file descriptors. It throws a `RangeError` for a value that is neither an integer
       from 1 nor `Infinity`: Node would drop every connection for `0` or a negative number and set
@@ -310,28 +311,30 @@ The rules below must not change by accident:
 - `createAuthHook(verifyToken)` calls the verifier directly; there is no `verifyToken` decorator. It
   checks only the routes whose `request.routeOptions.config.auth` is set (the `FastifyContextConfig`
   augmentation in `src/types.ts`), so requests without a route (404s) are not checked, and the
-  `HEAD` route of a protected `GET` inherits its `config`. The `Bearer` scheme matches in any letter
-  case; the verifier gets the bare token, and is not called without one. It stores the claims the
-  verifier returns as `request.tokenClaims` (`createServer()` decorates the requests with it,
-  `undefined` by default) and fails closed: any value but an object, `true` from a JavaScript
-  verifier included, answers 401. `createServer()` registers it as an `onRequest` hook, not
-  `preHandler`, so the body of an unauthenticated request is never parsed, decompressed, or
-  validated (it would get a `400` instead of `401`). A rejected request answers 401 with an RFC 6750
-  challenge set on the Boom error, without a realm: `Bearer` without bearer credentials,
-  `Bearer error="invalid_token"` when a token was rejected.
+  `HEAD` route of a protected `GET` is protected too (it copies a `config.auth` set on the route,
+  and gets its own `onRoute` call for `authPaths`). The `Bearer` scheme matches in any letter case;
+  the verifier gets the bare token, and is not called without one. It stores the claims the verifier
+  returns as `request.tokenClaims` (`createServer()` decorates the requests with it, `undefined` by
+  default) and fails closed: any value but an object, `true` from a JavaScript verifier included,
+  answers 401. `createServer()` registers it as an `onRequest` hook, not `preHandler`, so the body
+  of an unauthenticated request is never parsed, decompressed, or validated (it would get a `400`
+  instead of `401`). A rejected request answers 401 with an RFC 6750 challenge set on the Boom
+  error, without a realm: `Bearer` without bearer credentials, `Bearer error="invalid_token"` when a
+  token was rejected.
 - `createOidcVerifier({ issuer, audience, nodeEnv?, logger? })`: provider-neutral, so no Keycloak
   URL layout. It reads `<issuer>/.well-known/openid-configuration` on the first verification (one
-  shared request; after a failure, none for 10 seconds), requires its `issuer` to equal the option
-  and its `jwks_uri` to use `https:` or the issuer's scheme, and verifies with that key set. The
-  `issuer` is compared exactly as given (Auth0's has a trailing slash). It accepts the asymmetric
-  algorithms only, requires `exp` and `iat`, refuses a header `typ` other than `at+jwt`/`JWT` and a
-  `typ` claim other than `Bearer` (Keycloak), and returns the JWT payload as the claims, `undefined`
-  on any failure. It throws for an issuer that is not `http:`/`https:` or holds credentials, a query
-  or a fragment (`?` or `#` in the string), and for an `http:` issuer when `nodeEnv`
-  (`resolveNodeEnv()`) is `production`; tests pass `nodeEnv` rather than rely on `NODE_ENV`.
-  `clockTolerance` is 5 seconds. With `logger`, `jose` errors whose code is in `TOKEN_ERRORS` (the
-  token was rejected) log at `debug`, anything else (discovery, JWKS fetch or key set failures) at
-  `warn`; never log the token.
+  shared request), requests its key set through the same `fetch` wrapper (jose's `customFetch`),
+  which refuses any request to the provider for 10 seconds after a failure (the cached keys keep
+  verifying meanwhile), requires its `issuer` to equal the option and its `jwks_uri` to use `https:`
+  or the issuer's scheme, and verifies with that key set. The `issuer` is compared exactly as given
+  (Auth0's has a trailing slash). It accepts the asymmetric algorithms only, requires `exp` and
+  `iat`, refuses a header `typ` other than `at+jwt`/`JWT` and a `typ` claim other than `Bearer`
+  (Keycloak), and returns the JWT payload as the claims, `undefined` on any failure. It throws for
+  an issuer that is not `http:`/`https:` or holds credentials, a query or a fragment (`?` or `#` in
+  the string), and for an `http:` issuer when `nodeEnv` (`resolveNodeEnv()`) is `production`; tests
+  pass `nodeEnv` rather than rely on `NODE_ENV`. `clockTolerance` is 5 seconds. With `logger`,
+  `jose` errors whose code is in `TOKEN_ERRORS` (the token was rejected) log at `debug`, anything
+  else (discovery, JWKS fetch or key set failures) at `warn`; never log the token.
 - `src/start.ts`: shutdown goes through the `shutdown` option of `main()`, which closes the server
   once, flushes the logs, then exits; don't add `process.on("SIGINT" | "SIGTERM")` handlers next to
   it.

@@ -414,10 +414,10 @@ function requireType(request: FastifyRequest, type: "html" | "json"): void {
  * changing a route of one map leaves other maps, and the servers built from
  * them, as they are.
  *
- * None of the routes requires a token: set `config: { auth: true }` on the
- * routes to protect (e.g. `HEALTH` and `HEALTH_405`), and pass
- * `verifyToken` to {@link createServer}, which adds the
- * {@link createAuthHook} hook.
+ * None of the routes requires a token: list the ones to protect in the
+ * `authPaths` of {@link createServer} (e.g. `"/health"`), or set
+ * `config: { auth: true }` on them (e.g. `HEALTH` and `HEALTH_405`), and
+ * pass its `verifyToken`, which adds the {@link createAuthHook} hook.
  *
  * @param opts - Optional configuration; see {@link DefaultRoutesOptions}.
  * @throws {RangeError} When `opts.healthCheckTimeout` is not an integer

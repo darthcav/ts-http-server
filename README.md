@@ -335,15 +335,17 @@ const fastify = createServer({
 })
 ```
 
-An `authPaths` entry that ends in `*` protects every route whose URL starts with the text before it
-(`/api/*`); any other entry protects the routes of that exact URL (`/health`, with its `HEAD` and
-`405` routes). The entries are compared with the route URLs as written in the code (`/users/:id`),
-not with request paths, once, when the routes are added: the matching routes get
-`config: { auth: true }`, so the routes of your plugins are covered too, and the OpenAPI document
-marks them. An entry must start with `/` and may hold `*` only at its end, and an entry that matches
-no route (a typo) makes `ready()` and `listen()` reject. The server logs the URLs of the routes that
-`authPaths` protects when it is ready. A route can also set `config: { auth: true }` itself
-(`fastify.get(url, { config: { auth: true } }, handler)` in a plugin).
+An `authPaths` entry that ends in `*` protects every route whose URL starts with the text before it,
+and the URL without the `/*` (`/api/*` protects `/api/me` and `/api`, the URL of the `/` route of a
+plugin with the prefix `/api`); any other entry protects the routes of that exact URL (`/health`,
+with its `HEAD` and `405` routes). The entries are compared, case-sensitively, with the route URLs
+as registered, plugin prefix included (`/users/:id`), not with request paths, once, when the routes
+are added: the matching routes get `config: { auth: true }`, so the routes of your plugins are
+covered too, and the OpenAPI document marks them. An entry must start with `/` and may hold `*` only
+at its end, and an entry that matches no route (a typo) makes `ready()` and `listen()` reject. The
+server logs the URLs of the routes that `authPaths` protects when it is ready. A route can also set
+`config: { auth: true }` itself (`fastify.get(url, { config: { auth: true } }, handler)` in a
+plugin).
 
 Mind what a prefix covers: `@fastify/static` serves `src/public/` through a `/*` route, so `/*` also
 protects the stylesheets, scripts, and favicon of the pages (anonymous visitors get unstyled pages),
@@ -372,20 +374,21 @@ Docker image) protects the routes of `AUTH_PATHS` with the provider of `OIDC_ISS
 `createOidcVerifier` reads the provider's discovery document
 (`<issuer>/.well-known/openid-configuration`) on the first verification, then fetches the public
 keys of its `jwks_uri`, caches them, and refetches them when the provider rotates its keys. The
-document must name the same issuer. After a failed discovery, it retries 10 seconds later, and
-rejects the tokens meanwhile. The `issuer` is compared with the `iss` claim exactly as given:
+document must name the same issuer. After a failure to get the document or the keys, it does not ask
+the provider again for 10 seconds, and rejects the tokens that its cached keys cannot verify
+meanwhile. The `issuer` is compared with the `iss` claim exactly as given:
 
-| Provider           | `issuer`                                                                                                                       | `audience`                                     |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
-| Keycloak           | `https://<host>/realms/<realm>` (`https://<host>/auth/realms/<realm>`)                                                         | the client ID (with an audience mapper)        |
-| Auth0              | `https://<tenant>.<region>.auth0.com/` (with the trailing slash)                                                               | the API identifier                             |
-| Microsoft Entra ID | `https://login.microsoftonline.com/<tenant-id>/v2.0` (v2.0 access tokens: `accessTokenAcceptedVersion: 2` in the app manifest) | the application ID URI or client ID of the API |
-| Okta               | `https://<org>.okta.com/oauth2/default` (a custom authorization server)                                                        | the audience of the authorization server       |
+| Provider           | `issuer`                                                                                                                       | `audience`                               |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
+| Keycloak           | `https://<host>/realms/<realm>` (`/auth/realms/<realm>` before Keycloak 17)                                                    | the client ID (with an audience mapper)  |
+| Auth0              | `https://<tenant>.<region>.auth0.com/` (with the trailing slash)                                                               | the API identifier                       |
+| Microsoft Entra ID | `https://login.microsoftonline.com/<tenant-id>/v2.0` (v2.0 access tokens: `accessTokenAcceptedVersion: 2` in the app manifest) | the client ID (GUID) of the API          |
+| Okta               | `https://<org>.okta.com/oauth2/default` (a custom authorization server)                                                        | the audience of the authorization server |
 
-It accepts tokens signed with an asymmetric algorithm (`RS*`, `PS*`, `ES*`, `EdDSA`) that carry
-`exp` and `iat`; the time claims allow 5 seconds of clock skew. It rejects the tokens that are typed
-as something other than an access token: a JWT header `typ` other than `at+jwt` (RFC 9068) or `JWT`
-(e.g. `logout+jwt`), and a `typ` claim other than `Bearer` (Keycloak's ID tokens carry `ID`).
+It accepts tokens signed with an asymmetric algorithm (`RS*`, `PS*`, `ES*`, `EdDSA`, `Ed25519`) that
+carry `exp` and `iat`; the time claims allow 5 seconds of clock skew. It rejects the tokens that are
+typed as something other than an access token: a JWT header `typ` other than `at+jwt` (RFC 9068) or
+`JWT` (e.g. `logout+jwt`), and a `typ` claim other than `Bearer` (Keycloak's ID tokens carry `ID`).
 Providers that type neither issue ID tokens that look like access tokens, with the client ID as
 their audience: set `audience` to the identifier of the API, not to the client ID of a front end,
 where the provider has one. Opaque (non-JWT) access tokens, such as Google's or those of Okta's org

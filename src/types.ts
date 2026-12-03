@@ -32,7 +32,8 @@ export type TokenClaims = Readonly<Record<string, unknown>>
 
 /**
  * Async function that verifies the bearer token of a request to a route
- * that requires one (`config: { auth: true }`).
+ * that requires one (`config: { auth: true }`, or a match of the
+ * `authPaths` of {@link createServer}).
  *
  * It gets the token of the `Authorization: Bearer <token>` header; the
  * auth hook answers a request without one with `401` before calling it.
@@ -116,7 +117,8 @@ declare module "fastify" {
          * `config.auth` is truthy with its `verifyToken`, and the OpenAPI
          * document of {@link defaultPlugins} gives the route a `401`
          * response and the `bearerAuth` security requirement. Routes are
-         * public by default.
+         * public by default; the `authPaths` option of {@link createServer}
+         * sets it on the routes whose URL it matches.
          */
         auth?: boolean
     }

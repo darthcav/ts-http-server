@@ -23,6 +23,9 @@ import {
 // read from /docs/json, and its contract with the running routes
 // ---------------------------------------------------------------------------
 
+// The parts of the document the tests read, not `OpenAPIV3_1.Document` of
+// `openapi-types`: its `$ref` unions do not fit the exact `shape()` guards,
+// and a type alone would not check the served JSON at run time.
 type MediaType = { schema: unknown }
 type ResponseObject = {
     description: string

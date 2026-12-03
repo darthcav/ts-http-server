@@ -3,7 +3,8 @@ import { suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import pkg from "../../package.json" with { type: "json" }
 import { createAppOptions } from "../app.ts"
-import type { AppConfig } from "../config.ts"
+import { type AppConfig, readConfig } from "../config.ts"
+import { createServer } from "../server.ts"
 import { isHealthReport, readJson, startServer } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
@@ -92,5 +93,26 @@ suite("createAppOptions", () => {
         const body = await readJson(res, isHealthReport)
         equal(body.environment.nodeEnv, "staging")
         match(res.headers.get("content-type") ?? "", /json/)
+    })
+
+    test("hands Fastify every TRUST_PROXY allowlist readConfig accepts", async () => {
+        for (const value of [
+            "192.0.2.1",
+            "0.0.0.0/1",
+            "192.0.2.1/32",
+            "::/1",
+            "2001:DB8::/32",
+            "::ffff:192.0.2.0/120",
+            "fc00::/7 , 10.0.0.0/8,172.16.0.0/12",
+        ]) {
+            const server = createServer(
+                createAppOptions(
+                    readConfig({ TRUST_PROXY: value }),
+                    getDummyLogger(),
+                ),
+            )
+            await server.ready()
+            await server.close()
+        }
     })
 })

@@ -404,7 +404,7 @@ npm run doc
 | ----------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `HOST`                  | `localhost` (`0.0.0.0` in the Docker image) | Bind address; an empty value means `localhost`                                                                                                                                                 |
 | `CONTAINER_EXPOSE_PORT` | `8888`                                      | Port the server listens on, an integer from 1 to 65535                                                                                                                                         |
-| `TRUST_PROXY`           | `false`                                     | `true`/`false`, or a comma-separated IP/CIDR allowlist                                                                                                                                         |
+| `TRUST_PROXY`           | `false`                                     | `true`/`false` (lowercase), or a comma-separated allowlist of IP addresses and CIDR ranges; see note below                                                                                     |
 | `ENABLE_DOCS`           | unset                                       | `true`/`false` (any letter case) to force Swagger UI (`/docs`) on/off; see note below                                                                                                          |
 | `API_AUTH_PATHS`        | unset                                       | Comma-separated picomatch globs for protected routes (e.g. `/api/**`); see note below                                                                                                          |
 | `KEYCLOAK_URL`          | unset                                       | Keycloak server base URL (`http:` or `https:`, without credentials, query, or fragment)                                                                                                        |
@@ -414,9 +414,14 @@ npm run doc
 
 Proxy trust is **disabled by default** so `X-Forwarded-For` (and therefore `request.ip`, used in
 access logs) cannot be spoofed. Enable `TRUST_PROXY` only behind a trusted reverse proxy, preferably
-with an explicit IP/CIDR allowlist rather than `true`. A hop count (e.g. `TRUST_PROXY=1`) is
-rejected with a warning and leaves proxy trust disabled, since it cannot validate the immediate
-peer.
+with an explicit allowlist rather than `true`. The allowlist holds IPv4 and IPv6 addresses
+(`192.0.2.1`, `::1`) and CIDR ranges (`10.0.0.0/8`, `2001:db8::/32`), separated by commas. The
+server refuses to start for any other value: `true` and `false` in another letter case, an entry
+that is not an address in standard notation (`010.0.0.1`, a zone ID such as `fe80::1%eth0`, the
+`loopback`/`linklocal`/`uniquelocal` aliases), a netmask (`10.0.0.0/255.0.0.0`), a prefix length of
+`0` (use `true`) or beyond the address size, a range with host bits set (`10.0.0.1/8` instead of
+`10.0.0.0/8`), an empty entry, and a hop count (e.g. `TRUST_PROXY=1`), which cannot validate the
+immediate peer.
 
 `API_AUTH_PATHS` keeps the commas of a picomatch brace list inside its glob:
 `/api/**,/{health,docs}` holds two globs. The server refuses to start when an entry does not start
@@ -425,13 +430,14 @@ public. The globs match route patterns, not request paths (see
 [Keycloak authentication](#keycloak-authentication)): prefer `/api/**,/health` over `/**`, which
 also protects the static files of the pages.
 
-The server also refuses to start when `CONTAINER_EXPOSE_PORT` is not an integer from 1 to 65535,
-when `KEYCLOAK_URL` is not an `http:` or `https:` URL or holds credentials, a query, or a fragment,
-or when `KEYCLOAK_REALM` is `.` or `..` or contains `/`, `\`, `?`, or `#`. It starts, but logs a
-configuration warning, when `ENABLE_DOCS` is neither `true` nor `false` (the value is ignored), when
-only some of the three `KEYCLOAK_*` variables are set (tokens are not verified), when
-`API_AUTH_PATHS` is set without a complete Keycloak configuration (every protected route answers
-`401`), and when `KEYCLOAK_URL` uses `http:` with `NODE_ENV=production`.
+The server also refuses to start when `TRUST_PROXY` is invalid (see above), when
+`CONTAINER_EXPOSE_PORT` is not an integer from 1 to 65535, when `KEYCLOAK_URL` is not an `http:` or
+`https:` URL or holds credentials, a query, or a fragment, or when `KEYCLOAK_REALM` is `.` or `..`
+or contains `/`, `\`, `?`, or `#`. It starts, but logs a configuration warning, when `ENABLE_DOCS`
+is neither `true` nor `false` (the value is ignored), when only some of the three `KEYCLOAK_*`
+variables are set (tokens are not verified), when `API_AUTH_PATHS` is set without a complete
+Keycloak configuration (every protected route answers `401`), and when `KEYCLOAK_URL` uses `http:`
+with `NODE_ENV=production`.
 
 Swagger UI (`/docs`) and the OpenAPI document publish the full endpoint map without authentication,
 so they are **disabled by default when `NODE_ENV=production`** and enabled otherwise. Set

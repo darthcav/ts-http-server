@@ -58,10 +58,12 @@ rules in this file take precedence for anything specific to this repository.
   the caller to log. Values that would make the server listen or verify tokens other than intended
   throw, so the server fails closed: a malformed `API_AUTH_PATHS` glob, a port that is not an
   integer from 1 to 65535, a `KEYCLOAK_URL` that is not `http:`/`https:` or holds credentials, a
-  query or a fragment, and a `KEYCLOAK_REALM` that is `.` or `..` or holds `/`, `\`, `?` or `#`.
-  None of `src/config.ts`, `src/app.ts`, or `keycloakRealmUrl` in `src/auth/keycloak.ts` is
-  re-exported from `src/index.ts`; `src/__tests__/index.test.ts` lists the runtime exports, so
-  update it with the public API.
+  query or a fragment, a `KEYCLOAK_REALM` that is `.` or `..` or holds `/`, `\`, `?` or `#`, and a
+  `TRUST_PROXY` that is not `true`, `false` (lowercase) or a list of IP addresses and CIDR ranges in
+  standard notation (no aliases, netmasks, zone IDs, `/0`, host bits, or hop counts). None of
+  `src/config.ts`, `src/app.ts`, or `keycloakRealmUrl` in `src/auth/keycloak.ts` is re-exported from
+  `src/index.ts`; `src/__tests__/index.test.ts` lists the runtime exports, so update it with the
+  public API.
 - Runtime assets live in `src/`: EJS views in `src/views/` (`layout.ejs` wraps `index.ejs` and
   `_error.ejs`) and static files in `src/public/` (with the vendored Bootstrap CSS). The package
   publishes `dist/` and `src/` (excluding `src/__tests__`), so `defaultPlugins()` finds them from

@@ -1,3 +1,4 @@
+import { isIP } from "node:net"
 import { isKeycloakRealm, parseKeycloakUrl } from "./auth/keycloak.ts"
 import omitUndefined from "./omitUndefined.ts"
 import type { KeycloakAuthConfig } from "./types.ts"
@@ -29,10 +30,10 @@ export type AppConfig = {
     authRealm?: string
     /**
      * Fastify `trustProxy` value, from `TRUST_PROXY`: `true` or a
-     * comma-separated IP/CIDR allowlist. Omitted when proxy trust is disabled
-     * (`false`, unset, or a rejected hop count).
+     * comma-separated allowlist of IP addresses and CIDR ranges. Omitted when
+     * proxy trust is disabled (`false`, unset or empty).
      */
-    trustProxy?: boolean | string
+    trustProxy?: true | string
     /**
      * Explicit Swagger UI (`/docs`) toggle, from `ENABLE_DOCS` (`true` or
      * `false`, in any letter case). Omitted when unset or not recognized,
@@ -183,15 +184,76 @@ function readKeycloak(
 }
 
 /**
- * Reads `TRUST_PROXY`: `true`, an IP/CIDR allowlist, or `undefined` when
- * proxy trust is disabled. A hop count is rejected with a warning: Fastify
- * ignores a numeric `trustProxy`, since a hop count cannot validate the
- * immediate peer.
+ * The decimal prefix length of a CIDR range, without leading zeros. `0` is
+ * left out: Fastify rejects it, and `TRUST_PROXY=true` trusts every address.
  */
-function readTrustProxy(
-    env: Env,
-    warnings: string[],
-): boolean | string | undefined {
+const CIDR_PREFIX = /^[1-9]\d{0,2}$/
+
+/**
+ * Returns the IP address as an integer of 32 (IPv4) or 128 (IPv6) bits.
+ * `address` must pass `isIP()`, so an IPv6 address holds at most one `::`.
+ */
+function ipToBigInt(address: string, version: 4 | 6): bigint {
+    if (version === 4) {
+        return address
+            .split(".")
+            .reduce((value, octet) => (value << 8n) | BigInt(octet), 0n)
+    }
+    // An embedded IPv4 address (e.g. ::ffff:192.0.2.1) holds two groups.
+    const groups = (part: string): bigint[] =>
+        part === ""
+            ? []
+            : part.split(":").flatMap((group) => {
+                  if (!group.includes(".")) {
+                      return [BigInt(`0x${group}`)]
+                  }
+                  const ipv4 = ipToBigInt(group, 4)
+                  return [ipv4 >> 16n, ipv4 & 0xffffn]
+              })
+    const [head = "", tail] = address.split("::")
+    const first = groups(head)
+    const last = tail === undefined ? [] : groups(tail)
+    const zeros = Array<bigint>(8 - first.length - last.length).fill(0n)
+    return [...first, ...zeros, ...last].reduce(
+        (value, group) => (value << 16n) | group,
+        0n,
+    )
+}
+
+/**
+ * Tells whether `entry` is an IP address (RFC 791 dotted decimal or RFC 4291
+ * text, without a zone ID) or a CIDR range (RFC 4632, RFC 4291 section 2.3):
+ * an address, `/`, and a decimal prefix length from 1 to 32 (IPv4) or 128
+ * (IPv6), whose host bits are zero (`10.0.0.0/8`, not `10.0.0.1/8`).
+ */
+function isIpOrCidr(entry: string): boolean {
+    const [address = "", prefix, ...rest] = entry.split("/")
+    const version = isIP(address)
+    if (version === 0 || address.includes("%") || rest.length > 0) {
+        return false
+    }
+    if (prefix === undefined) {
+        return true
+    }
+    const bits = version === 4 ? 32 : 128
+    if (!CIDR_PREFIX.test(prefix) || Number(prefix) > bits) {
+        return false
+    }
+    const hostMask = (1n << BigInt(bits - Number(prefix))) - 1n
+    return (ipToBigInt(address, version === 4 ? 4 : 6) & hostMask) === 0n
+}
+
+/**
+ * Reads `TRUST_PROXY`: `true`, an IP/CIDR allowlist with the entries
+ * trimmed, or `undefined` when it is unset, empty or `false`.
+ *
+ * @throws {Error} When the value is not `true`, `false` (both in lowercase),
+ *   or a comma-separated list of IP addresses and CIDR ranges (see
+ *   {@link isIpOrCidr}). A hop count is rejected too: Fastify ignores a
+ *   numeric `trustProxy`, since a hop count cannot validate the immediate
+ *   peer.
+ */
+function readTrustProxy(env: Env): true | string | undefined {
     const value = env["TRUST_PROXY"]?.trim()
     if (!value || value === "false") {
         return undefined
@@ -200,12 +262,18 @@ function readTrustProxy(
         return true
     }
     if (/^\d+$/.test(value)) {
-        warnings.push(
-            `TRUST_PROXY hop counts are not supported; proxy trust stays disabled. Use an IP/CIDR allowlist instead. Received: ${value}`,
+        throw new Error(
+            `TRUST_PROXY must not be a hop count, which cannot validate the immediate peer; use true or an IP/CIDR allowlist: ${value}`,
         )
-        return undefined
     }
-    return value
+    const entries = value.split(",").map((entry) => entry.trim())
+    const invalid = entries.find((entry) => !isIpOrCidr(entry))
+    if (invalid !== undefined) {
+        throw new Error(
+            `TRUST_PROXY must be true, false, or a comma-separated list of IP addresses and CIDR ranges; "${invalid}" is none of them: ${value}`,
+        )
+    }
+    return entries.join(",")
 }
 
 /**
@@ -265,8 +333,8 @@ function readPort(env: Env): number {
  * Values that would make the server listen or verify tokens other than
  * intended throw, so the server fails closed at startup. Other doubtful values
  * are reported through {@link AppConfig.warnings}, for the caller to log: an
- * `ENABLE_DOCS` other than `true`/`false`, a `TRUST_PROXY` hop count, an
- * incomplete Keycloak configuration, `API_AUTH_PATHS` without a complete one
+ * `ENABLE_DOCS` other than `true`/`false`, an incomplete Keycloak
+ * configuration, `API_AUTH_PATHS` without a complete one
  * (every protected route then answers 401), and an `http:` `KEYCLOAK_URL`
  * when `NODE_ENV` is `production`.
  *
@@ -276,15 +344,18 @@ function readPort(env: Env): number {
  *   or `**`, or has unbalanced braces (it could never match a route, leaving
  *   it public); when `CONTAINER_EXPOSE_PORT` is not an integer from 1 to
  *   65535; when `KEYCLOAK_URL` is not an `http:` or `https:` URL, or holds
- *   credentials, a query, or a fragment; or when `KEYCLOAK_REALM` is `.` or
- *   `..`, or contains `/`, `\\`, `?` or `#`.
+ *   credentials, a query, or a fragment; when `KEYCLOAK_REALM` is `.` or
+ *   `..`, or contains `/`, `\\`, `?` or `#`; or when `TRUST_PROXY` is not
+ *   `true`, `false` (in lowercase), or a comma-separated list of IP
+ *   addresses and CIDR ranges with a prefix length from 1 and zero host bits
+ *   (a hop count included).
  */
 export function readConfig(env: Record<string, string | undefined>): AppConfig {
     const warnings: string[] = []
     const nodeEnv = env["NODE_ENV"]?.trim() || "development"
     const authPaths = readAuthPaths(env)
     const { keycloakAuth, authRealm } = readKeycloak(env, nodeEnv, warnings)
-    const trustProxy = readTrustProxy(env, warnings)
+    const trustProxy = readTrustProxy(env)
     const docs = readDocs(env, warnings)
     if (authPaths && !keycloakAuth) {
         warnings.push(

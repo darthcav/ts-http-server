@@ -41,37 +41,110 @@ suite("readConfig — TRUST_PROXY", () => {
         )
     })
 
-    test("rejects a hop count and warns, leaving proxy trust disabled", () => {
-        const config = readConfig({ TRUST_PROXY: "1" })
-        equal(config.trustProxy, undefined)
-        equal(config.warnings.length, 1)
-        match(String(config.warnings[0]), /hop counts are not supported/)
-        match(String(config.warnings[0]), /Received: 1$/)
+    test("normalizes the spaces around the entries of an allowlist", () => {
+        equal(
+            readConfig({ TRUST_PROXY: "127.0.0.1 , 10.0.0.0/8" }).trustProxy,
+            "127.0.0.1,10.0.0.0/8",
+        )
     })
 
-    test("rejects a multi-digit hop count", () => {
-        const config = readConfig({ TRUST_PROXY: "42" })
-        equal(config.trustProxy, undefined)
-        equal(config.warnings.length, 1)
+    test("accepts IPv4 and IPv6 addresses and CIDR ranges", () => {
+        for (const value of [
+            "192.0.2.1",
+            "0.0.0.0/1",
+            "192.0.2.0/24",
+            "192.0.2.1/32",
+            "::1",
+            "::/1",
+            "2001:DB8::/32",
+            "2001:db8::1/128",
+            "2001:db8:0:0:0:0:0:0/32",
+            "fe80::/10",
+            "::ffff:192.0.2.0/120",
+            "fc00::/7,10.0.0.0/8,172.16.0.0/12",
+        ]) {
+            const config = readConfig({ TRUST_PROXY: value })
+            equal(config.trustProxy, value, value)
+            deepEqual(config.warnings, [])
+        }
     })
 
-    test("treats `0` as a hop count rather than a disable switch", () => {
-        const config = readConfig({ TRUST_PROXY: "0" })
-        equal(config.trustProxy, undefined)
-        equal(config.warnings.length, 1)
+    test("throws for true or false in another letter case", () => {
+        for (const value of ["True", "TRUE", "False", "FALSE"]) {
+            throws(
+                () => readConfig({ TRUST_PROXY: value }),
+                new RegExp(
+                    `^Error: TRUST_PROXY must be true, false, or a comma-separated list of IP addresses and CIDR ranges; "${value}" is none of them: ${value}$`,
+                ),
+                value,
+            )
+        }
     })
 
-    test("does not warn for an allowlist that merely starts with digits", () => {
-        const config = readConfig({ TRUST_PROXY: "10.0.0.0/8" })
-        equal(config.trustProxy, "10.0.0.0/8")
-        deepEqual(config.warnings, [])
+    test("throws for an entry that is not an IP address or a CIDR range", () => {
+        for (const [value, invalid] of [
+            ["not-an-ip", "not-an-ip"],
+            ["10.0.0.1,", ""],
+            ["10.0.0.1,,10.0.0.2", ""],
+            ["10.0.0", "10.0.0"],
+            ["256.0.0.1", "256.0.0.1"],
+            ["010.0.0.1", "010.0.0.1"],
+            ["0x7f.0.0.1", "0x7f.0.0.1"],
+            ["fe80::1%eth0", "fe80::1%eth0"],
+            ["loopback", "loopback"],
+            ["10.0.0.0/255.0.0.0", "10.0.0.0/255.0.0.0"],
+            ["10.0.0.0/33", "10.0.0.0/33"],
+            ["0.0.0.0/0", "0.0.0.0/0"],
+            ["::/0", "::/0"],
+            ["::/129", "::/129"],
+            ["10.0.0.0/08", "10.0.0.0/08"],
+            ["10.0.0.0/", "10.0.0.0/"],
+            ["10.0.0.0/8/8", "10.0.0.0/8/8"],
+            ["10.0.0.0/+8", "10.0.0.0/+8"],
+        ] as const) {
+            throws(
+                () => readConfig({ TRUST_PROXY: value }),
+                new RegExp(
+                    `; "${RegExp.escape(invalid)}" is none of them: ${RegExp.escape(value)}$`,
+                ),
+                value,
+            )
+        }
     })
 
-    test("narrows trustProxy to boolean | string, never number", () => {
-        type _TrustProxyIsNeverNumeric = Assert<
-            Equal<AppConfig["trustProxy"], boolean | string | undefined>
+    test("throws for a CIDR range whose host bits are not zero", () => {
+        for (const value of [
+            "10.0.0.1/8",
+            "192.0.2.1/31",
+            "2001:db8::1/64",
+            "2001:db8:0:0:0:0:0:1/64",
+            "::ffff:192.0.2.1/120",
+        ]) {
+            throws(
+                () => readConfig({ TRUST_PROXY: value }),
+                /is none of them/,
+                value,
+            )
+        }
+    })
+
+    test("throws for a hop count, 0 included", () => {
+        for (const value of ["0", "1", "42"]) {
+            throws(
+                () => readConfig({ TRUST_PROXY: value }),
+                new RegExp(
+                    `^Error: TRUST_PROXY must not be a hop count, which cannot validate the immediate peer; use true or an IP/CIDR allowlist: ${value}$`,
+                ),
+                value,
+            )
+        }
+    })
+
+    test("narrows trustProxy to true | string, never number or false", () => {
+        type _TrustProxy = Assert<
+            Equal<AppConfig["trustProxy"], true | string | undefined>
         >
-        equal(readConfig({ TRUST_PROXY: "7" }).trustProxy, undefined)
+        equal(readConfig({ TRUST_PROXY: "false" }).trustProxy, undefined)
     })
 
     test("types the optional fields as possibly undefined", () => {
@@ -403,14 +476,14 @@ suite("readConfig — host and port", () => {
 
 suite("readConfig — purity", () => {
     test("does not mutate the environment object it is given", () => {
-        const env = { TRUST_PROXY: "1", HOST: "0.0.0.0" }
+        const env = { TRUST_PROXY: " 10.0.0.0/8 , ::1 ", HOST: " 0.0.0.0 " }
         readConfig(env)
-        deepEqual(env, { TRUST_PROXY: "1", HOST: "0.0.0.0" })
+        deepEqual(env, { TRUST_PROXY: " 10.0.0.0/8 , ::1 ", HOST: " 0.0.0.0 " })
     })
 
     test("returns a fresh warnings array per call", () => {
-        const first = readConfig({ TRUST_PROXY: "1" })
-        const second = readConfig({ TRUST_PROXY: "2" })
+        const first = readConfig({ ENABLE_DOCS: "maybe" })
+        const second = readConfig({ ENABLE_DOCS: "other" })
         ok(first.warnings !== second.warnings)
         equal(first.warnings.length, 1)
         equal(second.warnings.length, 1)

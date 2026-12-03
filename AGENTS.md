@@ -40,8 +40,9 @@ rules in this file take precedence for anything specific to this repository.
   `defaultFastifyOptions(logger)` merged with the caller's `fastifyOptions` (an option set to
   `undefined` keeps the default), decorates `locals` and any extra decorators, registers
   `@fastify/accepts` and then the plugins and routes, installs the Boom 404 handler,
-  `defaultErrorHandler`, the auth hook as an `onRequest` hook (only when `auth.paths` is non-empty)
-  and the logging hooks. It does not listen: the caller runs `fastify.listen()`.
+  `defaultErrorHandler`, the auth hook as an `onRequest` hook (when `verifyToken` is given; else an
+  `onRoute` hook that throws for a route with `config.auth`) and the logging hooks. It does not
+  listen: the caller runs `fastify.listen()`.
 - `src/defaults/` holds the defaults callers use or replace (`defaultFastifyOptions`,
   `defaultPlugins`, `defaultRoutes`, `defaultErrorHandler`); `src/hooks/` the access-log hooks
   (`logRequest`, `logResponse`) and `createAuthHook`; `src/handlers/` the 405 handler factory;
@@ -54,17 +55,14 @@ rules in this file take precedence for anything specific to this repository.
   `createAppOptions(config, logger)` from `src/app.ts`, creates the server, and listens on
   `config.host` and `config.port`, inside the `launcher` of `main()` from `@darthcav/ts-utils`. Keep
   `src/start.ts` to that: wiring belongs in `src/app.ts`, which is tested, while `src/start.ts` is
-  not. `src/config.ts` is pure: it neither reads `process.env` nor logs, and returns `warnings` for
-  the caller to log. Values that would make the server listen or verify tokens other than intended
-  throw, so the server fails closed: a malformed `API_AUTH_PATHS` glob, a port that is not an
-  integer from 1 to 65535, a `KEYCLOAK_URL` that is not `http:`/`https:` or holds credentials, a
-  query or a fragment, an `http:` `KEYCLOAK_URL` with `NODE_ENV=production`, a `KEYCLOAK_REALM` that
-  is `.` or `..` or holds `/`, `\`, `?` or `#`, a `TRUST_PROXY` that is not `true`, `false`
-  (lowercase) or a list of IP addresses and CIDR ranges in standard notation (no aliases, netmasks,
-  zone IDs, `/0`, host bits, or hop counts), and an `ENABLE_DOCS` that is not `true` or `false`
-  (lowercase). None of `src/config.ts`, `src/app.ts`, or `keycloakRealmUrl` in
-  `src/auth/keycloak.ts` is re-exported from `src/index.ts`; `src/__tests__/index.test.ts` lists the
-  runtime exports, so update it with the public API.
+  not. `src/config.ts` is pure: it neither reads `process.env` nor logs. Values that would make the
+  server listen other than intended throw, so the server fails closed: a port that is not an integer
+  from 1 to 65535, a `TRUST_PROXY` that is not `true`, `false` (lowercase) or a list of IP addresses
+  and CIDR ranges in standard notation (no aliases, netmasks, zone IDs, `/0`, host bits, or hop
+  counts), and an `ENABLE_DOCS` that is not `true` or `false` (lowercase). The bundled server has no
+  authentication: there are no auth environment variables. Neither `src/config.ts` nor `src/app.ts`
+  is re-exported from `src/index.ts`; `src/__tests__/index.test.ts` lists the runtime exports, so
+  update it with the public API.
 - Runtime assets live in `src/`: EJS views in `src/views/` (`layout.ejs` wraps `index.ejs` and
   `_error.ejs`) and static files in `src/public/` (with the vendored Bootstrap CSS). The package
   publishes `dist/` and `src/` (excluding `src/__tests__`), so `defaultPlugins()` finds them from
@@ -214,7 +212,12 @@ The rules below must not change by accident:
       and `plugins` that list it throw (Fastify would fail on the duplicate decorator).
     - The routes are added in a `fastify.after()` callback, once the plugins have loaded, so the
       plugins' `onRoute` hooks (per-route `helmet`, `decompress`, rate limiting) apply to them, and
-      they stay in the root scope with its hooks and handlers.
+      they stay in the root scope with its hooks and handlers. The callback is `async`: an error
+      thrown in a synchronous one escapes avvio and `ready()` hangs until its timeout, while a
+      rejection (a duplicate route, an `onRoute` hook that throws) rejects `ready()` at once.
+    - With `verifyToken`, it registers `createAuthHook(verifyToken)` as an `onRequest` hook. Without
+      it, an `onRoute` hook throws for any route that sets `config.auth`, plugin routes included, so
+      `ready()` and `listen()` reject instead of serving a protected route unchecked.
     - It caps the server's connections at `maxConnections` (default `10000`), so idle sockets cannot
       use up the file descriptors. It throws a `RangeError` for a value that is neither an integer
       from 1 nor `Infinity`: Node would drop every connection for `0` or a negative number and set
@@ -290,32 +293,33 @@ The rules below must not change by accident:
       schema is Boom's payload (`statusCode`, `error`, `message`). `shareSchemas` moves the schemas
       the routes repeat to `components.schemas`, only where they are equal. `defaultPlugins()` and
       `defaultRoutes()` hand out `structuredClone()` copies of these module-level schemas, so a
-      caller changing the options it got back cannot change other servers. The operations of the
-      routes that `auth.paths` protects (the same `matchAuthPaths()` test as the auth hook) get a
-      `401` and, with `keycloakAuth`, the `openIdConnect` security requirement; the document has no
-      global `security`. `openapi.test.ts` checks that every documented operation answers a
-      documented status.
-- `createAuthHook()` takes the `AuthOptions` and calls their `verifyToken` directly; there is no
-  `verifyToken` decorator. It stores the claims the verifier returns as `request.tokenClaims`
-  (`createServer()` decorates the requests with it, `undefined` by default) and fails closed: any
-  value but an object, `true` from a JavaScript verifier included, answers 401. `createServer()`
-  registers it as an `onRequest` hook, not `preHandler`, so the body of an unauthenticated request
-  is never parsed, decompressed, or validated (it would get a `400` instead of `401`). It matches
-  the route pattern (`request.routeOptions.url`), not the request path, against the picomatch globs,
-  so requests without a route (404s) are not checked. The globs are compiled with `dot: true`, since
-  route patterns are URLs, not file names: `*` and `**` match segments that start with a dot. A
-  rejected request answers 401 with an RFC 6750 challenge set on the Boom error:
-  `Bearer realm="<realm>"` without bearer credentials, plus `, error="invalid_token"` when a bearer
-  token was rejected; the realm is a quoted-string (`"` and `\` escaped).
-- `createKeycloakVerifier()`: it accepts access tokens only (`requiredClaims` `exp` and `iat`,
-  payload `typ` `Bearer`; the header `typ` is `JWT` for every Keycloak token), and returns the JWT
-  payload as the claims, `undefined` on any failure. The realm URL keeps any path prefix of the
-  Keycloak URL (e.g. `/auth`) for the JWKS endpoint and the expected issuer, and percent-encodes the
-  realm, as Keycloak does in `iss`; `defaultPlugins()` derives the OpenID Connect discovery URL from
-  the same `keycloakRealmUrl()`. The `Bearer` scheme matches in any letter case and `clockTolerance`
-  is 5 seconds. With `options.logger`, `jose` errors whose code is in `TOKEN_ERRORS` (the token was
-  rejected) log at `debug`, anything else (JWKS fetch or key set failures) at `warn`; never log the
-  token.
+      caller changing the options it got back cannot change other servers. The `transform` gives the
+      operations of the routes that set `config.auth` (the same test as the auth hook) a `401` and
+      the `bearerAuth` security requirement (`components.securitySchemes.bearerAuth`, an HTTP
+      `bearer` scheme, is always present); the document has no global `security`. `openapi.test.ts`
+      checks that every documented operation answers a documented status.
+- `createAuthHook(verifyToken)` calls the verifier directly; there is no `verifyToken` decorator. It
+  checks only the routes whose `request.routeOptions.config.auth` is set (the `FastifyContextConfig`
+  augmentation in `src/types.ts`), so requests without a route (404s) are not checked, and the
+  `HEAD` route of a protected `GET` inherits its `config`. The `Bearer` scheme matches in any letter
+  case; the verifier gets the bare token, and is not called without one. It stores the claims the
+  verifier returns as `request.tokenClaims` (`createServer()` decorates the requests with it,
+  `undefined` by default) and fails closed: any value but an object, `true` from a JavaScript
+  verifier included, answers 401. `createServer()` registers it as an `onRequest` hook, not
+  `preHandler`, so the body of an unauthenticated request is never parsed, decompressed, or
+  validated (it would get a `400` instead of `401`). A rejected request answers 401 with an RFC 6750
+  challenge set on the Boom error, without a realm: `Bearer` without bearer credentials,
+  `Bearer error="invalid_token"` when a token was rejected.
+- `createKeycloakVerifier({ issuer, audience, nodeEnv?, logger? })`: it accepts access tokens only
+  (`requiredClaims` `exp` and `iat`, payload `typ` `Bearer`; the header `typ` is `JWT` for every
+  Keycloak token) signed with `RS256`, and returns the JWT payload as the claims, `undefined` on any
+  failure. The `issuer` is compared as Keycloak writes it in `iss` (normalized: trailing slashes
+  dropped, host in lowercase), and the JWKS URL is `<issuer>/protocol/openid-connect/certs`. It
+  throws for an issuer that is not `http:`/`https:` or holds credentials, a query or a fragment, and
+  for an `http:` issuer when `nodeEnv` (`resolveNodeEnv()`) is `production`; tests pass `nodeEnv`
+  rather than rely on `NODE_ENV`. `clockTolerance` is 5 seconds. With `logger`, `jose` errors whose
+  code is in `TOKEN_ERRORS` (the token was rejected) log at `debug`, anything else (JWKS fetch or
+  key set failures) at `warn`; never log the token.
 - `src/start.ts`: shutdown goes through the `shutdown` option of `main()`, which closes the server
   once, flushes the logs, then exits; don't add `process.on("SIGINT" | "SIGTERM")` handlers next to
   it.

@@ -30,8 +30,8 @@ A TypeScript wrapper HTTP server for Node.js >= 26 based upon [Fastify](https://
   `.well-known/`)
 - Home and error pages built on Bootstrap 5 that load nothing from other origins (Bootstrap's CSS
   ships with the package), with a navbar button for auto (system), light, or dark mode
-- Optional bearer-token authentication (Keycloak JWT or a custom verifier) for the routes matching
-  glob patterns
+- Optional bearer-token authentication (Keycloak JWT or a custom verifier) for the routes that set
+  `config: { auth: true }`
 - Default `GET /health` endpoint reporting service status and runtime/environment information as
   `application/health+json` (IETF Health Check Response Format), with pluggable dependency checks
   that downgrade the status and return `503` on failure
@@ -123,8 +123,8 @@ replaced (see the `dotfiles` example below); options changed that way are not ch
 
 `locals` (`ServerLocals`) holds the application data (`pkg`, the package metadata), and handlers
 read it as `request.server.locals`. The server settings are options of `createServer` instead
-(`auth`, `maxConnections`). It has no index signature, so a misspelled key does not compile. Declare
-the locals of your application by declaration merging:
+(`verifyToken`, `maxConnections`). It has no index signature, so a misspelled key does not compile.
+Declare the locals of your application by declaration merging:
 
 ```ts
 declare module "@darthcav/ts-http-server" {
@@ -134,10 +134,10 @@ declare module "@darthcav/ts-http-server" {
 }
 ```
 
-The package augments Fastify's `FastifyInstance` with `locals` (`readonly`) and `FastifyRequest`
-with `tokenClaims` on purpose, so handlers and hooks reach them without casts. The augmentation
-applies to every Fastify instance of a program that imports the package, including instances that
-`createServer` did not create, which do not have them.
+The package augments Fastify's `FastifyInstance` with `locals` (`readonly`), `FastifyRequest` with
+`tokenClaims`, and the route `config` with `auth` on purpose, so handlers and hooks reach them
+without casts. The augmentation applies to every Fastify instance of a program that imports the
+package, including instances that `createServer` did not create, which do not have them.
 
 ### Views, static files, and OpenAPI document
 
@@ -161,8 +161,8 @@ from the route schemas, so it lists the routes you add next to the default ones;
 `schema: { hide: true }` to leave it out. The default routes declare their responses, which Fastify
 also uses to serialize them, and the document shares their error, health report, and welcome message
 schemas in `components.schemas`. Its `info.version` is `locals.pkg.version`. The operations of the
-routes that `auth.paths` protects get a `401` response, and, with `keycloakAuth`, the realm's
-`openIdConnect` security scheme.
+routes that set `config.auth` get a `401` response and the `bearerAuth` security requirement (an
+HTTP `bearer` scheme), so Swagger UI's **Authorize** button sends a token with them.
 
 The default views use Bootstrap's CSS from `/vendor/bootstrap/bootstrap.min.css`, a copy in
 `src/public/vendor/bootstrap/`, so the global Content Security Policy allows scripts, styles, and
@@ -280,15 +280,25 @@ const routes = defaultRoutes({ healthChecks })
 The results are grouped under the `checks` object keyed by `name`. The overall `status` is the worst
 of all check statuses (`fail` > `warn` > `pass`). The endpoint responds with HTTP `200` for `pass`
 and `warn`, and `503 Service Unavailable` for `fail`, so load balancers and orchestrators can probe
-it directly. `/health` stays public unless one of the `auth.paths` globs matches it (`/api/**` does
-not).
+it directly. `/health` is public.
 
 Besides the service metadata, the report shows runtime details: the Node.js version, platform,
 architecture, process ID, `NODE_ENV`, uptime, and memory figures. They help operators, and attackers
-too. To keep them from anonymous clients, protect `/health` with the API:
-`auth: { paths: ["/api/**", "/health"] }`, or `API_AUTH_PATHS=/api/**,/health` for the bundled
-server. Load balancer and orchestrator probes then need a token, or get a `401`: the `HEALTHCHECK`
-of the Docker image expects a `2xx`, so run a container whose `/health` is protected with
+too. To keep them from anonymous clients, protect the `/health` routes (see
+[Authentication](#authentication)):
+
+```ts
+const routes = defaultRoutes({ healthChecks })
+for (const name of ["HEALTH", "HEALTH_405"]) {
+    const route = routes.get(name)
+    if (route) {
+        route.config = { ...route.config, auth: true }
+    }
+}
+```
+
+Load balancer and orchestrator probes then need a token, or get a `401`: the `HEALTHCHECK` of the
+Docker image expects a `2xx`, so run a container whose `/health` is protected with
 `--no-healthcheck` or a `HEALTHCHECK` of your own. The report is sent with
 `Cache-Control: no-store`, as are `/api/` and every error response of `defaultErrorHandler`, so no
 cache keeps it.
@@ -303,84 +313,76 @@ checks run on every request, without a cache; for a public `/health`, consider
 
 [health-check-rfc]: https://datatracker.ietf.org/doc/html/draft-inadarei-api-health-check-06
 
-### Keycloak authentication
+### Authentication
 
-To protect routes with Keycloak JWT authentication, create a verifier with `createKeycloakVerifier`
-and list the protected routes in the `paths` of the `auth` option as
-[picomatch](https://github.com/micromatch/picomatch) glob patterns. The verifier checks bearer
-tokens against the realm's JWKS endpoint, caches the public keys, and refetches them when the realm
-rotates its keys. It accepts access tokens only (Keycloak's `typ` claim `Bearer`, with `exp` and
-`iat`): ID and logout tokens issued to the same client are rejected. The `Bearer` scheme is matched
-in any letter case, and the time claims allow 5 seconds of clock skew. With a `logger` in its second
-argument, the verifier logs failures to get or use the realm's keys (an unreachable or broken JWKS
-endpoint) at `warn`, and rejected tokens at `debug`; tokens themselves are never logged. The bundled
-server (`npm start` or the Docker image) does this from the `API_AUTH_PATHS` and `KEYCLOAK_*`
-variables (see [Configuration](#configuration)).
+Mark the routes that require a bearer token with `config: { auth: true }`, and give `createServer` a
+`verifyToken` function that checks the tokens. `createKeycloakVerifier` creates one for a Keycloak
+realm:
 
 ```ts
-import { type AuthOptions, createKeycloakVerifier, type KeycloakAuthConfig } from "@darthcav/ts-http-server"
+import { createKeycloakVerifier, createServer, defaultPlugins, defaultRoutes } from "@darthcav/ts-http-server"
 
-const keycloakAuth: KeycloakAuthConfig = {
-    url: process.env["KEYCLOAK_URL"] ?? "",
-    realm: process.env["KEYCLOAK_REALM"] ?? "",
-    clientId: process.env["KEYCLOAK_CLIENT_ID"] ?? "",   // verified as the token audience
-}
+const verifyToken = createKeycloakVerifier({
+    issuer: "https://auth.example.com/realms/my-realm",   // the iss claim of the realm's tokens
+    audience: "my-client",   // the client ID, verified as the aud claim
+    logger,
+})
 
 const locals = { pkg }
-const auth: AuthOptions = {
-    paths: ["/api/**"],
-    verifyToken: createKeycloakVerifier(keycloakAuth, { logger }),
-    realm: keycloakAuth.realm,   // used in WWW-Authenticate challenge
-}
-const plugins = defaultPlugins({ locals, auth, keycloakAuth })   // documents the security scheme
-const routes = defaultRoutes()
+const plugins = defaultPlugins({ locals })
+const routes = defaultRoutes().set("ME", {
+    method: "GET",
+    url: "/api/me",
+    config: { auth: true },
+    handler: async (request) => ({ user: request.tokenClaims?.["sub"] }),
+})
 
-const fastify = createServer({ logger, locals, auth, plugins, routes })
+const fastify = createServer({ logger, locals, verifyToken, plugins, routes })
 ```
 
-When `auth.paths` is set, every request to a route whose URL pattern (e.g. `/api/users/:id`, not the
-request path) matches one of the globs must carry `Authorization: Bearer <token>`. Wildcards match
-segments that start with a dot as well: `/api/**` protects `/api/.well-known/jwks`. Requests that
-match no route get a `404` without a token check. The check runs as an `onRequest` hook, before the
-request body is read, so an unauthenticated request gets `401`, never a `400` for its body.
+Every request to a route that sets `config.auth` must carry `Authorization: Bearer <token>` (the
+scheme in any letter case). The check runs as an `onRequest` hook, before the request body is read,
+so an unauthenticated request gets `401`, never a `400` for its body. The `HEAD` route that Fastify
+adds for a protected `GET` route is protected too, and so are the routes of your plugins that set
+`config.auth` (`fastify.get(url, { config: { auth: true } }, handler)`). Every other route is
+public, even when the request carries a token, and a request that matches no route gets a `404`
+without a token check. A `405` route that shares the URL of a protected route (see
+[405 Method Not Allowed](#405-method-not-allowed)) needs `config.auth` too, or anonymous clients
+learn its allowed methods. A protected route answers `401` while a path that no route matches
+answers `404`, so anonymous clients can tell which protected routes exist: keep secrets out of route
+paths.
 
-Since the globs match route patterns, they also match the routes that plugins register:
-`@fastify/static` serves `src/public/` through a `/*` route, so `/**` protects the stylesheet,
-scripts, and favicon of the pages too (anonymous visitors get unstyled pages), and every `GET` path
-answers `401`, missing files included. List what to protect instead, e.g. `/api/**` and `/health`,
-rather than `/**`. A protected route answers `401` while a path that no route matches answers `404`,
-so anonymous clients can tell which protected routes exist: keep secrets out of route paths. Missing
-or invalid tokens receive `401 Unauthorized` with an RFC 6750 challenge:
-`WWW-Authenticate: Bearer realm="<realm>"` when the request carries no bearer token, and
-`Bearer realm="<realm>", error="invalid_token"` when the token is rejected (the realm defaults to
-`"api"` when `auth.realm` is not set). `createServer` refuses a `realm` that an HTTP header cannot
-carry (control characters, or characters above U+00FF). When `auth` is omitted (the default) or
-`auth.paths` is empty, all routes are public regardless of any token in the request.
+A request without a bearer token gets `401 Unauthorized` with the RFC 6750 challenge
+`WWW-Authenticate: Bearer`, without calling the verifier; a rejected token gets
+`Bearer error="invalid_token"`. Without `verifyToken`, a route that sets `config.auth` makes
+`ready()` and `listen()` reject, so it is never served without the check. The bundled server
+(`npm start` or the Docker image) has no authentication.
+
+`createKeycloakVerifier` checks the tokens against the realm's JWKS endpoint
+(`<issuer>/protocol/openid-connect/certs`), caches the public keys, and refetches them when the
+realm rotates its keys. It accepts RS256 access tokens only (Keycloak's `typ` claim `Bearer`, with
+`exp` and `iat`): ID and logout tokens issued to the same client are rejected. The time claims allow
+5 seconds of clock skew. The `issuer` is the realm URL, as in the `iss` claim, with the `/auth` path
+of deployments that have one (`https://example.com/auth/realms/my-realm`); it throws for a URL that
+is not `http:` or `https:`, or holds credentials, a query, or a fragment, and for an `http:` URL
+when its `nodeEnv` option (`NODE_ENV` by default) is `production`, since the realm's signing keys
+would be fetched without TLS. With a `logger`, the verifier logs failures to get or use the realm's
+keys (an unreachable or broken JWKS endpoint) at `warn`, and rejected tokens at `debug`; tokens
+themselves are never logged.
 
 The verifier returns the token's claims (`TokenClaims`) to accept it, and the handlers of the
 protected routes read them as `request.tokenClaims`; with `createKeycloakVerifier`, they are the JWT
 payload (`sub`, `preferred_username`, `realm_access`, …). `request.tokenClaims` is `undefined` on
-the routes `auth.paths` does not protect, even when the request carries a token:
+the routes that do not set `config.auth`.
+
+You can supply any custom `verifyToken` function instead of `createKeycloakVerifier`: it receives
+the bearer token and returns the claims to allow the request, or `undefined` to reject it with
+`401`. Any other value, `true` included, rejects the request too:
 
 ```ts
-routes.set("ME", {
-    method: "GET",
-    url: "/api/me",
-    handler: async (request) => ({ user: request.tokenClaims?.["sub"] }),
-})
-```
-
-You can supply any custom `verifyToken` function instead of `createKeycloakVerifier` — it receives
-the raw `Authorization` header value and returns the claims to allow the request, or `undefined` to
-reject it with 401. Any other value, `true` included, rejects the request too:
-
-```ts
-const auth: AuthOptions = {
-    paths: ["/api/**"],
-    verifyToken: async (authorizationHeader) =>
-        authorizationHeader === "Bearer my-static-token" ? { sub: "static-client" } : undefined,
-}
-const fastify = createServer({ logger, locals, auth, plugins, routes })
+const verifyToken: TokenVerifier = async (token) =>
+    token === "my-static-token" ? { sub: "static-client" } : undefined
+const fastify = createServer({ logger, locals, verifyToken, plugins, routes })
 ```
 
 ## Getting Started
@@ -427,10 +429,6 @@ npm run doc
 | `CONTAINER_EXPOSE_PORT` | `8888`                                      | Port the server listens on, an integer from 1 to 65535                                                                                                                                         |
 | `TRUST_PROXY`           | `false`                                     | `true`/`false` (lowercase), or a comma-separated allowlist of IP addresses and CIDR ranges; see note below                                                                                     |
 | `ENABLE_DOCS`           | unset                                       | `true`/`false` (lowercase) to force Swagger UI (`/docs`) on/off; see note below                                                                                                                |
-| `API_AUTH_PATHS`        | unset                                       | Comma-separated picomatch globs for protected routes (e.g. `/api/**`); see note below                                                                                                          |
-| `KEYCLOAK_URL`          | unset                                       | Keycloak server base URL (`https:`, or `http:` outside production; without credentials, query, or fragment)                                                                                    |
-| `KEYCLOAK_REALM`        | unset                                       | Keycloak realm name; also used as the `WWW-Authenticate` realm label                                                                                                                           |
-| `KEYCLOAK_CLIENT_ID`    | unset                                       | Client ID registered in the realm; verified as the token `aud` claim                                                                                                                           |
 | `NODE_ENV`              | unset (`production` in the Docker image)    | `production` turns the docs off by default and hides the runtime paths of the home page, and keeps `upgrade-insecure-requests` in the CSP (serve production over HTTPS); reported by `/health` |
 
 Proxy trust is **disabled by default** so `X-Forwarded-For` (and therefore `request.ip`, used in
@@ -444,21 +442,9 @@ that is not an address in standard notation (`010.0.0.1`, a zone ID such as `fe8
 `10.0.0.0/8`), an empty entry, and a hop count (e.g. `TRUST_PROXY=1`), which cannot validate the
 immediate peer.
 
-`API_AUTH_PATHS` keeps the commas of a picomatch brace list inside its glob:
-`/api/**,/{health,docs}` holds two globs. The server refuses to start when an entry does not start
-with `/` or `**`, or has unbalanced braces, since such a glob would match no route and leave it
-public. The globs match route patterns, not request paths (see
-[Keycloak authentication](#keycloak-authentication)): prefer `/api/**,/health` over `/**`, which
-also protects the static files of the pages.
-
 The server also refuses to start when `TRUST_PROXY` is invalid (see above), when
-`CONTAINER_EXPOSE_PORT` is not an integer from 1 to 65535, when `KEYCLOAK_URL` is not an `http:` or
-`https:` URL or holds credentials, a query, or a fragment, when `KEYCLOAK_URL` uses `http:` with
-`NODE_ENV=production` (the realm's signing keys would be fetched without TLS), when `KEYCLOAK_REALM`
-is `.` or `..` or contains `/`, `\`, `?`, or `#`, and when `ENABLE_DOCS` is neither `true` nor
-`false` (lowercase). It starts, but logs a configuration warning, when only some of the three
-`KEYCLOAK_*` variables are set (tokens are not verified), and when `API_AUTH_PATHS` is set without a
-complete Keycloak configuration (every protected route answers `401`).
+`CONTAINER_EXPOSE_PORT` is not an integer from 1 to 65535, and when `ENABLE_DOCS` is neither `true`
+nor `false` (lowercase).
 
 Swagger UI (`/docs`) and the OpenAPI document publish the full endpoint map without authentication,
 so they are **disabled by default when `NODE_ENV=production`** and enabled otherwise. Set
@@ -478,7 +464,7 @@ src/
   config.ts         # Environment variable parser used by start.ts
   server.ts         # createServer (returns the FastifyInstance, not listening)
   types.ts          # Types shared by several modules
-  auth/             # Authentication utilities
+  auth/             # Keycloak token verifier
   defaults/         # Default Fastify options, plugins, routes, and error handler
   handlers/         # Reusable route handlers (e.g. createMethodNotAllowedHandler)
   hooks/            # Fastify hooks (logRequest, logResponse, auth)

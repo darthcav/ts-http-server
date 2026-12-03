@@ -44,22 +44,39 @@ and several public types change incompatibly: read **Breaking changes** before u
   (`declare module "@darthcav/ts-http-server" { interface ServerLocals { … } }`), as the README
   shows. `FastifyInstance.locals` is `readonly`
 - `ServerLocals` holds application data only (`pkg` and your own locals): the server settings move
-  out of it. `locals.authPaths` and `locals.authRealm` become the `auth` option of `createServer()`
-  and `defaultPlugins()`, an `AuthOptions` object (`{ paths, realm }`), and `locals.maxConnections`
-  becomes the `maxConnections` option of `createServer()`. Pass the same `auth` to both, so the
-  OpenAPI document marks the routes the hook protects
-- The token verifier is part of `auth`: `AuthOptions.verifyToken` (required) replaces the
-  `verifyToken` option of `createServer()`, and the `verifyToken` decorator and its
-  `FastifyInstance` augmentation are removed; the auth hook calls the verifier it was given.
-  `createAuthPreHandler(authPaths, realm)` is renamed `createAuthHook`, after what it does rather
-  than the hook it was once registered as, and takes the `AuthOptions`:
-  `createAuthHook({ paths, verifyToken, realm })`. `DefaultPluginsOptions.auth` reads only `paths`,
-  so the same `auth` object can be passed to it
-- A `TokenVerifier` returns the token's claims (`TokenClaims`) to accept it, or `undefined` to
-  reject it, instead of `true` or `false`. The auth hook stores the claims as `request.tokenClaims`
-  (`undefined` on unprotected routes; `createServer()` decorates the requests with it), so handlers
-  know who called. `createKeycloakVerifier()` returns the JWT payload. A JavaScript verifier that
-  still returns `true` now rejects every request: the hook accepts only an object
+  out of it. `locals.maxConnections` becomes the `maxConnections` option of `createServer()`, and
+  `locals.authPaths` and `locals.authRealm` are removed (see below)
+- Protected routes are marked on the route instead of matched with path globs: a route that requires
+  a bearer token sets `config: { auth: true }` (typed by a `FastifyContextConfig` augmentation), and
+  the routes of plugins do the same (`fastify.get(url, { config: { auth: true } }, handler)`). The
+  `HEAD` route that Fastify adds for a protected `GET` route is protected too. `locals.authPaths`
+  (picomatch globs) is removed, and `picomatch` is no longer a dependency
+- The token verifier is the `verifyToken` option of `createServer()`, which the auth hook calls
+  directly: the `verifyToken` decorator and its `FastifyInstance` augmentation are removed. Without
+  `verifyToken`, a route that sets `config.auth` makes `ready()` and `listen()` reject, instead of
+  answering `401` to every request, so a protected route is never served without a check.
+  `createAuthPreHandler(authPaths, realm)` is renamed `createAuthHook(verifyToken)`, after what it
+  does rather than the hook it was once registered as
+- A `TokenVerifier` receives the bearer token instead of the `Authorization` header: the auth hook
+  reads it (the `Bearer` scheme in any letter case) and answers a request without one with `401`
+  without calling the verifier. The verifier returns the token's claims (`TokenClaims`) to accept
+  it, or `undefined` to reject it, instead of `true` or `false`. The auth hook stores the claims as
+  `request.tokenClaims` (`undefined` on unprotected routes; `createServer()` decorates the requests
+  with it), so handlers know who called. `createKeycloakVerifier()` returns the JWT payload. A
+  JavaScript verifier that still returns `true` now rejects every request: the hook accepts only an
+  object
+- The `401` challenge has no realm (`locals.authRealm` is removed): `WWW-Authenticate: Bearer`
+  without a bearer token, `Bearer error="invalid_token"` when the token was rejected (RFC 6750)
+- `createKeycloakVerifier()` takes one options object, `{ issuer, audience, nodeEnv?, logger? }`,
+  instead of a `KeycloakAuthConfig` (`{ url, realm, clientId }`), which is removed: `issuer` is the
+  realm URL as in the `iss` claim of its tokens (`https://auth.example.com/realms/my-realm`, with
+  any `/auth` path), and `audience` the client ID. It throws for an issuer that is not an `http:` or
+  `https:` URL or holds credentials, a query, or a fragment, and for an `http:` issuer when
+  `nodeEnv` (`NODE_ENV` by default) is `production`: the realm's signing keys would be fetched
+  without TLS, so whoever can change that traffic could sign tokens of their own
+- The bundled server (`npm start` and the Docker image) has no authentication: `API_AUTH_PATHS`,
+  `KEYCLOAK_URL`, `KEYCLOAK_REALM`, and `KEYCLOAK_CLIENT_ID` are no longer read. Protect routes in a
+  server of your own with `createServer()` and `createKeycloakVerifier()`, as the README shows
 - The logging hooks are renamed after what they do: `preHandler` becomes `logRequest` and
   `onResponse` becomes `logResponse`. `createServer()` registers `logRequest` as an `onRequest`
   hook, before the auth hook, so the requests that the auth hook rejects or that match no route are
@@ -78,11 +95,8 @@ and several public types change incompatibly: read **Breaking changes** before u
   and CIDR ranges in standard notation; the bundled server refuses to start for anything else. A hop
   count (e.g. `1`), which was logged as a warning and left proxy trust disabled, now stops the
   server too, as do the `loopback`, `linklocal` and `uniquelocal` aliases and netmask notation
-- With `NODE_ENV=production`, the bundled server refuses to start when `KEYCLOAK_URL` uses `http:`:
-  the realm's signing keys would be fetched without TLS, so whoever can change that traffic could
-  sign tokens of their own. Use an `https:` URL, also for a Keycloak on an internal network.
-  `createKeycloakVerifier()` itself still accepts `http:` (`10.0.0.0/255.0.0.0`) that Fastify
-  accepted: list the ranges instead (`127.0.0.0/8,::1`, `10.0.0.0/8`)
+  (`10.0.0.0/255.0.0.0`) that Fastify accepted: list the ranges instead (`127.0.0.0/8,::1`,
+  `10.0.0.0/8`)
 
 ### Security
 
@@ -100,18 +114,9 @@ and several public types change incompatibly: read **Breaking changes** before u
   (`ts-http-server/launcher/routes-map-registered-before-plugin-onroute-hooks`). The routes were
   added before any plugin loaded, so `onRoute`-based controls (a per-route `helmet` option, rate
   limiting, per-route `compress`/`decompress`) silently skipped them
-- `createAuthHook()`: `authPaths` wildcards now match route segments that start with a dot
-  (`ts-http-server/auth/authpaths-glob-skips-dot-segment-routes`). picomatch applied its dotfile
-  rule to the route patterns, so with `/api/**` a route such as `/api/.well-known/x` answered
-  without a token
 - `logRequest` escapes the request ID like the URL and the address. With `requestIdHeader` set in
   `fastifyOptions`, a client-supplied ID holding `{`, `}` or `%` could rewrite or hide the debug
   access log message, and a custom `genReqId` returning a line break could forge a log line
-- `API_AUTH_PATHS` keeps the commas of picomatch brace lists (`/{api,docs}/**`) inside their glob
-  (`ts-http-server/config/api-auth-paths-comma-split-breaks-brace-globs`). Splitting on every comma
-  broke such a glob into pieces that matched no route, leaving the routes public without a warning.
-  The server now refuses to start when an entry does not start with `/` or `**`, or has unbalanced
-  braces
 - Log messages with client or error text are escaped
   (`ts-http-server/defaults/defaultErrorHandler/unsanitized-error-log-lines`,
   `ts-http-server/hooks/onResponse/log-template-and-ip-not-neutralized`). `defaultErrorHandler`
@@ -132,16 +137,14 @@ and several public types change incompatibly: read **Breaking changes** before u
   template source and internal error text. The handler now logs the render error and answers in
   plain text. The views get an empty `pkg` when `locals.pkg` is unset, so the default layout no
   longer fails without it, and the HTML error page is sent as `text/html; charset=utf-8`
-- The OpenAPI document no longer declares a document-level `security` requirement. With
-  `keycloakAuth`, it marked every operation, `/health` included, as requiring a token, although only
-  the `authPaths` routes do. Now only the operations of the routes that `auth.paths` protects carry
-  the `openIdConnect` requirement and a `401` response, decided by the same glob test as the auth
-  hook
+- The OpenAPI document declares no document-level `security` requirement: only the operations of the
+  routes that set `config.auth` carry the `bearerAuth` requirement (an HTTP `bearer` scheme) and a
+  `401` response, decided by the same test as the auth hook, so `/health` and the other public
+  routes are not documented as requiring a token
 - The Docker image sets `NODE_ENV=production`
   (`ts-http-server/docker/image-omits-node-env-production`). Without it, a container started as the
-  README showed served `/docs`, the OpenAPI document (with the Keycloak discovery URL), and the
-  runtime paths of the home page to anonymous clients. Set `ENABLE_DOCS=true` or another `NODE_ENV`
-  to opt back in
+  README showed served `/docs`, the OpenAPI document, and the runtime paths of the home page to
+  anonymous clients. Set `ENABLE_DOCS=true` or another `NODE_ENV` to opt back in
 - `createKeycloakVerifier()` accepts access tokens only
   (`ts-http-server/auth/keycloak-verifier-no-token-type-or-exp-binding`). It accepted any RS256
   token of the realm whose audience was the client, including ID tokens, logout tokens, and tokens
@@ -167,15 +170,10 @@ and several public types change incompatibly: read **Breaking changes** before u
   empty host, which exposed the server on the network
 - `readConfig()` validates the environment instead of accepting bad values silently. The server
   refuses to start when `CONTAINER_EXPOSE_PORT` is not an integer from 1 to 65535 (`8888.5`,
-  `70000`, `0x1f` or `abc` were accepted or replaced by `8888`), when `KEYCLOAK_URL` is not an
-  `http:` or `https:` URL or holds credentials, a query, or a fragment, or when `KEYCLOAK_REALM` is
-  `.` or `..` or contains `/`, `\`, `?` or `#`, which changed the JWKS URL and the expected issuer,
-  or when `KEYCLOAK_URL` uses `http:` with `NODE_ENV=production` (the signing keys were fetched
-  without TLS), or when `TRUST_PROXY` is not `true`, `false` or an allowlist of IP addresses and
-  CIDR ranges (`False` or a mistyped address made `createServer()` throw `invalid IP address` from
-  inside Fastify), or when `ENABLE_DOCS` is neither `true` nor `false`. It warns when only some
-  `KEYCLOAK_*` variables are set, and when `API_AUTH_PATHS` is set without a complete Keycloak
-  configuration (every protected route answered `401` without a word)
+  `70000`, `0x1f` or `abc` were accepted or replaced by `8888`), when `TRUST_PROXY` is not `true`,
+  `false` or an allowlist of IP addresses and CIDR ranges (`False` or a mistyped address made
+  `createServer()` throw `invalid IP address` from inside Fastify), or when `ENABLE_DOCS` is neither
+  `true` nor `false`
 - Docker image: the base image is pinned by digest (`node:26-alpine@sha256:…`), and Dependabot
   updates the digest (`docker` ecosystem, monthly, Node.js majors excluded); `BUILD_IMAGE` still
   replaces it. The image sets `HOST=0.0.0.0`, so `docker run -p` works without `-e HOST`, has a
@@ -190,17 +188,12 @@ and several public types change incompatibly: read **Breaking changes** before u
   (`Cannot read properties of undefined (reading 'length')`). Such values now answer `500` with the
   reason phrase only, and are logged as `Non-error value thrown: …`. Its first parameter is typed
   `unknown` instead of `FastifyError`
-- The `401` challenge of the auth hook follows RFC 6750: a rejected bearer token gets
-  `Bearer realm="<realm>", error="invalid_token"`, a request without one keeps
-  `Bearer realm="<realm>"`. The realm is now a quoted-string with `"` and `\` escaped (a realm such
-  as `a", error="x` changed the challenge), and `createAuthHook()` throws for a realm that a header
-  cannot carry
-- `createKeycloakVerifier()` accepts the `Bearer` scheme in any letter case (auth schemes are
-  case-insensitive) and allows 5 seconds of clock skew on `exp`, `iat` and `nbf`. It takes an
-  optional `{ logger }` (type `KeycloakVerifierOptions`), which `npm start` passes: failures to get
-  or use the realm's keys (an unreachable JWKS endpoint, an error response) are logged at `warn`, so
-  a Keycloak outage that answers every protected request with `401` is no longer silent; rejected
-  tokens are logged at `debug`, without the token
+- The auth hook sets its `WWW-Authenticate` challenge without the realm, which `locals.authRealm`
+  wrote into the header unquoted (a realm such as `a", error="x` changed the challenge)
+- `createKeycloakVerifier()` allows 5 seconds of clock skew on `exp`, `iat` and `nbf`, and takes an
+  optional `logger`: failures to get or use the realm's keys (an unreachable JWKS endpoint, an error
+  response) are logged at `warn`, so a Keycloak outage that answers every protected request with
+  `401` is no longer silent; rejected tokens are logged at `debug`, without the token
 - `/health`, `/api/`, and every response of `defaultErrorHandler` are sent with
   `Cache-Control: no-store`. Without a cache policy, shared caches could store the health report
   (with its runtime details) and per-request error pages. Static files and the home page keep their
@@ -237,19 +230,16 @@ and several public types change incompatibly: read **Breaking changes** before u
 
 ### Changed
 
-- `defaultPlugins()` takes the environment as a `nodeEnv` option, as `defaultRoutes()` does, instead
-  of reading `NODE_ENV` itself; both default to `NODE_ENV` when called, now trimmed (`development`
-  when unset or empty). The bundled server passes the `NODE_ENV` it read to both, and its check of
-  an `http:` `KEYCLOAK_URL` uses the same trimmed value
+- `defaultPlugins()` takes the environment as a `nodeEnv` option, as `defaultRoutes()` and
+  `createKeycloakVerifier()` do, instead of reading `NODE_ENV` itself; they default to `NODE_ENV`
+  when called, now trimmed (`development` when unset or empty). The bundled server passes the
+  `NODE_ENV` it read to `defaultPlugins()` and `defaultRoutes()`
 - `ServerOptions.plugins`, `routes` and `decorators` take any iterable of `[name, value]` pairs: the
   `Map`s of `defaultPlugins()` and `defaultRoutes()`, a read-only map, or an array. `createServer()`
   reads them once, when called, so a one-shot iterator registers every entry and entries added later
   are not registered, and it throws for a name given twice
 - `readConfig()` takes a read-only environment (`Readonly<Record<string, string | undefined>>`): it
   only reads it
-- The auth hook reads the bearer token as the Keycloak verifier does: an `Authorization` header with
-  the `Bearer` scheme but without one token (`Bearer`, or `Bearer a b`) gets the challenge without
-  `error="invalid_token"`, like a request without credentials
 - `defaultErrorHandler` answers an error that is not a Boom error as a Boom error of its status
   without a message: a `500` now has Boom's generic message `An internal server error occurred`, as
   a Boom `500` already had, instead of `Internal Server Error`; a status without a reason phrase
@@ -258,13 +248,6 @@ and several public types change incompatibly: read **Breaking changes** before u
 - A health check's `run` gets an `AbortSignal` that aborts when the check outlives
   `healthCheckTimeout`, and only then, so a check that passes it on (e.g. to `fetch`) stops instead
   of running on. The timer is cleared once the check settles, so a finished check holds no timer
-- `keycloakRealmUrl()` and `createKeycloakVerifier()` throw for a realm that is empty, `.` or `..`,
-  or holds `/`, `\`, `?` or `#`, as `readConfig()` does for `KEYCLOAK_REALM`: such a realm changed
-  the URL of the keys and the expected issuer. They also throw for a Keycloak URL holding
-  credentials, a query, or a fragment (`https://auth.example.com?x=1` gave the issuer
-  `https://auth.example.com?x=1/realms/<realm>`, and credentials ended up in the JWKS URL and the
-  logs); the error message leaves the credentials out. The realm URL is built from the parsed URL
-  (host in lowercase) and percent-encodes the realm, as Keycloak does in the issuer
 - `createMethodNotAllowedHandler()` takes Fastify's `HTTPMethods` and returns a
   `RouteHandlerMethod`, so the method names autocomplete
 - Views: redesigned with Bootstrap 5.3.9 (was 5.3.8). The home page has a header with the package
@@ -281,7 +264,6 @@ and several public types change incompatibly: read **Breaking changes** before u
   at `/vendor/bootstrap/`, instead of coming from jsDelivr with its version and SRI hashes written
   in the views. Its source is the `bootstrap` dev dependency, which Dependabot updates in a PR of
   its own
-
 - `src/start.ts`: shuts down through the `shutdown` option of `main()` from `@darthcav/ts-utils`,
   which closes the server once, then flushes the logs, instead of custom `SIGINT`/`SIGTERM` handlers
   next to `defaultInterruptionHandler: false`. After a signal, the process now ends as killed by it
@@ -298,9 +280,8 @@ and several public types change incompatibly: read **Breaking changes** before u
   and fail below 100% line, branch, and function coverage
 - The Docker image installs only the production dependencies (`npm ci --omit=dev --ignore-scripts`):
   it runs `src/start.ts` directly, so it no longer contains the dev dependencies or a build
-- `createAuthHook()`, `createMethodNotAllowedHandler()`, `AuthOptions.paths` and
-  `DefaultRoutesOptions.healthChecks` take `readonly` arrays, so `as const` tables can be passed
-- `readConfig()` returns `warnings` and `authPaths` as `readonly` arrays
+- `createMethodNotAllowedHandler()` and `DefaultRoutesOptions.healthChecks` take `readonly` arrays,
+  so `as const` tables can be passed
 - Views: `defaultPlugins()` puts the navbar `menu` in the views' default context instead of
   `layout.ejs` building it, the color mode icons are in `partials/color-mode-icons.ejs`, and
   `color-mode.js` no longer fails when the button has no label
@@ -349,9 +330,8 @@ and several public types change incompatibly: read **Breaking changes** before u
   failed with `ENOENT` on `dist/openapi/api.yaml` outside production. It now uses the package's own
   `src/` folder
 - `createKeycloakVerifier`: with a Keycloak URL that has a path (e.g. `https://host/auth`), the JWKS
-  URL dropped the path while the issuer check kept it, so every token was rejected. The JWKS URL,
-  the issuer, and the OpenID Connect discovery URL of the OpenAPI document now come from one
-  internal `keycloakRealmUrl()`
+  URL dropped the path while the issuer check kept it, so every token was rejected. The JWKS URL is
+  now built from the issuer, path included
 - `defaultFastifyOptions`: replaced Fastify's deprecated top-level `disableRequestLogging` option
   (`FSTDEP023`, to be removed in Fastify 6) with
   `logController: new LogController({ disableRequestLogging: true })`
@@ -382,9 +362,6 @@ and several public types change incompatibly: read **Breaking changes** before u
   their `GET` and `405` routes, and the OpenAPI document lists `OPTIONS /api/`
 - `GET /api/` answered `Welcome to the index page of the server API :: undefined` without
   `locals.pkg.name`; the message now leaves the name out
-- `keycloakRealmUrl()` drops every trailing slash of the Keycloak URL, not only the last one:
-  `KEYCLOAK_URL=https://host//` gave the issuer `https://host//realms/<realm>`, which no token
-  matched
 - The Chromium DevTools probe gets its empty `204` also with a query string
   (`/.well-known/appspecific/com.chrome.devtools.json?v=1`), instead of a logged `404`; it is a
   hidden `DEVTOOLS_PROBE` route of `defaultRoutes()` (`GET` and `HEAD`) instead of a check in the
@@ -420,19 +397,17 @@ and several public types change incompatibly: read **Breaking changes** before u
 - Package scripts: Node built-ins (`node -e`) replace `shx`, and test globs are quoted with escaped
   double quotes, so the scripts also run under `cmd.exe`
 - `readConfig()`: one small parser per environment variable group instead of one long function
-- Duplicated code merged: one `bearerToken()` reads the `Authorization` header for the auth hook and
-  the Keycloak verifier, one `quotedString()` quotes the realm and the logged headers, one
-  `packageInfo()` reads the string fields of `locals.pkg`, the `401` message is one constant, the
-  `API_AUTH_PATHS` parser checks the braces in the same pass that splits the list, the error handler
-  uses Boom's `Payload` type, and one ordered list of the health statuses, `HEALTH_STATUSES`, gives
-  the `HealthStatus` type, the schema `enum` and the worst status
+- Duplicated code merged: one `quotedString()` quotes the logged headers, one `packageInfo()` reads
+  the string fields of `locals.pkg`, the `401` message is one constant, the error handler uses
+  Boom's `Payload` type, and one ordered list of the health statuses, `HEALTH_STATUSES`, gives the
+  `HealthStatus` type, the schema `enum` and the worst status
 - The `Error` and `/health` object schemas are built with `objectSchema<T>()` from their types
   (Boom's `Payload`, `HealthReport` and its parts): a property added to, removed from or made
   optional in a type fails the typecheck until the schema follows, instead of being dropped from the
   response
-- Standard APIs replace hand-written code: `createServer()` adds the routes in a `fastify.after()`
-  callback instead of a skip-override plugin, the `permissions-policy` plugin is wrapped with
-  `fastify-plugin`, the auth hook checks the realm with Node's `validateHeaderValue()`, a health
+- Standard APIs replace hand-written code: `createServer()` adds the routes in an `async`
+  `fastify.after()` callback instead of a skip-override plugin (so a route that Fastify refuses
+  rejects `ready()`), the `permissions-policy` plugin is wrapped with `fastify-plugin`, a health
   check runs through `Promise.try()` and `Promise.withResolvers()`, and the error handler builds a
   Boom error instead of looking up `STATUS_CODES`
 - The option types live next to their functions: `KeycloakVerifierOptions` in
@@ -442,12 +417,9 @@ and several public types change incompatibly: read **Breaking changes** before u
   package entry point exports the same types
 - `defaultRoutes`: the `/health` status is the worst check status by rank, in the same pass that
   groups the checks, instead of a separate `worstStatus()` comparison
-- The bundled server passes a named `denyAllTokens` verifier when `API_AUTH_PATHS` is set without a
-  complete Keycloak configuration
 - `src/start.ts` only reads the environment, creates the server and listens in `main()`; the server
-  options (locals, plugins, routes, `trustProxy`, the Keycloak verifier, and the configuration
-  warnings) are built by `createAppOptions(config, logger)` in the new `src/app.ts`, which is not
-  exported
+  options (locals, plugins, routes, and `trustProxy`) are built by
+  `createAppOptions(config, logger)` in the new `src/app.ts`, which is not exported
 - `readConfig()` and `createAppOptions()` drop the `undefined` options with the internal
   `omitUndefined()` instead of `...(x ? { key: x } : {})` spreads; `AppConfig`'s optional fields are
   omitted when unset
@@ -477,23 +449,24 @@ and several public types change incompatibly: read **Breaking changes** before u
 - New `app` suite for `createAppOptions()`, an `index` suite that lists the runtime exports of
   `src/index.ts`, and a `modules` suite that imports every module under `src/` except `start.ts`:
   Node's coverage only reports loaded modules, so `src/index.ts` was missing from the report, and a
-  module no test imported would not have failed the 100% threshold- Type-level assertions use
+  module no test imported would not have failed the 100% threshold
 - New `openapi` suite that reads the served document (`/docs/json`) instead of the plugin options:
   its paths, shared schemas, security, and the routes of the caller, and a contract check that every
-  documented operation answers one of its documented statuses `Assert` and `Equal` from
-  `@darthcav/ts-utils/type-testing` instead of `asserttt`
+  documented operation answers one of its documented statuses
+- Type-level assertions use `Assert` and `Equal` from `@darthcav/ts-utils/type-testing` instead of
+  `asserttt`
 - New `defaultErrorHandler` and `staticFiles` suites, and tests for the Boom messages, the Keycloak
   path prefix, the Swagger UI layout, the default asset folders, `NODE_ENV` in `/health` and in the
-  docs default, health checks rejecting with a non-Error, 404s under a protected glob, and the
-  listen failure of `createServer()`, and a server that answers `inject()` without listening.
-  Coverage is 100% and enforced
+  docs default, health checks rejecting with a non-Error, 404s without a token check, and the listen
+  failure of `createServer()`, and a server that answers `inject()` without listening. Coverage is
+  100% and enforced
 - Type-level tests (`types.test.ts`, `config.test.ts`) for the `ServerLocals` key check and
   `readonly` decorator, the optional fields of `AppConfig` and `ServerOptions`, and the `readonly`
   array parameters
-- Auth edge cases: `OPTIONS /api/` answers `401` without a token and `405` with one, and with
-  `authPaths: ["/**"]` the pages, `/health` and the static assets (served through the `/*` route of
-  `@fastify/static`) answer `401`, while a request no route matches gets a `404` without a token
-  check
+- Auth edge cases: the `HEAD` route of a protected `GET` route and a protected `405` route answer
+  `401` without a token, an unauthenticated request with an invalid body gets `401`, not `400`, a
+  request no route matches gets a `404` without a token check, and `createServer()` without
+  `verifyToken` rejects `ready()` for a route with `config.auth`, a plugin's route included
 
 ### CI
 
@@ -523,17 +496,15 @@ and several public types change incompatibly: read **Breaking changes** before u
   `defaultPlugins()` finds its assets and what `baseDir` replaces, the dotfiles default, and the
   Docker image; updated Getting Started and Project Structure
 - `README.md`: new Configuration section for the environment variables, which `npm start` reads too
-  (they were under Docker); headings for the assets and the 405 handler. Fixed: authentication
-  matches the route's URL pattern, not the request path; `authPaths` has no default glob; the Docker
-  app folder is `/home/<APP_USER>/app`, not `/app`
+  (they were under Docker); headings for the assets and the 405 handler. Fixed: the Docker app
+  folder is `/home/<APP_USER>/app`, not `/app`
 - JSDoc: `defaultRoutes` lists `OPTIONS /health` and the 406 of `/api/`; `createServer` lists the
-  auth hook and how to listen; `createAuthHook` describes the route-pattern match and the 401.
+  auth hook and how to listen; `createAuthHook` describes the `config.auth` check and the 401.
   `defaultPlugins` refers to `DefaultPluginsOptions` instead of repeating it (without `cors`), and
   inline comments that repeated the JSDoc are gone
-- README: the runtime details of the `/health` report and how to protect it
-  (`API_AUTH_PATHS=/api/**,/health`, with the Docker `HEALTHCHECK` caveat), and how `authPaths`
-  globs meet plugin routes: `/**` also protects the static files of `@fastify/static`, and `401`
-  versus `404` tells anonymous clients which protected routes exist
+- README: the runtime details of the `/health` report and how to protect it (`config.auth` on its
+  routes, with the Docker `HEALTHCHECK` caveat), and an Authentication section: `config.auth`,
+  `verifyToken`, `createKeycloakVerifier()`, and custom verifiers
 
 ### Dependencies
 
@@ -550,7 +521,7 @@ and several public types change incompatibly: read **Breaking changes** before u
 - `@types/node` 26.6.6 → 26.6.11
 - `typescript` 6.0.3 added as a dev dependency (previously only a peer dependency of `typedoc`)
 - `bootstrap` 5.3.9 added as a dev dependency (vendored; previously loaded from jsDelivr)
-- `asserttt` and `shx` removed
+- `asserttt`, `shx`, `picomatch` and `@types/picomatch` removed
 - `fastify-plugin` 6.0.1 added as a dependency (already installed through the `@fastify/*` plugins)
 
 ## [0.9.4] - 2026-11-12

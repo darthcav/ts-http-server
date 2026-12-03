@@ -12,9 +12,9 @@ import type {
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
 import acceptedType from "../utils/acceptedType.ts"
 import escapeLogText from "../utils/escapeLogText.ts"
-import resolveNodeEnv from "../utils/nodeEnv.ts"
 import omitUndefined from "../utils/omitUndefined.ts"
 import packageInfo from "../utils/packageInfo.ts"
+import resolveNodeEnv from "../utils/resolveNodeEnv.ts"
 import {
     apiIndexSchema,
     HEALTH_STATUSES,

@@ -257,8 +257,8 @@ The rules below must not change by accident:
       (set in their handlers); the home page and static files keep their default caching.
 - `defaultPlugins()`:
     - Its `nodeEnv` option, like the one of `defaultRoutes()`, defaults to `NODE_ENV` through
-      `resolveNodeEnv()` (`src/utils/nodeEnv.ts`); neither reads `process.env` otherwise. Test the
-      environments through the option; `withNodeEnv()` is for the default only.
+      `resolveNodeEnv()` (`src/utils/resolveNodeEnv.ts`); neither reads `process.env` otherwise.
+      Test the environments through the option; `withNodeEnv()` is for the default only.
     - Swagger UI (`/docs`) and the OpenAPI document are off by default when `nodeEnv` is
       `production`; the `docs` option overrides that.
     - Every response carries `Permissions-Policy: camera=(), geolocation=(), microphone=()` (the

@@ -23,9 +23,9 @@ import type {
     ServerLocals,
 } from "../types.ts"
 import { definePlugin } from "../utils/definePlugin.ts"
-import resolveNodeEnv from "../utils/nodeEnv.ts"
 import omitUndefined from "../utils/omitUndefined.ts"
 import packageInfo from "../utils/packageInfo.ts"
+import resolveNodeEnv from "../utils/resolveNodeEnv.ts"
 import { errorResponse, SHARED_SCHEMAS, shareSchemas } from "./routeSchemas.ts"
 
 /**

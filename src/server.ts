@@ -192,8 +192,10 @@ export function createServer({
     // Added once the plugins have loaded, so their onRoute hooks see these
     // routes, in the root scope with its hooks, not-found handler and error
     // handler. The callback takes no error argument, so a plugin error
-    // still rejects ready() and listen().
-    void fastify.after(() => {
+    // still rejects ready() and listen(); it is async, so an error of
+    // fastify.route() (e.g. a duplicate route) rejects them too
+    // instead of escaping avvio, which would wait for its plugin timeout.
+    void fastify.after(async () => {
         for (const [, value] of routeEntries) {
             fastify.route(value)
         }

@@ -435,6 +435,29 @@ suite("createServer without listening", () => {
             },
         )
     })
+
+    test("a route Fastify refuses rejects ready() at once", async (t) => {
+        const route: RouteOptions = {
+            method: "GET",
+            url: "/twice",
+            handler: async () => ({ ok: true }),
+        }
+        const server = createServer({
+            logger: testLogger,
+            locals: {},
+            plugins: [],
+            routes: [
+                ["FIRST", route],
+                ["SECOND", route],
+            ],
+        })
+        t.after(() => server.close())
+        // The error of fastify.route() itself, not the timeout of avvio
+        // (AVV_ERR_READY_TIMEOUT after 10 s).
+        await rejects(async () => server.ready(), {
+            code: "FST_ERR_DUPLICATED_ROUTE",
+        })
+    })
 })
 
 // ---------------------------------------------------------------------------

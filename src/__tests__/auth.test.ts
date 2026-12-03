@@ -503,6 +503,61 @@ suite("auth with invalid or unused authPaths", () => {
         )
     })
 
+    test("follows the caseSensitive router option of fastifyOptions", async (t) => {
+        for (const [fastifyOptions, insensitive] of [
+            [{}, false],
+            [{ caseSensitive: false }, true],
+            [{ routerOptions: { caseSensitive: false } }, true],
+            [
+                {
+                    caseSensitive: false,
+                    routerOptions: { caseSensitive: true },
+                },
+                false,
+            ],
+        ] as const) {
+            const server = createServer({
+                logger: getDummyLogger(),
+                locals: {},
+                verifyToken: async () => undefined,
+                authPaths: ["/api/*", "/other"],
+                fastifyOptions,
+                plugins: new Map(),
+                routes: new Map([
+                    [
+                        "MIXED",
+                        {
+                            method: "GET",
+                            url: "/API/Items",
+                            handler: async () => ({ reached: true }),
+                        },
+                    ],
+                    [
+                        "OTHER",
+                        {
+                            method: "GET",
+                            url: "/other",
+                            handler: async () => ({ reached: true }),
+                        },
+                    ],
+                ]),
+            })
+            const name = JSON.stringify(fastifyOptions)
+            if (insensitive) {
+                t.after(() => server.close())
+                const res = await server.inject({ url: "/api/items" })
+                equal(res.statusCode, 401, name)
+            } else {
+                // "/api/*" misses "/API/Items", and so matches no route.
+                await rejects(
+                    async () => server.ready(),
+                    /match no route: \/api\/\*$/,
+                    name,
+                )
+            }
+        }
+    })
+
     test("an empty list protects nothing", async (t) => {
         const server = serverWith([])
         t.after(() => server.close())

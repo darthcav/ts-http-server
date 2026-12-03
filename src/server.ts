@@ -38,10 +38,11 @@ export type ServerOptions = {
      * route whose URL starts with the text before it (`/api/*`), and the URL
      * without the `/*` (`/api`, the URL of the `/` route of a plugin with
      * that prefix), any other entry the routes of that exact URL
-     * (`/health`). They are compared, case-sensitively, with the route URLs
-     * as registered, plugin prefix included (`/users/:id`), plugin routes
-     * and the `HEAD` routes included, not with request paths, and each matching
-     * route gets `config: { auth: true }` when it is added. An entry must
+     * (`/health`). They are compared with the route URLs as registered,
+     * plugin prefix included (`/users/:id`), plugin routes and the `HEAD`
+     * routes included, not with request paths, case-sensitively unless the
+     * `caseSensitive` router option of `fastifyOptions` is `false`, and
+     * each matching route gets `config: { auth: true }` when it is added. An entry must
      * start with `/` and may hold `*` only as its last character; an entry
      * that matches no route makes `ready()` and `listen()` reject.
      */
@@ -92,24 +93,32 @@ const AUTH_PATH = /^\/[^*]*\*?$/
 /**
  * Returns the test of an {@link ServerOptions.authPaths} entry on a route
  * URL: a prefix test for an entry ending in `*` (which also matches the
- * URL without its `/*`), else an equality test.
+ * URL without its `/*`), else an equality test; without `caseSensitive`,
+ * in any letter case.
  *
  * @throws {Error} When the entry does not start with `/`, or holds `*`
  *   elsewhere than at its end.
  */
-function authPathTest(path: string): (url: string) => boolean {
+function authPathTest(
+    path: string,
+    caseSensitive: boolean,
+): (url: string) => boolean {
     if (!AUTH_PATH.test(path)) {
         throw new Error(
             `createServer() got an authPaths entry that is neither a route URL nor a prefix ending in *: ${path}`,
         )
     }
-    const prefix = path.slice(0, -1)
+    const fold = caseSensitive
+        ? (text: string) => text
+        : (text: string) => text.toLowerCase()
+    const entry = fold(path)
+    const prefix = entry.slice(0, -1)
     // "/api/*" covers "/api" too: the URL of the "/" route of a plugin with
     // the prefix "/api", whose "/api/" twin gets no onRoute call of its own.
     const bare = prefix.endsWith("/") ? prefix.slice(0, -1) : prefix
-    return path.endsWith("*")
-        ? (url) => url.startsWith(prefix) || url === bare
-        : (url) => url === path
+    return entry.endsWith("*")
+        ? (url) => fold(url).startsWith(prefix) || fold(url) === bare
+        : (url) => fold(url) === entry
 }
 
 /**
@@ -208,8 +217,16 @@ export function createServer({
             `maxConnections must be an integer from 1, or Infinity for no limit: ${maxConnections}`,
         )
     }
+    // Fastify routes case-insensitively when either option is false, the
+    // router's first; the route URLs keep the case they are written in.
+    const caseSensitive =
+        (fastifyOptions?.routerOptions?.caseSensitive ??
+            fastifyOptions?.caseSensitive) !== false
     const authPathTests = new Map(
-        (authPaths ?? []).map((path) => [path, authPathTest(path)]),
+        (authPaths ?? []).map((path) => [
+            path,
+            authPathTest(path, caseSensitive),
+        ]),
     )
     const pluginEntries = namedEntries(plugins, "plugins")
     const routeEntries = namedEntries(routes, "routes")

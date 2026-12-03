@@ -223,11 +223,13 @@ The rules below must not change by accident:
     - `authPaths` sets `config.auth` on the routes whose URL (as registered, not the request path)
       equals an entry, or starts with an entry ending in `*` before its `*` (`/api/*` also matches
       `/api`: a plugin's `/` route under that prefix gets one `onRoute` call, for `/api`, and its
-      `/api/` twin shares those options). Its `onRoute` hook is added before the plugins load and
-      before the missing-verifier hook, so plugin routes, the OpenAPI `transform` and that check all
-      see the mark. It throws for an entry that does not start with `/` or holds `*` before its end,
-      and an `onReady` hook rejects `ready()` for an entry that matched no route, else logs the
-      protected URLs at `info`. No globs: keep the two forms.
+      `/api/` twin shares those options), in any letter case when Fastify's router is
+      case-insensitive (`routerOptions.caseSensitive`, then `caseSensitive`, is `false`). Its
+      `onRoute` hook is added before the plugins load and before the missing-verifier hook, so
+      plugin routes, the OpenAPI `transform` and that check all see the mark. It throws for an entry
+      that does not start with `/` or holds `*` before its end, and an `onReady` hook rejects
+      `ready()` for an entry that matched no route, else logs the protected URLs at `info`. No
+      globs: keep the two forms.
     - It caps the server's connections at `maxConnections` (default `10000`), so idle sockets cannot
       use up the file descriptors. It throws a `RangeError` for a value that is neither an integer
       from 1 nor `Infinity`: Node would drop every connection for `0` or a negative number and set

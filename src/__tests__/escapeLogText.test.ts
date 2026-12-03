@@ -2,7 +2,6 @@ import { equal } from "node:assert/strict"
 import { request } from "node:http"
 import { after, before, suite, test } from "node:test"
 import {
-    configure,
     getLogger,
     getTextFormatter,
     type LogRecord,
@@ -16,7 +15,7 @@ import type {
 import escapeLogText from "../escapeLogText.ts"
 import { createServer } from "../server.ts"
 import type { PluginEntry } from "../types.ts"
-import { startServer } from "./helpers.ts"
+import { captureLogs, startServer } from "./helpers.ts"
 
 /** A backslash, to spell out the escapes the function writes. */
 const BS = "\\"
@@ -50,7 +49,7 @@ suite("log lines with client input [HTTP]", () => {
     let port: number
     let base: string
     const formatter = getTextFormatter()
-    const lines: string[] = []
+    const records: LogRecord[] = []
     let server: FastifyInstance
 
     const routes = new Map<string, RouteOptions>([
@@ -82,22 +81,7 @@ suite("log lines with client input [HTTP]", () => {
     ])
 
     before(async () => {
-        await configure({
-            sinks: {
-                memory: (record: LogRecord) => {
-                    lines.push(formatter(record))
-                },
-            },
-            loggers: [
-                { category: [], sinks: ["memory"], lowestLevel: "debug" },
-                {
-                    category: ["logtape", "meta"],
-                    sinks: [],
-                    parentSinks: "override",
-                },
-            ],
-            reset: true,
-        })
+        await captureLogs(records, "debug")
         ;({ server, base, port } = await startServer({
             logger: getLogger(["test-app"]),
             plugins: new Map<string, PluginEntry>(),
@@ -112,7 +96,7 @@ suite("log lines with client input [HTTP]", () => {
 
     /** The rendered records that mention `marker`. */
     const linesWith = (marker: string): string[] =>
-        lines.filter((line) => line.includes(marker))
+        records.map(formatter).filter((line) => line.includes(marker))
 
     test("a client error message cannot add a log record", async () => {
         const res = await fetch(`${base}/settings`, {

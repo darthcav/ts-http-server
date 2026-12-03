@@ -3,14 +3,16 @@ import process from "node:process"
 import { after, before, suite, test } from "node:test"
 import { setTimeout as sleep } from "node:timers/promises"
 import { getDummyLogger } from "@darthcav/ts-utils"
-import { configure, getLogger, type LogRecord, reset } from "@logtape/logtape"
+import { getLogger, type LogRecord, reset } from "@logtape/logtape"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import type { HealthCheckResult } from "../defaults/defaultRoutes.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
 import type { PackageMetadata } from "../types.ts"
 import {
+    captureLogs,
     isHealthReport,
+    messageOf,
     readJson,
     startServer,
     withNodeEnv,
@@ -242,22 +244,7 @@ suite("/health [HTTP] with dependency checks", () => {
             ],
             healthCheckTimeout: 100,
         })
-        await configure({
-            sinks: {
-                memory: (record: LogRecord) => {
-                    records.push(record)
-                },
-            },
-            loggers: [
-                { category: [], sinks: ["memory"], lowestLevel: "error" },
-                {
-                    category: ["logtape", "meta"],
-                    sinks: [],
-                    parentSinks: "override",
-                },
-            ],
-            reset: true,
-        })
+        await captureLogs(records, "error")
         ;({ server, base } = await startServer({
             logger: getLogger(["test-app"]),
             locals,
@@ -328,7 +315,7 @@ suite("/health [HTTP] with dependency checks", () => {
         records.length = 0
         await (await fetch(`${base}/health`)).text()
         const messages = records
-            .map((record) => record.message.join(""))
+            .map(messageOf)
             .filter((message) => message.startsWith("Health check"))
         equal(messages.length, 4)
         ok(
@@ -368,22 +355,7 @@ suite("/health [HTTP] with checks returning invalid results", () => {
     let server: FastifyInstance
 
     before(async () => {
-        await configure({
-            sinks: {
-                memory: (record: LogRecord) => {
-                    records.push(record)
-                },
-            },
-            loggers: [
-                { category: [], sinks: ["memory"], lowestLevel: "error" },
-                {
-                    category: ["logtape", "meta"],
-                    sinks: [],
-                    parentSinks: "override",
-                },
-            ],
-            reset: true,
-        })
+        await captureLogs(records, "error")
         ;({ server } = await startServer({
             logger: getLogger(["test-app"]),
             locals,
@@ -429,7 +401,7 @@ suite("/health [HTTP] with checks returning invalid results", () => {
         equal(valid?.componentId, "db-1")
         equal(valid?.output, "ok")
 
-        const messages = records.map((record) => record.message.join(""))
+        const messages = records.map(messageOf)
         for (const [name, reason] of [
             ["string", "not an object"],
             ["null", "not an object"],

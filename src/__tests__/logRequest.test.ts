@@ -1,39 +1,27 @@
 import { equal, match } from "node:assert/strict"
-import { suite, test } from "node:test"
-import { getDummyLogger } from "@darthcav/ts-utils"
-import type { FastifyBaseLogger } from "fastify"
+import { after, before, suite, test } from "node:test"
+import { getLogger, type LogRecord, reset } from "@logtape/logtape"
 import { createServer } from "../server.ts"
+import { captureLogs, messageOf } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // The incoming-request log line, written in onRequest before the auth hook
 // ---------------------------------------------------------------------------
 
-/** A logger that records the string messages logged at debug. */
-function captureDebug(lines: string[]): FastifyBaseLogger {
-    const ignore = (): void => {}
-    const logger: FastifyBaseLogger = {
-        level: "debug",
-        debug: (message: unknown): void => {
-            if (typeof message === "string") {
-                lines.push(message)
-            }
-        },
-        info: ignore,
-        error: ignore,
-        warn: ignore,
-        fatal: ignore,
-        trace: ignore,
-        silent: ignore,
-        child: () => logger,
-    }
-    return logger
-}
-
 suite("logRequest", () => {
+    const records: LogRecord[] = []
+
+    before(async () => {
+        await captureLogs(records, "debug")
+    })
+
+    after(async () => {
+        await reset()
+    })
+
     test("logs the requests the auth hook rejects, without their query", async (t) => {
-        const lines: string[] = []
         const server = createServer({
-            logger: getDummyLogger(),
+            logger: getLogger(["test-app"]),
             locals: {},
             auth: { paths: ["/api/**"], verifyToken: async () => undefined },
             plugins: new Map(),
@@ -47,18 +35,18 @@ suite("logRequest", () => {
                     },
                 ],
             ]),
-            fastifyOptions: { loggerInstance: captureDebug(lines) },
         })
         t.after(() => server.close())
 
         const res = await server.inject("/api/items?token=secret")
         equal(res.statusCode, 401)
-        const incoming = lines.filter((line) =>
-            line.startsWith("Incoming request"),
+        const incoming = records.filter((record) =>
+            messageOf(record).startsWith("Incoming request"),
         )
         equal(incoming.length, 1)
+        equal(incoming[0]?.level, "debug")
         match(
-            incoming[0] ?? "",
+            incoming.map(messageOf).join("\n"),
             /^Incoming request \[[^\]]+\]: GET \/api\/items\?… HTTP\/1\.1 from 127\.0\.0\.1$/,
         )
     })

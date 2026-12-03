@@ -3,10 +3,10 @@ import type { Server } from "node:http"
 import { createServer } from "node:http"
 import { createServer as createNetServer } from "node:net"
 import { after, before, suite, test } from "node:test"
-import { configure, getLogger, type LogRecord, reset } from "@logtape/logtape"
+import { getLogger, type LogRecord, reset } from "@logtape/logtape"
 import { exportJWK, generateKeyPair, SignJWT, UnsecuredJWT } from "jose"
 import { createKeycloakVerifier, keycloakRealmUrl } from "../auth/keycloak.ts"
-import { portOf } from "./helpers.ts"
+import { captureLogs, messageOf, portOf } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // Mock JWKS server + key pair used across all tests in this suite
@@ -64,22 +64,7 @@ suite("createKeycloakVerifier", () => {
         mockBaseUrl = `http://localhost:${port}`
         issuer = `${mockBaseUrl}/realms/${testRealm}`
         config = { url: mockBaseUrl, realm: testRealm, clientId: "test-client" }
-        await configure({
-            sinks: {
-                memory: (record: LogRecord) => {
-                    records.push(record)
-                },
-            },
-            loggers: [
-                { category: [], sinks: ["memory"], lowestLevel: "debug" },
-                {
-                    category: ["logtape", "meta"],
-                    sinks: [],
-                    parentSinks: "override",
-                },
-            ],
-            reset: true,
-        })
+        await captureLogs(records, "debug")
     })
 
     after(async () => {
@@ -93,7 +78,7 @@ suite("createKeycloakVerifier", () => {
     function takeLogs(): { level: string; message: string }[] {
         const logs = records.map((record) => ({
             level: record.level,
-            message: record.message.join(""),
+            message: messageOf(record),
         }))
         records.length = 0
         return logs

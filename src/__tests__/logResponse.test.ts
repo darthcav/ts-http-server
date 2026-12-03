@@ -1,54 +1,27 @@
 import { doesNotMatch, equal, match } from "node:assert/strict"
 import { Readable } from "node:stream"
 import { after, before, suite, test } from "node:test"
-import Fastify, {
-    type FastifyBaseLogger,
-    type FastifyInstance,
-    type InjectOptions,
-    LogController,
-} from "fastify"
+import { getLogger, type LogRecord, reset } from "@logtape/logtape"
+import Fastify, { type FastifyInstance, type InjectOptions } from "fastify"
+import defaultFastifyOptions from "../defaults/defaultFastifyOptions.ts"
 import logResponse from "../hooks/logResponse.ts"
+import { captureLogs, messageOf } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
-// A Fastify instance with the hook and a logger that keeps the access-log
-// lines (the string messages; Fastify's own records are objects)
+// A Fastify instance with the hook, logging through LogTape's Fastify
+// adapter as createServer() does, into a memory sink
 // ---------------------------------------------------------------------------
 
-type Captured = { level: "info" | "error"; line: string }
-
-/** A logger that records the string messages logged at info and error. */
-function captureLogger(captured: Captured[]): FastifyBaseLogger {
-    const keep =
-        (level: Captured["level"]) =>
-        (message: unknown): void => {
-            if (typeof message === "string") {
-                captured.push({ level, line: message })
-            }
-        }
-    const ignore = (): void => {}
-    const logger: FastifyBaseLogger = {
-        level: "info",
-        info: keep("info"),
-        error: keep("error"),
-        warn: ignore,
-        debug: ignore,
-        fatal: ignore,
-        trace: ignore,
-        silent: ignore,
-        child: () => logger,
-    }
-    return logger
-}
+/** An access-log line as LogTape recorded it. */
+type Captured = { level: LogRecord["level"]; line: string }
 
 suite("logResponse access logging", () => {
-    const captured: Captured[] = []
+    const records: LogRecord[] = []
     let app: FastifyInstance
 
     before(async () => {
-        app = Fastify({
-            loggerInstance: captureLogger(captured),
-            logController: new LogController({ disableRequestLogging: true }),
-        })
+        await captureLogs(records, "info")
+        app = Fastify(defaultFastifyOptions(getLogger(["test-app"])))
         app.addHook("onResponse", logResponse)
         app.get("/", async () => "hello")
         app.get("/empty", async (_request, reply) => reply.code(204).send())
@@ -66,13 +39,16 @@ suite("logResponse access logging", () => {
 
     after(async () => {
         await app.close()
+        await reset()
     })
 
     /** Sends a request and returns the access-log lines it produced. */
     async function logFor(options: InjectOptions): Promise<Captured[]> {
-        captured.length = 0
+        records.length = 0
         await app.inject(options)
-        return captured.filter(({ line }) => line.includes(" -- "))
+        return records
+            .map((record) => ({ level: record.level, line: messageOf(record) }))
+            .filter(({ line }) => line.includes(" -- "))
     }
 
     test("logs one info line with the size for a 2xx response", async () => {
@@ -147,9 +123,10 @@ suite("logResponse access logging", () => {
         )
     })
 
-    test("logs the URL with its percent-encoding, % doubled for LogTape", async () => {
+    test("logs the URL with its percent-encoding literally", async () => {
         const [log] = await logFor({ url: "/path%0D%0Afake-line" })
-        match(log?.line ?? "", / GET \/path%%0D%%0Afake-line HTTP\/1\.1 404 /)
+        // escapeLogText() doubles the % for LogTape, which renders one.
+        match(log?.line ?? "", / GET \/path%0D%0Afake-line HTTP\/1\.1 404 /)
     })
 
     test("logs the address only when request.ip is a valid IP", async () => {

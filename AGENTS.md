@@ -148,9 +148,14 @@ since they use `src/` directly; CI runs the check too (`tests.yml` and `publish.
 - **Run the checks**: `npm run lint`, `npm run typecheck`, `npm run doc`, and
   `npm run test:coverage`. The coverage run executes the whole test suite and fails below 100% line,
   branch, and function coverage of `src/` (excluding `src/__tests__`), so every new path needs a
-  test. Node only reports the modules a test loads, so `src/__tests__/modules.test.ts` imports every
-  module under `src/` except `src/start.ts` (importing it would start the server and exit): a module
-  no other test covers fails the run.
+  test. Do not skip coverage with comments: cover a defensive branch with a test of its observable
+  result (as `health.test.ts` does for a failing `memoryUsage()`), or remove the branch if it cannot
+  be reached. Node's runner reads only `/* node:coverage ignore next N */` and
+  `/* node:coverage disable */`/`enable`, and silently ignores the `v8`, `c8`, and `istanbul` forms.
+  Should an exception be unavoidable, use the `node:coverage` form on the fewest lines, with a
+  comment giving the reason. Node only reports the modules a test loads, so
+  `src/__tests__/modules.test.ts` imports every module under `src/` except `src/start.ts` (importing
+  it would start the server and exit): a module no other test covers fails the run.
 - **Update tests** — if the change adds, removes, or modifies user-visible features, add or update
   tests in `src/__tests__/` to cover the new behavior.
 - **Update documentation** — for the same kind of change, update `README.md` (feature descriptions,

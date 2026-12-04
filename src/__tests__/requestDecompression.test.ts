@@ -1,18 +1,16 @@
 import { deepEqual, equal } from "node:assert/strict"
-import { after, before, mock, suite, test } from "node:test"
+import { after, before, suite, test } from "node:test"
 import zlib from "node:zlib"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import type { FastifyInstance, RouteOptions } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import { startServer } from "./helpers.ts"
 
+// Each status tells an inflated body from one parsed as sent, so the tests
+// need no spy on zlib or on @fastify/compress internals.
 suite("request decompression [HTTP]", () => {
     let base: string
     let server: FastifyInstance
-    // @fastify/compress takes the zlib factories when it registers, so they
-    // are mocked (calling through) before the server starts.
-    const gunzip = mock.method(zlib, "createGunzip")
-    const brotli = mock.method(zlib, "createBrotliDecompress")
 
     const echo = (url: string, decompress?: RouteOptions["decompress"]) =>
         ({
@@ -35,24 +33,34 @@ suite("request decompression [HTTP]", () => {
 
     after(async () => {
         await server.close()
-        mock.restoreAll()
     })
 
-    // The responses stay uncompressed: fetch would decompress them with the
-    // same zlib factories in this process, and count as server calls.
-    const post = (path: string, encoding: string, body: Buffer) =>
+    const send = (
+        method: string,
+        path: string,
+        encoding: string,
+        body: Buffer,
+    ) =>
         fetch(`${base}${path}`, {
-            method: "POST",
+            method,
             headers: {
-                "accept-encoding": "identity",
                 "content-type": "application/json",
                 "content-encoding": encoding,
             },
             body,
         })
 
+    // A few hundred bytes to a few KiB that inflate to 16 MiB, past the
+    // 1 MiB bodyLimit.
+    const zeros = Buffer.alloc(16 * 1024 * 1024)
+    const gzipBomb = zlib.gzipSync(zeros)
+    const brotliBomb = zlib.brotliCompressSync(zeros, {
+        params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 1 },
+    })
+
     test("a route with decompress: {} accepts a gzip body", async () => {
-        const res = await post(
+        const res = await send(
+            "POST",
             "/opt-in",
             "gzip",
             zlib.gzipSync(JSON.stringify({ a: 1 })),
@@ -61,45 +69,42 @@ suite("request decompression [HTTP]", () => {
         deepEqual(await res.json(), { a: 1 })
     })
 
+    test("a route with decompress: {} stops an inflating gzip bomb with 413", async () => {
+        // The control for the bomb tests below: an inflated bomb answers 413.
+        const res = await send("POST", "/opt-in", "gzip", gzipBomb)
+        equal(res.status, 413)
+    })
+
     test("a route with decompress: {} rejects a brotli body with 415", async () => {
-        const calls = brotli.mock.callCount()
-        const res = await post(
+        // Raised by the encoding check, before any decompressor is created.
+        const res = await send(
+            "POST",
             "/opt-in",
             "br",
             zlib.brotliCompressSync(JSON.stringify({ a: 1 })),
         )
         equal(res.status, 415)
-        equal(brotli.mock.callCount(), calls)
     })
 
     test("a route without decompress does not inflate a gzip body", async () => {
-        const calls = gunzip.mock.callCount()
-        const res = await post(
+        // Inflated, the body would be valid JSON and echo back with 200.
+        const res = await send(
+            "POST",
             "/default",
             "gzip",
             zlib.gzipSync(JSON.stringify({ a: 1 })),
         )
         equal(res.status, 400)
-        equal(gunzip.mock.callCount(), calls)
     })
 
-    test("the CORS preflight route does not inflate a compression bomb", async () => {
-        const calls = brotli.mock.callCount()
-        // A few hundred bytes that inflate to 16 MiB, past the 1 MiB bodyLimit.
-        const bomb = zlib.brotliCompressSync(Buffer.alloc(16 * 1024 * 1024), {
-            params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 1 },
+    for (const [encoding, bomb] of [
+        ["gzip", gzipBomb],
+        ["br", brotliBomb],
+    ] as const) {
+        test(`the CORS preflight route does not inflate a ${encoding} compression bomb`, async () => {
+            // Not 413: the body is parsed as sent, without inflating it.
+            const res = await send("OPTIONS", "/any/path", encoding, bomb)
+            equal(res.status, 400)
         })
-        const res = await fetch(`${base}/any/path`, {
-            method: "OPTIONS",
-            headers: {
-                "accept-encoding": "identity",
-                "content-type": "application/json",
-                "content-encoding": "br",
-            },
-            body: bomb,
-        })
-        // Not 413: the body is parsed as sent, without inflating it.
-        equal(res.status, 400)
-        equal(brotli.mock.callCount(), calls)
-    })
+    }
 })

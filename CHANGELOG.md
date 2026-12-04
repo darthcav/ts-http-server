@@ -452,6 +452,9 @@ and several public types change incompatibly: read **Breaking changes** before u
   `AGENTS.md`
 - The suites get their `locals` from a `testLocals()` helper instead of eleven copies of the same
   fixture
+- The request decompression suite checks the response statuses only, with a gzip bomb that answers
+  `413` on a route that inflates it as the control, instead of spying on the zlib factories of
+  `@fastify/compress`, whose no-call assertions would still pass had the spies never seen a call
 - `defaultRoutes.test.ts` is split into `defaultRoutes.test.ts` (routes, negotiation, 405s),
   `health.test.ts` (`/health`), and `auth.test.ts` (the auth hook)
 - Tests read JSON bodies through `readJson(res, guard)`, which checks them with type guards

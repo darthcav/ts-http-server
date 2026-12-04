@@ -290,8 +290,9 @@ and several public types change incompatibly: read **Breaking changes** before u
   `defaultRoutes()` takes it from the new `nodeEnv` option, or from `NODE_ENV` when it is called (an
   empty value now reports `development` too). `readConfig()` returns `nodeEnv`, and `npm start`
   passes it
-- `npm start` and the test scripts load `.env.local` only when it exists (`--env-file-if-exists`),
-  so the file is optional
+- `npm start` loads `.env.local` only when it exists (`--env-file-if-exists`), so the file is
+  optional. The test scripts no longer load it, so they run as in CI: the `NODE_OPTIONS` of
+  `.env.example` (`--no-warnings`) hid the deprecation warnings of the test run
 - `npm run test:coverage` and `npm run test:coverage:lcov` leave `src/__tests__` out of the report
   and fail below 100% line, branch, and function coverage
 - The Docker image installs only the production dependencies (`npm ci --omit=dev --ignore-scripts`):
@@ -459,6 +460,8 @@ and several public types change incompatibly: read **Breaking changes** before u
 - A consumer fixture (`type-tests/serverLocals.ts`) declares a `ServerLocals` key through the
   package name, as the README shows, and `check:exports` compiles it against the built declarations:
   the declared key is required and typed, also on `FastifyInstance`
+- The test of the deprecated top-level `caseSensitive` option asserts the `FSTDEP022` warning it
+  causes, now that the test run shows warnings
 - `defaultRoutes.test.ts` is split into `defaultRoutes.test.ts` (routes, negotiation, 405s),
   `health.test.ts` (`/health`), and `auth.test.ts` (the auth hook)
 - Tests read JSON bodies through `readJson(res, guard)`, which checks them with type guards

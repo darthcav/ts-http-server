@@ -16,19 +16,21 @@ rules in this file take precedence for anything specific to this repository.
   lists the environment variables it reads, and the Configuration section of `README.md` documents
   them.
 - Run the tests with `npm test`, coverage with `npm run test:coverage` (LCOV output:
-  `npm run test:coverage:lcov`). `npm start` and the test runner load `.env.local` when it exists
-  (`--env-file-if-exists`); it is optional.
+  `npm run test:coverage:lcov`). Only `npm start` loads `.env.local` when it exists
+  (`--env-file-if-exists`); it is optional. The test scripts don't, so they run as in CI, whatever
+  `NODE_ENV` or `NODE_OPTIONS` the file sets.
 - Run a single test file, optionally filtered by test name, with the same flags used by the repo:
-  `node --env-file-if-exists=.env.local --test --test-reporter=spec --test-name-pattern="GET / → 200 text/html" src/__tests__/defaultRoutes.test.ts`
+  `node --test --test-reporter=spec --test-name-pattern="GET / → 200 text/html" src/__tests__/defaultRoutes.test.ts`
   (drop `--test-name-pattern` to run the whole file).
 - Check the built package with `npm run check:exports` (see Checks below).
 - Bootstrap's CSS is vendored in `src/public/vendor/bootstrap/`, copied from the `bootstrap` dev
   dependency, so the package and the Docker image ship it without the dependency. After updating
   `bootstrap` (Dependabot opens a PR of its own for it), run `npm run vendor` and commit the copy:
   `src/__tests__/vendor.test.ts` fails until the copy matches the installed package.
-- `.env.example` sets `NODE_OPTIONS="--no-warnings …"`, so a `.env.local` copied from it hides the
-  deprecation warnings of Node.js and Fastify. After updating dependencies, run the tests once
-  without it (`node --test "src/**/*.test.ts"`) and fix any `DEP…` or `FSTDEP…` warning.
+- `.env.example` sets `NODE_OPTIONS="--no-warnings …"`, which hides the deprecation warnings of
+  Node.js and Fastify from `npm start` only. A `DEP…` or `FSTDEP…` warning in the test output is
+  fixed, or asserted by the test that causes it on purpose (as the `caseSensitive` test of
+  `auth.test.ts` does for `FSTDEP022`).
 
 ## Architecture
 

@@ -223,14 +223,12 @@ suite("createServer [HTTP]", () => {
             headers: { accept: "application/json" },
         })
         equal(res.status, 500)
-        const body = await readJson(res, isErrorBody)
-        deepEqual(body, {
+        // Boom's generic message: the thrown error's own message never leaks.
+        deepEqual(await readJson(res, isErrorBody), {
             statusCode: 500,
             error: "Internal Server Error",
             message: "An internal server error occurred",
         })
-        // The thrown error's message must never reach the client.
-        ok(!JSON.stringify(body).includes("test server error"))
     })
 
     test("GET /error → 500 plain text with generic message (no leak)", async () => {

@@ -149,12 +149,9 @@ folder. To use your own, pass a `baseDir` whose `src/` folder holds `views/` and
 const plugins = defaultPlugins({ locals, baseDir: import.meta.dirname })
 ```
 
-The views get `pkg` (from `locals.pkg`, an empty object when unset), the `docs` flag, `production`
-(`true` when the `nodeEnv` option, `NODE_ENV` by default, is `production`), and `menu` (the navbar
-entries) as their default context; in production, the home page leaves out the Node.js binary path
-and the working directory. When the `views/` folder holds a `layout.ejs`, every view renders inside
-it: the layout gets the view's HTML as `body` (see [`src/views/`](src/views/README.md)). Without
-one, each view renders a whole page.
+The views get a default context (`pkg`, `docs`, `production`, and `menu`) and render inside
+`layout.ejs` when the `views/` folder holds one; [`src/views/`](src/views/README.md) describes both,
+and the variables of each view.
 
 `@fastify/swagger` builds the OpenAPI 3.1 document (`/docs/json`, shown by Swagger UI at `/docs`)
 from the route schemas, so it lists the routes you add next to the default ones; give a route
@@ -486,10 +483,8 @@ image, which expects a `2xx`.
 
 The server also refuses to start when `TRUST_PROXY` is invalid (see above), when
 `CONTAINER_EXPOSE_PORT` is not an integer from 1 to 65535, when `ENABLE_DOCS` is neither `true` nor
-`false` (lowercase), when only some of `OIDC_ISSUER`, `OIDC_AUDIENCE`, and `AUTH_PATHS` are set,
-when an `AUTH_PATHS` entry does not start with `/`, holds `*` before its end, or matches no route,
-and when `OIDC_ISSUER` is not an `http:` or `https:` URL, holds credentials, a query, or a fragment,
-or uses `http:` with `NODE_ENV=production`.
+`false` (lowercase), when only some of `OIDC_ISSUER`, `OIDC_AUDIENCE`, and `AUTH_PATHS` are set, and
+when an `AUTH_PATHS` entry or `OIDC_ISSUER` is invalid (see [Authentication](#authentication)).
 
 Swagger UI (`/docs`) and the OpenAPI document publish the full endpoint map without authentication,
 so they are **disabled by default when `NODE_ENV=production`** and enabled otherwise. Set

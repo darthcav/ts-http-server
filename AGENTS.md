@@ -166,7 +166,11 @@ this, since they use `src/` directly; CI runs the check too (`tests.yml` and `pu
 - **Update documentation** — for the same kind of change, update `README.md` (feature descriptions,
   routes, environment variables, usage examples, project structure), the route schemas in
   `src/defaults/routeSchemas.ts` when a route changes, the JSDoc, the Module Conventions below when
-  one of their rules changes, and add an entry under `[Unreleased]` in `CHANGELOG.md`.
+  one of their rules changes, and add an entry under `[Unreleased]` in `CHANGELOG.md`. Each kind of
+  documentation has one job: the JSDoc holds the exact API behavior, `README.md` is the user guide,
+  `src/views/README.md` describes the views and their context, this file holds the implementation
+  rules and the project process, and `CHANGELOG.md` records the changes. Update the JSDoc and the
+  README for a behavior change; don't copy their rules into this file.
 
 ## Cross-Platform
 
@@ -231,16 +235,14 @@ The rules below must not change by accident:
     - With `verifyToken`, it registers `createAuthHook(verifyToken)` as an `onRequest` hook. Without
       it, an `onRoute` hook throws for any route that sets `config.auth`, plugin routes included, so
       `ready()` and `listen()` reject instead of serving a protected route unchecked.
-    - `authPaths` sets `config.auth` on the routes whose URL (as registered, not the request path)
-      equals an entry, or starts with an entry ending in `*` before its `*` (`/api/*` also matches
-      `/api`: a plugin's `/` route under that prefix gets one `onRoute` call, for `/api`, and its
-      `/api/` twin shares those options), in any letter case when Fastify's router is
-      case-insensitive (`routerOptions.caseSensitive`, then `caseSensitive`, is `false`). Its
-      `onRoute` hook is added before the plugins load and before the missing-verifier hook, so
-      plugin routes, the OpenAPI `transform` and that check all see the mark. It throws for an entry
-      that does not start with `/` or holds `*` before its end, and an `onReady` hook rejects
-      `ready()` for an entry that matched no route, else logs the protected URLs at `info`. No
-      globs: keep the two forms.
+    - `authPaths` (its matching rules are in the JSDoc of `ServerOptions.authPaths`) is applied by
+      an `onRoute` hook that sets `config.auth`. The hook is added before the plugins load and
+      before the missing-verifier hook, so plugin routes, the OpenAPI `transform` and that check all
+      see the mark. `/api/*` also matches `/api` because a plugin's `/` route under that prefix gets
+      one `onRoute` call, for `/api`, and its `/api/` twin shares those options. The letter case
+      follows `routerOptions.caseSensitive`, then the deprecated top-level `caseSensitive`. An
+      `onReady` hook rejects `ready()` for an entry that matched no route, else logs the protected
+      URLs at `info`. No globs: keep the two forms.
     - It caps the server's connections at `maxConnections` (default `10000`), so idle sockets cannot
       use up the file descriptors. It throws a `RangeError` for a value that is neither an integer
       from 1 nor `Infinity`: Node would drop every connection for `0` or a negative number and set
@@ -335,20 +337,16 @@ The rules below must not change by accident:
   instead of `401`). A rejected request answers 401 with an RFC 6750 challenge set on the Boom
   error, without a realm: `Bearer` without bearer credentials, `Bearer error="invalid_token"` when a
   token was rejected.
-- `createOidcVerifier({ issuer, audience, nodeEnv?, logger? })`: provider-neutral, so no Keycloak
-  URL layout. It reads `<issuer>/.well-known/openid-configuration` on the first verification (one
-  shared request), requests its key set through the same `fetch` wrapper (jose's `customFetch`),
-  which refuses any request to the provider for 10 seconds after a failure (the cached keys keep
-  verifying meanwhile), requires its `issuer` to equal the option and its `jwks_uri` to use `https:`
-  or the issuer's scheme, and verifies with that key set. The `issuer` is compared exactly as given
-  (Auth0's has a trailing slash). It accepts the asymmetric algorithms only, requires `exp` and
-  `iat`, refuses a header `typ` other than `at+jwt`/`JWT` and a `typ` claim other than `Bearer`
-  (Keycloak), and returns the JWT payload as the claims, `undefined` on any failure. It throws for
-  an issuer that is not `http:`/`https:` or holds credentials, a query or a fragment (`?` or `#` in
-  the string), and for an `http:` issuer when `nodeEnv` (`resolveNodeEnv()`) is `production`; tests
-  pass `nodeEnv` rather than rely on `NODE_ENV`. `clockTolerance` is 5 seconds. With `logger`,
-  `jose` errors whose code is in `TOKEN_ERRORS` (the token was rejected) log at `debug`, anything
-  else (discovery, JWKS fetch or key set failures) at `warn`; never log the token.
+- `createOidcVerifier({ issuer, audience, nodeEnv?, logger? })` (its behavior is in its JSDoc and
+  that of `OidcVerifierOptions`): provider-neutral, so no Keycloak URL layout. It reads
+  `<issuer>/.well-known/openid-configuration` on the first verification (one shared request), and
+  requests its key set through the same `fetch` wrapper (jose's `customFetch`), which refuses any
+  request to the provider for 10 seconds after a failure. The document's `jwks_uri` must use
+  `https:` or the issuer's scheme. The issuer check looks for `?` and `#` in the string, not in
+  `url.search` and `url.hash`, which drop an empty query or fragment. Tests pass `nodeEnv` rather
+  than rely on `NODE_ENV`. With `logger`, `jose` errors whose code is in `TOKEN_ERRORS` (the token
+  was rejected) log at `debug`, anything else (discovery, JWKS fetch or key set failures) at `warn`;
+  never log the token.
 - `src/start.ts`: shutdown goes through the `shutdown` option of `main()`, which closes the server
   once, flushes the logs, then exits; don't add `process.on("SIGINT" | "SIGTERM")` handlers next to
   it.

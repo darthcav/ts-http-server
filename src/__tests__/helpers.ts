@@ -119,6 +119,8 @@ export function optional<T>(guard: TypeGuard<T>): TypeGuard<T | undefined> {
 
 /**
  * Builds a type guard for an array whose items pass `guard`.
+ * `@darthcav/ts-utils` has only the two-argument `isArrayOf`; `shape()` and
+ * `recordOf()` take this one-argument form.
  *
  * @param guard - The guard of each item.
  * @returns A type guard for `T[]`.

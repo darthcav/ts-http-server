@@ -140,8 +140,11 @@ rules in this file take precedence for anything specific to this repository.
 ### Before committing changes to `src/`, `package.json`, or the tsconfigs
 
 Run `npm run check:exports`. It builds the package, then fails when an export target is missing from
-`dist/` or the entry point cannot be imported by package name. Tests and typecheck can't catch this,
-since they use `src/` directly; CI runs the check too (`tests.yml` and `publish.yml`).
+`dist/` or the entry point cannot be imported by package name. It also compiles the consumer
+fixtures in `type-tests/` against the built declarations: `serverLocals.ts` declares `ServerLocals`
+keys by declaration merging through the package name, as the README shows. They stay out of `src/`,
+so their augmentation does not reach the project's own type tests. Tests and typecheck can't catch
+this, since they use `src/` directly; CI runs the check too (`tests.yml` and `publish.yml`).
 
 ### Before merging or pushing
 
@@ -375,7 +378,7 @@ The rules below must not change by accident:
   the `@logtape/fastify` adapter as in production; don't stub `FastifyBaseLogger` or mock logger
   methods.
 - Tests import source files from `src/` directly; they do not test compiled output from `dist/` (the
-  `check:exports` script covers the built entry point).
+  `check:exports` script covers the built entry point and the `type-tests/` consumer fixtures).
 - To test `defaultPlugins()` against other files, pass a temporary `baseDir` (`mkdtempSync`) with
   its own `src/public/` or `src/views/`, as `staticFiles.test.ts` does.
 - Type-level assertions use `Assert` and `Equal` from `@darthcav/ts-utils/type-testing`, declared as

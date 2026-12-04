@@ -4,6 +4,7 @@
         "includes": [
             "src/**",
             "!src/public/vendor",
+            "type-tests/**",
             "*.json",
             "!package-lock.json"
         ]

@@ -309,7 +309,8 @@ and several public types change incompatibly: read **Breaking changes** before u
 ### Added
 
 - `npm run check:exports`: builds the package, then fails when an export target is missing from
-  `dist/` or the package cannot be imported by name
+  `dist/`, the package cannot be imported by name, or the `type-tests/` consumer fixtures do not
+  compile against the built declarations
 - `.gitattributes`: keeps LF line endings on every platform
 - `npm run vendor`: copies Bootstrap's CSS and license from the `bootstrap` dev dependency to
   `src/public/vendor/bootstrap/`; a test fails while the copy differs from the installed package
@@ -455,6 +456,9 @@ and several public types change incompatibly: read **Breaking changes** before u
 - The request decompression suite checks the response statuses only, with a gzip bomb that answers
   `413` on a route that inflates it as the control, instead of spying on the zlib factories of
   `@fastify/compress`, whose no-call assertions would still pass had the spies never seen a call
+- A consumer fixture (`type-tests/serverLocals.ts`) declares a `ServerLocals` key through the
+  package name, as the README shows, and `check:exports` compiles it against the built declarations:
+  the declared key is required and typed, also on `FastifyInstance`
 - `defaultRoutes.test.ts` is split into `defaultRoutes.test.ts` (routes, negotiation, 405s),
   `health.test.ts` (`/health`), and `auth.test.ts` (the auth hook)
 - Tests read JSON bodies through `readJson(res, guard)`, which checks them with type guards

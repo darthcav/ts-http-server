@@ -65,7 +65,7 @@
         "build": "npm run clean && tsc -p tsconfig.build.json",
         "prepare": "npm run build",
         "vendor": "node -e \"const d = 'src/public/vendor/bootstrap/'; fs.cpSync(require.resolve('bootstrap/dist/css/bootstrap.min.css'), d + 'bootstrap.min.css'); fs.cpSync(require.resolve('bootstrap/LICENSE'), d + 'LICENSE')\"",
-        "check:exports": "npm run build && node --input-type=module -e \"import p from './package.json' with { type: 'json' }; import { existsSync } from 'node:fs'; for (const [k, t] of Object.entries(p.exports)) { for (const f of Object.values(t)) if (existsSync(f) === false) throw new Error(k + ': ' + f + ' is missing'); await import(p.name + k.slice(1)) } console.log('exports OK')\"",
+        "check:exports": "npm run build && tsc -p type-tests && node --input-type=module -e \"import p from './package.json' with { type: 'json' }; import { existsSync } from 'node:fs'; for (const [k, t] of Object.entries(p.exports)) { for (const f of Object.values(t)) if (existsSync(f) === false) throw new Error(k + ': ' + f + ' is missing'); await import(p.name + k.slice(1)) } console.log('exports OK')\"",
         "\n===== Typecheck =====": "",
         "typecheck": "tsc --noEmit",
         "\n===== Start =====": "",

@@ -437,7 +437,7 @@ npm run build
 npm test
 npm run test:coverage
 
-# Check the built package exports
+# Check the built package exports and the type-tests/ consumer fixtures
 npm run check:exports
 
 # Copy Bootstrap's CSS from the bootstrap dev dependency to src/public/vendor/

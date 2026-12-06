@@ -639,6 +639,15 @@ Drop `--user` for a rootful unit; a rootless one starts at boot only with
 > override the running user at runtime use the `User=`/`Group=` keys of the unit (or
 > `podman run --user`), **not** the environment.
 
+## Contributing
+
+Work on a `feature/…` or `fix/…` branch and open the pull request against `dev`; `main` only moves
+with a release. [`AGENTS.md`](AGENTS.md) holds the project conventions for people and coding agents
+alike: the architecture, the rules each module must keep, the checks to run before a commit (lint,
+typecheck, coverage, docs, and the package exports), and the release process.
+[Getting Started](#getting-started) lists the commands, and [Project Structure](#project-structure)
+the modules.
+
 ## License
 
 [Apache-2.0](LICENSE)

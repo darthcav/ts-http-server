@@ -1,6 +1,6 @@
 # @darthcav/ts-http-server
 
-[![Node][node-version]][node-url] ![Version][version-image] ![CI][ci-badge]
+[![Node][node-version]][node-url] [![npm][npm-image]][npm-url] ![CI][ci-badge]
 [![Coverage][coverage-badge]][coverage-url]
 
 A TypeScript wrapper HTTP server for Node.js >= 26 based upon [Fastify](https://fastify.dev/).
@@ -643,7 +643,8 @@ Drop `--user` for a rootful unit; a rootless one starts at boot only with
 
 [node-version]: https://img.shields.io/badge/node-%3E%3D26-orange.svg?style=flat-square
 [node-url]: https://nodejs.org
-[version-image]: https://img.shields.io/badge/version-1.0.0-blue.svg?style=flat-square
+[npm-image]: https://img.shields.io/npm/v/@darthcav/ts-http-server.svg?style=flat-square
+[npm-url]: https://www.npmjs.com/package/@darthcav/ts-http-server
 [ci-badge]: https://github.com/darthcav/ts-http-server/actions/workflows/tests.yml/badge.svg
 [coverage-badge]:
     https://codecov.io/github/darthcav/ts-http-server/branch/dev/graph/badge.svg?token=K8Q4T4N9SG

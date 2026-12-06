@@ -97,8 +97,8 @@ rules in this file take precedence for anything specific to this repository.
   entries keep going there; the section gets its date when the version is tagged. Never keep a dated
   section for a version that has no tag, nor a second unreleased section.
 - Cut manually, in this order:
-    1. On `dev`: set the version in `package.json`/`package-lock.json` and the README version badge,
-       and date the changelog section (`## [X.Y.Z] - YYYY-MM-DD`).
+    1. On `dev`: set the version in `package.json`/`package-lock.json`, and date the changelog
+       section (`## [X.Y.Z] - YYYY-MM-DD`).
     2. Merge `dev` into `main` with a `Release vX.Y.Z` commit message.
     3. Tag that merge commit `vX.Y.Z`, and push `main` and the tag.
     4. Check that `publish.yml` passed: the npm package, the GHCR image tags and the image

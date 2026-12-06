@@ -101,7 +101,8 @@ rules in this file take precedence for anything specific to this repository.
   section for a version that has no tag, nor a second unreleased section.
 - Cut manually, in this order:
     1. On `dev`: set the version in `package.json`/`package-lock.json`, and date the changelog
-       section (`## [X.Y.Z] - YYYY-MM-DD`).
+       section (`## [X.Y.Z] - YYYY-MM-DD`); the `verify` job of `publish.yml` fails without that
+       dated section.
     2. Merge `dev` into `main` with a `Release vX.Y.Z` commit message.
     3. Tag that merge commit `vX.Y.Z`, and push `main` and the tag.
     4. Check that `publish.yml` passed: the npm package, the GHCR image tags and the image
@@ -136,9 +137,10 @@ rules in this file take precedence for anything specific to this repository.
   through the published port, and checks the server doesn't run as root. Linux runs the tests once,
   in the coverage job.
 - `publish.yml` runs on `v*` tags. Its `verify` job runs without any publish token: it fails unless
-  the tag equals `v` + the `package.json` version and points to a commit on `main`, then runs the
-  checks of the lint job of `tests.yml` (lint, typecheck, `npm run doc`, `npm run check:exports`;
-  `workflows.test.ts` keeps the two in step) and `npm run test:coverage`. Two jobs then need it:
+  the tag equals `v` + the `package.json` version, points to a commit on `main`, and has a dated
+  section `## [X.Y.Z] - YYYY-MM-DD` in `CHANGELOG.md`, then runs the checks of the lint job of
+  `tests.yml` (lint, typecheck, `npm run doc`, `npm run check:exports`; `workflows.test.ts` keeps
+  the two in step) and `npm run test:coverage`. Two jobs then need it:
     - `publish` installs with `--ignore-scripts`, without the npm cache, in the `npm` environment
       (add required reviewers to that environment so each publish needs approval), and runs
       `npm publish --provenance --access public --ignore-scripts`.

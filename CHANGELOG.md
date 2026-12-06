@@ -530,18 +530,18 @@ incompatibly: read **Breaking changes** before upgrading.
   named `Testing with coverage with Node.js 26.x on ubuntu-latest`, instead of in both that job and
   the test matrix; the lint job also runs the typecheck, `npm run doc`, and `npm run check:exports`;
   `.env.example` is no longer copied to `.env.local`
-- `publish.yml`: a `verify` job checks that the tag matches the `package.json` version and is on
-  `main`, then runs the checks of `tests.yml` (lint, typecheck, `npm run doc`, the tests with the
-  coverage threshold, and `check:exports`) before anything is published. The npm `publish` job runs
-  in the `npm` environment, without the npm cache and with `--ignore-scripts`. The image build moved
-  from `docker-publish.yml` into an `image` job of this workflow, so it waits for `verify` too. It
-  builds, tags and pushes with the runner's Podman instead of `docker/login-action`,
-  `docker/metadata-action` and `docker/build-push-action`, sets the OCI labels and the semver tags
-  (only the version for a prerelease), and attests the build provenance with
-  `actions/attest-build-provenance`, which BuildKit used to add. It also attests an SPDX SBOM of the
-  image (the Alpine packages, Node.js and the npm packages), written by Syft and attested with
-  `actions/attest`, and fails if the tags of a release were pushed with different digests, since the
-  attestations name one
+- `publish.yml`: a `verify` job checks that the tag matches the `package.json` version, is on
+  `main`, and has a dated section in `CHANGELOG.md`, then runs the checks of `tests.yml` (lint,
+  typecheck, `npm run doc`, the tests with the coverage threshold, and `check:exports`) before
+  anything is published. The npm `publish` job runs in the `npm` environment, without the npm cache
+  and with `--ignore-scripts`. The image build moved from `docker-publish.yml` into an `image` job
+  of this workflow, so it waits for `verify` too. It builds, tags and pushes with the runner's
+  Podman instead of `docker/login-action`, `docker/metadata-action` and `docker/build-push-action`,
+  sets the OCI labels and the semver tags (only the version for a prerelease), and attests the build
+  provenance with `actions/attest-build-provenance`, which BuildKit used to add. It also attests an
+  SPDX SBOM of the image (the Alpine packages, Node.js and the npm packages), written by Syft and
+  attested with `actions/attest`, and fails if the tags of a release were pushed with different
+  digests, since the attestations name one
 - `dependabot.yml`: the minor and patch updates of the runtime dependencies come in one
   `production-dependencies` PR, like the dev dependencies; a major update keeps a PR of its own
 - `tests.yml` and `gh-pages.yml` can be run by hand (`workflow_dispatch`): CI on any branch, and a

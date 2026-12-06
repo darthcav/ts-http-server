@@ -124,6 +124,46 @@ suite("publish.yml", () => {
         ok(verify.includes("npm run test:coverage"))
     })
 
+    // The steps are bash scripts: Windows runners may resolve bash to WSL.
+    const bash = { skip: process.platform === "win32" }
+
+    /**
+     * Runs the changelog step of the verify job for the given tag against a
+     * CHANGELOG.md with the given text, and returns its exit status.
+     */
+    function checkChangelog(changelog: string, release: string): number | null {
+        const script = jobs["verify"]?.steps?.find(
+            (step) => step.id === "changelog",
+        )?.run
+        ok(script, "the verify job has a step with the id changelog")
+        const dir = mkdtempSync(join(tmpdir(), "release-changelog-"))
+        try {
+            writeFileSync(join(dir, "CHANGELOG.md"), changelog)
+            return runStep(script, dir, { GITHUB_REF_NAME: release }).status
+        } finally {
+            rmSync(dir, { recursive: true, force: true })
+        }
+    }
+
+    test("a release needs a dated section in CHANGELOG.md", bash, () => {
+        const changelog = (heading: string) =>
+            `# Changelog\n\n## [Unreleased]\n\n${heading}\n\n- Entry\n\n## [0.9.4] - 2026-11-12\n`
+        deepEqual(
+            checkChangelog(changelog("## [1.0.0] - 2026-12-10"), "v1.0.0"),
+            0,
+        )
+        for (const heading of [
+            "## [1.0.0] - Unreleased",
+            "## [1.0.0]",
+            "## [1x0x0] - 2026-12-10",
+            "## [1.0.0-rc.1] - 2026-12-10",
+            "## [11.0.0] - 2026-12-10",
+        ]) {
+            ok(checkChangelog(changelog(heading), "v1.0.0") !== 0, heading)
+        }
+        ok(checkChangelog(changelog("## [0.9.5] - 2026-12-10"), "v1.0.0") !== 0)
+    })
+
     /**
      * Runs the step of the verify job that derives the release tags in a new
      * Git repository holding the given tags, and returns its outputs.
@@ -166,9 +206,6 @@ suite("publish.yml", () => {
             rmSync(dir, { recursive: true, force: true })
         }
     }
-
-    // The step is a bash script: Windows runners may resolve bash to WSL.
-    const bash = { skip: process.platform === "win32" }
 
     test("the highest release takes every shared tag", bash, () => {
         deepEqual(releaseTags(["v0.9.4", "v1.0.0"], "v1.0.0"), {

@@ -512,8 +512,10 @@ src/
   hooks/            # Fastify hooks (logRequest, logResponse, auth)
   utils/            # Helper functions (definePlugin, log-text escaping, header quoting, …)
   public/           # Static files (favicon.ico, js/, vendor/ with Bootstrap's CSS)
-  views/            # EJS views (layout.ejs, index.ejs, _error.ejs)
+  views/            # EJS views (layout.ejs, index.ejs, _error.ejs, partials/) and their README.md
   __tests__/        # Test files
+type-tests/         # Consumer type fixtures, compiled against dist/ by check:exports
+Containerfile       # Container image (see Podman)
 dist/               # Compiled output (generated)
 public/             # Documentation output (generated)
 ```

@@ -99,7 +99,7 @@ rules in this file take precedence for anything specific to this repository.
     2. Merge `dev` into `main` with a `Release vX.Y.Z` commit message.
     3. Tag that merge commit `vX.Y.Z`, and push `main` and the tag.
     4. Check that `publish.yml` passed: the npm package, the GHCR image tags and the image
-       attestation.
+       attestations (build provenance and SBOM).
     5. `sync-dev.yml` merges `main` back into `dev`; open the next `## [Unreleased]` section there.
 - Pushing the tag publishes the package to npm and the container image to GHCR (`publish.yml`, see
   GitHub Workflows below) — real, public, irreversible actions, so don't tag/push a release without
@@ -135,9 +135,12 @@ rules in this file take precedence for anything specific to this repository.
       `npm publish --provenance --access public --ignore-scripts`.
     - `image` also needs `publish`, so it runs only after the `npm` environment's approval: it
       builds the `Containerfile` with the runner's Podman (no third-party actions), pushes the image
-      to `ghcr.io/<owner>/<repo>` with the tags described under Releases, and attests its build
-      provenance with `actions/attest-build-provenance`, which reads the registry credentials only
-      from `~/.docker/config.json` (`podman login` writes them there through `REGISTRY_AUTH_FILE`).
+      to `ghcr.io/<owner>/<repo>` with the tags described under Releases (failing if a tag's push
+      reports another digest than the first), and attests the image twice, both pushed to GHCR: its
+      build provenance with `actions/attest-build-provenance`, and an SPDX SBOM with
+      `actions/attest`. Syft writes the SBOM from an `oci-archive` of the image, before the registry
+      login. The attestations read the registry credentials only from `~/.docker/config.json`
+      (`podman login` writes them there through `REGISTRY_AUTH_FILE`).
       `src/__tests__/workflows.test.ts` checks that every job holding a publish credential waits for
       that approval.
 - `gh-pages.yml` builds the TypeDoc documentation and deploys it to GitHub Pages on every push to
@@ -151,8 +154,9 @@ rules in this file take precedence for anything specific to this repository.
   `actions/checkout@v7`) and third-party actions (`codecov/*`) by full commit SHA with a version
   comment (e.g. `codecov/codecov-action@<sha> # v7.1.1`). Install with `npm ci --ignore-scripts`,
   and set `persist-credentials: false` on checkouts. The actionlint step of `tests.yml` runs the
-  author's Docker image (`docker://rhysd/actionlint`) by digest with a version comment; update the
-  version and digest by hand.
+  author's Docker image (`docker://rhysd/actionlint`), and the SBOM step of `publish.yml` Syft's
+  (`ghcr.io/anchore/syft`), by digest with a version comment: Dependabot doesn't see them, so update
+  the version and digest by hand.
 - CodeQL code scanning runs through the repository's default setup (Settings → Code security), not a
   workflow file: it scans the JavaScript/TypeScript code and the workflows (`actions`), and reports
   in the Security tab.

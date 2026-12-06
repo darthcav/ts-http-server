@@ -534,7 +534,10 @@ incompatibly: read **Breaking changes** before upgrading.
   builds, tags and pushes with the runner's Podman instead of `docker/login-action`,
   `docker/metadata-action` and `docker/build-push-action`, sets the OCI labels and the semver tags
   (only the version for a prerelease), and attests the build provenance with
-  `actions/attest-build-provenance`, which BuildKit used to add
+  `actions/attest-build-provenance`, which BuildKit used to add. It also attests an SPDX SBOM of the
+  image (the Alpine packages, Node.js and the npm packages), written by Syft and attested with
+  `actions/attest`, and fails if the tags of a release were pushed with different digests, since the
+  attestations name one
 - `sync-dev.yml`: merges `main` into `dev` through the GitHub merges API instead of opening and
   merging a PR, so it no longer needs the "Allow GitHub Actions to create and approve pull requests"
   setting

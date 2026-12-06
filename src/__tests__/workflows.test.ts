@@ -1,13 +1,27 @@
 import { deepEqual, ok } from "node:assert/strict"
-import { execFileSync } from "node:child_process"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { execFileSync, spawnSync } from "node:child_process"
+import {
+    chmodSync,
+    mkdirSync,
+    mkdtempSync,
+    readFileSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import process from "node:process"
 import { suite, test } from "node:test"
 import { parse } from "yaml"
 
-type Step = { id?: string; run?: string; env?: Record<string, string> }
+type Step = {
+    id?: string
+    name?: string
+    uses?: string
+    run?: string
+    env?: Record<string, string>
+    with?: Record<string, unknown>
+}
 
 type Job = {
     needs?: string | string[]
@@ -27,6 +41,39 @@ function readWorkflow(name: string): { jobs: Record<string, Job> } {
         name,
     )
     return parse(readFileSync(path, "utf8")) as { jobs: Record<string, Job> }
+}
+
+/**
+ * Runs a bash step in the given directory with GITHUB_OUTPUT set, and returns
+ * its exit status and the outputs it wrote.
+ */
+function runStep(
+    script: string,
+    cwd: string,
+    env: Record<string, string>,
+): { status: number | null; outputs: Record<string, string> } {
+    const output = join(cwd, "github-output")
+    writeFileSync(output, "")
+    const { status } = spawnSync("bash", ["-eo", "pipefail", "-c", script], {
+        cwd,
+        env: { ...process.env, ...env, GITHUB_OUTPUT: output },
+        stdio: "ignore",
+    })
+    const outputs = Object.fromEntries(
+        readFileSync(output, "utf8")
+            .split("\n")
+            .filter((line) => line !== "")
+            .map((line) => {
+                const at = line.indexOf("=")
+                return [line.slice(0, at), line.slice(at + 1)]
+            }),
+    )
+    return { status, outputs }
+}
+
+/** A GitHub Actions expression, as a workflow writes it. */
+function expression(text: string): string {
+    return `\${{ ${text} }}`
 }
 
 /** The run: commands of a job, in order. */
@@ -110,25 +157,11 @@ suite("publish.yml", () => {
             for (const tag of tags) {
                 git("-c", "tag.gpgSign=false", "tag", tag)
             }
-            const output = join(dir, "output")
-            execFileSync("bash", ["-eo", "pipefail", "-c", script], {
-                cwd: dir,
-                env: {
-                    ...process.env,
-                    GITHUB_REF_NAME: release,
-                    GITHUB_OUTPUT: output,
-                },
-                stdio: "ignore",
+            const { status, outputs } = runStep(script, dir, {
+                GITHUB_REF_NAME: release,
             })
-            return Object.fromEntries(
-                readFileSync(output, "utf8")
-                    .trim()
-                    .split("\n")
-                    .map((line) => {
-                        const at = line.indexOf("=")
-                        return [line.slice(0, at), line.slice(at + 1)]
-                    }),
-            )
+            deepEqual(status, 0)
+            return outputs
         } finally {
             rmSync(dir, { recursive: true, force: true })
         }
@@ -186,8 +219,98 @@ suite("publish.yml", () => {
         })
     })
 
+    /**
+     * Runs the push step of the image job with a podman that pushes each tag
+     * with the given digest, and returns its exit status and outputs.
+     */
+    function pushImage(digests: Record<string, string>): {
+        status: number | null
+        outputs: Record<string, string>
+    } {
+        const script = jobs["image"]?.steps?.find(
+            (step) => step.id === "push",
+        )?.run
+        ok(script, "the image job has a step with the id push")
+        const dir = mkdtempSync(join(tmpdir(), "image-push-"))
+        try {
+            const bin = join(dir, "bin")
+            mkdirSync(bin)
+            const podman = join(bin, "podman")
+            // podman push --digestfile FILE IMAGE:TAG writes DIGEST_<TAG>.
+            writeFileSync(
+                podman,
+                [
+                    "#!/usr/bin/env bash",
+                    'if [[ "$1" == push ]]; then',
+                    '    IFS=: read -r _ tag <<< "$4"',
+                    '    printf "%s" "$(printenv "DIGEST_$(tr . _ <<< "$tag")")" > "$3"',
+                    "fi",
+                    "",
+                ].join("\n"),
+            )
+            chmodSync(podman, 0o755)
+            return runStep(script, dir, {
+                ...Object.fromEntries(
+                    Object.entries(digests).map(([tag, digest]) => [
+                        `DIGEST_${tag.replaceAll(".", "_")}`,
+                        digest,
+                    ]),
+                ),
+                PATH: `${bin}:${process.env["PATH"] ?? ""}`,
+                HOME: dir,
+                RUNNER_TEMP: dir,
+                IMAGE: "ghcr.io/owner/repo",
+                TAGS: Object.keys(digests).join(" "),
+                REGISTRY_TOKEN: "token",
+                GITHUB_ACTOR: "actor",
+            })
+        } finally {
+            rmSync(dir, { recursive: true, force: true })
+        }
+    }
+
+    test("the image is attested with the digest of its tags", bash, () => {
+        deepEqual(
+            pushImage({
+                "1.0.0": "sha256:a",
+                "1.0": "sha256:a",
+                "1": "sha256:a",
+                latest: "sha256:a",
+            }),
+            { status: 0, outputs: { digest: "sha256:a" } },
+        )
+    })
+
+    test("a tag pushed with another digest fails the job", bash, () => {
+        const { status, outputs } = pushImage({
+            "1.0.0": "sha256:a",
+            "1.0": "sha256:b",
+            latest: "sha256:a",
+        })
+        ok(status !== 0)
+        deepEqual(outputs, {})
+    })
+
+    test("the image job attests the SBOM of the image it pushed", () => {
+        const steps = jobs["image"]?.steps ?? []
+        const sbom = steps.find(
+            (step) => step.name === "Generate the SBOM with Syft",
+        )
+        ok(sbom)
+        ok(sbom.env?.["SYFT"]?.match(/@sha256:[0-9a-f]{64}$/))
+        ok(sbom.run?.includes("spdx-json=/work/sbom.spdx.json"))
+        const attest = steps.find((step) => step.uses === "actions/attest@v4")
+        deepEqual(attest?.with, {
+            "subject-name": expression("steps.build.outputs.image"),
+            "subject-digest": expression("steps.push.outputs.digest"),
+            "sbom-path": `${expression("runner.temp")}/sbom.spdx.json`,
+            "push-to-registry": true,
+        })
+    })
+
     test("the jobs use the tags of the verify job", () => {
-        const output = (name: string) => `\${{ needs.verify.outputs.${name} }}`
+        const output = (name: string) =>
+            expression(`needs.verify.outputs.${name}`)
         const publish = jobs["publish"]?.steps?.find((step) =>
             step.run?.startsWith("npm publish"),
         )

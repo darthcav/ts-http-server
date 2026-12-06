@@ -164,6 +164,21 @@ jobs:
           done
           echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
           echo "tags=$TAGS" >> "$GITHUB_OUTPUT"
+      # An SPDX SBOM of the image (the Alpine packages, Node.js, the npm
+      # packages), also before the login. Syft runs from its author's image,
+      # pinned by digest: bump the version and digest by hand.
+      - name: Generate the SBOM with Syft
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+          SYFT: ghcr.io/anchore/syft@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a # 1.57.2
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          podman save --format oci-archive --output "$RUNNER_TEMP/image.tar" "$IMAGE:$VERSION"
+          podman run --rm --volume "$RUNNER_TEMP:/work" "$SYFT" scan oci-archive:/work/image.tar \
+            --source-name "$IMAGE" --source-version "$VERSION" \
+            --output spdx-json=/work/sbom.spdx.json --quiet
+          rm "$RUNNER_TEMP/image.tar"
+          jq -r '"\(.packages | length) packages"' "$RUNNER_TEMP/sbom.spdx.json"
       # The credentials go to ~/.docker/config.json (the format of Podman's
       # auth file), the only file the attestation step reads them from.
       - name: Push the image to GHCR
@@ -176,13 +191,29 @@ jobs:
           export REGISTRY_AUTH_FILE="$HOME/.docker/config.json"
           mkdir -p "$(dirname "$REGISTRY_AUTH_FILE")"
           printf '%s' "$REGISTRY_TOKEN" | podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          # Every tag pushes the same local image, so every push must report
+          # the digest the attestations name.
+          DIGEST=""
           for TAG in $TAGS; do
             podman push --digestfile "$RUNNER_TEMP/digest" "$IMAGE:$TAG"
+            PUSHED="$(cat "$RUNNER_TEMP/digest")"
+            if [[ -n "$DIGEST" && "$PUSHED" != "$DIGEST" ]]; then
+              echo "::error::$IMAGE:$TAG was pushed as $PUSHED, not as $DIGEST."
+              exit 1
+            fi
+            DIGEST="$PUSHED"
           done
-          echo "digest=$(cat "$RUNNER_TEMP/digest")" >> "$GITHUB_OUTPUT"
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
       - name: Attest the build provenance
         uses: actions/attest-build-provenance@v4
         with:
           subject-name: ${{ steps.build.outputs.image }}
           subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+      - name: Attest the SBOM
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ steps.build.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: ${{ runner.temp }}/sbom.spdx.json
           push-to-registry: true

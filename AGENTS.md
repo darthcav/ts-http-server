@@ -104,11 +104,14 @@ rules in this file take precedence for anything specific to this repository.
 - Pushing the tag publishes the package to npm and the container image to GHCR (`publish.yml`, see
   GitHub Workflows below) — real, public, irreversible actions, so don't tag/push a release without
   the user's explicit go-ahead.
-- **Push `v*` tags in ascending version order.** The `image` job of `publish.yml` derives the image
-  tags `<version>`, `<major>.<minor>` and `<major>` (only the version for a prerelease) from the git
-  tag, and `latest` moves with every run, so pushing an older tag after a newer one repoints
-  `latest`, `0.9` and `0` at the older image (npm refuses the older version outright, so only GHCR
-  is affected). Recover by re-running the newer tag's workflow run, which re-pushes the moving tags.
+- **Shared tags only move forward, so tags may be pushed in any order.** The `verify` job of
+  `publish.yml` derives the npm dist-tag and the image tags from the repository's `v*` tags: a
+  release takes npm's `latest` and the image tags `<major>.<minor>`, `<major>` and `latest` only
+  when it is the highest stable version each of them covers. An older release gets the dist-tag
+  `latest-<major>` (npm 11 refuses a version below `latest` without `--tag`) and only the shared
+  image tags it is the highest of; a prerelease gets `next` and only its version tag. `publish.yml`
+  has no `concurrency` group (its comment says why), and `workflows.test.ts` runs the derivation
+  against sample tags.
 
 ### Commits
 

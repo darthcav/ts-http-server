@@ -512,6 +512,11 @@ incompatibly: read **Breaking changes** before upgrading.
 
 ### CI
 
+- `publish.yml`: the `verify` job derives the npm dist-tag and the image tags from the repository's
+  `v*` tags, so a release takes `latest` (npm and image), `<major>.<minor>` and `<major>` only when
+  it is the highest stable version they cover: an older release no longer repoints them, whichever
+  run finishes last. A prerelease is published with the `next` dist-tag and an older version with
+  `latest-<major>`, which npm 11 requires (it refused both without `--tag`)
 - The workflows are checked: Biome checks the YAML of `.github/` (the workflows and
   `dependabot.yml`), and the lint job of `tests.yml` runs actionlint (expressions, job references,
   action inputs, and the `run:` scripts with shellcheck) from its author's Docker image, pinned by

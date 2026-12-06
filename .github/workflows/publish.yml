@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# No concurrency group: GitHub runs the queued runs of a group in no version
+# order, and a third run would cancel the pending second one, whose release
+# would then never be published. The tags of the verify job make the order of
+# the runs irrelevant instead.
+
 jobs:
   # Runs the release gates without the npm OIDC token or the GHCR write token,
   # so lint/test tooling never sees them.
@@ -15,6 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     name: Verify release
+    outputs:
+      npm-tag: ${{ steps.tags.outputs.npm-tag }}
+      image-tags: ${{ steps.tags.outputs.image-tags }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -31,6 +39,43 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME points to a commit that is not on main."
             exit 1
           fi
+      # A release moves a shared tag (the npm dist-tag latest, the image tags
+      # major.minor, major and latest) only when it is the highest stable
+      # version of the repository's tags that the shared tag covers, so an
+      # older release never takes it, whichever run finishes first. npm also
+      # refuses to publish a prerelease, or a version below latest, without
+      # --tag: a prerelease gets next, an older stable version latest-<major>.
+      - name: Derive the npm dist-tag and the image tags
+        id: tags
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          STABLE="$(git tag --list 'v*' | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' || true)"
+          highest() {
+            grep -E "^${1//./\\.}" <<< "$STABLE" | sort -V | tail -n 1 || true
+          }
+          IMAGE_TAGS="$VERSION"
+          if [[ "$VERSION" == *-* ]]; then
+            NPM_TAG="next"
+          else
+            MAJOR="${VERSION%%.*}"
+            MINOR="${VERSION#*.}"
+            MINOR="${MINOR%%.*}"
+            if [[ "$(highest "$MAJOR.$MINOR.")" == "$VERSION" ]]; then
+              IMAGE_TAGS+=" $MAJOR.$MINOR"
+            fi
+            if [[ "$(highest "$MAJOR.")" == "$VERSION" ]]; then
+              IMAGE_TAGS+=" $MAJOR"
+            fi
+            if [[ "$(highest "")" == "$VERSION" ]]; then
+              IMAGE_TAGS+=" latest"
+              NPM_TAG="latest"
+            else
+              NPM_TAG="latest-$MAJOR"
+            fi
+          fi
+          echo "npm-tag=$NPM_TAG" >> "$GITHUB_OUTPUT"
+          echo "image-tags=$IMAGE_TAGS" >> "$GITHUB_OUTPUT"
+          echo "npm dist-tag: $NPM_TAG; image tags: $IMAGE_TAGS"
       - uses: actions/setup-node@v7
         with:
           node-version: 26.x
@@ -67,7 +112,9 @@ jobs:
       # OIDC token is available. The build is run explicitly instead.
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - run: npm publish --provenance --access public --ignore-scripts
+      - run: npm publish --provenance --access public --ignore-scripts --tag "$NPM_TAG"
+        env:
+          NPM_TAG: ${{ needs.verify.outputs.npm-tag }}
 
   # Needs publish, so the image is pushed only once the npm environment's
   # approval has been given, never on the tag push alone.
@@ -86,21 +133,16 @@ jobs:
         with:
           persist-credentials: false
       # Built before the registry login, so the build never sees the token.
-      # The tags follow semver: the version, then, unless it is a
-      # prerelease, major.minor, major and latest.
+      # The tags come from the verify job: the version, and the shared tags
+      # this release is the highest version of.
       - name: Build the image with Podman
         id: build
+        env:
+          TAGS: ${{ needs.verify.outputs.image-tags }}
         run: |
           podman --version
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
           VERSION="${GITHUB_REF_NAME#v}"
-          TAGS=("$VERSION")
-          if [[ "$VERSION" != *-* ]]; then
-            MAJOR="${VERSION%%.*}"
-            MINOR="${VERSION#*.}"
-            MINOR="${MINOR%%.*}"
-            TAGS+=("$MAJOR.$MINOR" "$MAJOR" "latest")
-          fi
           podman build \
             --label "org.opencontainers.image.title=${GITHUB_REPOSITORY#*/}" \
             --label "org.opencontainers.image.description=$(jq -r .description package.json)" \
@@ -112,11 +154,13 @@ jobs:
             --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --tag "$IMAGE:$VERSION" \
             .
-          for TAG in "${TAGS[@]:1}"; do
-            podman tag "$IMAGE:$VERSION" "$IMAGE:$TAG"
+          for TAG in $TAGS; do
+            if [[ "$TAG" != "$VERSION" ]]; then
+              podman tag "$IMAGE:$VERSION" "$IMAGE:$TAG"
+            fi
           done
           echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
-          echo "tags=${TAGS[*]}" >> "$GITHUB_OUTPUT"
+          echo "tags=$TAGS" >> "$GITHUB_OUTPUT"
       # The credentials go to ~/.docker/config.json (the format of Podman's
       # auth file), the only file the attestation step reads them from.
       - name: Push the image to GHCR

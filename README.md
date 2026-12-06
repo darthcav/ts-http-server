@@ -459,25 +459,31 @@ npm run doc
 `npm start` and the container image read these environment variables, listed in `.env.example`
 (`npm start` also loads `.env.local` when it exists):
 
-| Variable                                                                                                   | Default                                        | Description                                                                                                                                                                                    |
-| ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `HOST`                                                                                                     | `localhost` (`0.0.0.0` in the container image) | Bind address; an empty value means `localhost`. Leave it out of a container's env file (see [Podman](#podman))                                                                                 |
-| `CONTAINER_EXPOSE_PORT`                                                                                    | `8888`                                         | Port the server listens on, an integer from 1 to 65535                                                                                                                                         |
-| `TRUST_PROXY`                                                                                              | `false`                                        | `true`/`false` (lowercase), or a comma-separated allowlist of IP addresses and CIDR ranges; see note below                                                                                     |
-| `ENABLE_DOCS`                                                                                              | unset                                          | `true`/`false` (lowercase) to force Swagger UI (`/docs`) on/off; see note below                                                                                                                |
-| `NODE_ENV`                                                                                                 | unset (`production` in the container image)    | `production` turns the docs off by default and hides the runtime paths of the home page, and keeps `upgrade-insecure-requests` in the CSP (serve production over HTTPS); reported by `/health` |
-| `OIDC_ISSUER`                                                                                              | unset                                          | Issuer of the OpenID Connect provider, as in the tokens' `iss` claim (`https:`, or `http:` outside production); see note below                                                                 |
-| `OIDC_AUDIENCE`                                                                                            | unset                                          | Identifier of this API at the provider, verified as the tokens' `aud` claim                                                                                                                    |
-| (m) => (m)Proxy trust is **disabled by default** so `X-Forwarded-For` (and therefore `request.ip`, used in |
-| access logs) cannot be spoofed. Enable `TRUST_PROXY` only behind a trusted reverse proxy, preferably       |
-| with an explicit allowlist rather than `true`. The allowlist holds IPv4 and IPv6 addresses                 |
-| (`192.0.2.1`, `::1`) and CIDR ranges (`10.0.0.0/8`, `2001:db8::/32`), separated by commas. The             |
-| server refuses to start for any other value: `true` and `false` in another letter case, an entry           |
-| that is not an address in standard notation (`010.0.0.1`, a zone ID such as `fe80::1%eth0`, the            |
-| `loopback`/`linklocal`/`uniquelocal` aliases), a netmask (`10.0.0.0/255.0.0.0`), a prefix length of        |
-| `0` (use `true`) or beyond the address size, a range with host bits set (`10.0.0.1/8` instead of           |
-| `10.0.0.0/8`), an empty entry, and a hop count (e.g. `TRUST_PROXY=1`), which cannot validate the           |
-| immediate peer.                                                                                            |
+| Variable                | Default                                        | Description                                                                                                                                                                                    |
+| ----------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HOST`                  | `localhost` (`0.0.0.0` in the container image) | Bind address; an empty value means `localhost`. Leave it out of a container's env file (see [Podman](#podman))                                                                                 |
+| `CONTAINER_EXPOSE_PORT` | `8888`                                         | Port the server listens on, an integer from 1 to 65535                                                                                                                                         |
+| `TRUST_PROXY`           | `false`                                        | `true`/`false` (lowercase), or a comma-separated allowlist of IP addresses and CIDR ranges; see note below                                                                                     |
+| `ENABLE_DOCS`           | unset                                          | `true`/`false` (lowercase) to force Swagger UI (`/docs`) on/off; see note below                                                                                                                |
+| `NODE_ENV`              | unset (`production` in the container image)    | `production` turns the docs off by default and hides the runtime paths of the home page, and keeps `upgrade-insecure-requests` in the CSP (serve production over HTTPS); reported by `/health` |
+| `OIDC_ISSUER`           | unset                                          | Issuer of the OpenID Connect provider, as in the tokens' `iss` claim (`https:`, or `http:` outside production); see note below                                                                 |
+| `OIDC_AUDIENCE`         | unset                                          | Identifier of this API at the provider, verified as the tokens' `aud` claim                                                                                                                    |
+| `AUTH_PATHS`            | unset                                          | Comma-separated `authPaths` entries: route URLs (`/health`) and prefixes ending in `*` (`/api/*`) that require a bearer token                                                                  |
+
+Node.js itself reads `NODE_OPTIONS`, e.g. `NODE_OPTIONS=--max-old-space-size=1024` for a heap limit
+of 1 GiB (commented out in `.env.example`). Leave out `--no-warnings`: it hides the deprecation
+warnings of Node.js and Fastify, which announce the changes of their next major versions.
+
+Proxy trust is **disabled by default** so `X-Forwarded-For` (and therefore `request.ip`, used in
+access logs) cannot be spoofed. Enable `TRUST_PROXY` only behind a trusted reverse proxy, preferably
+with an explicit allowlist rather than `true`. The allowlist holds IPv4 and IPv6 addresses
+(`192.0.2.1`, `::1`) and CIDR ranges (`10.0.0.0/8`, `2001:db8::/32`), separated by commas. The
+server refuses to start for any other value: `true` and `false` in another letter case, an entry
+that is not an address in standard notation (`010.0.0.1`, a zone ID such as `fe80::1%eth0`, the
+`loopback`/`linklocal`/`uniquelocal` aliases), a netmask (`10.0.0.0/255.0.0.0`), a prefix length of
+`0` (use `true`) or beyond the address size, a range with host bits set (`10.0.0.1/8` instead of
+`10.0.0.0/8`), an empty entry, and a hop count (e.g. `TRUST_PROXY=1`), which cannot validate the
+immediate peer.
 
 `OIDC_ISSUER`, `OIDC_AUDIENCE`, and `AUTH_PATHS` turn on bearer-token authentication together:
 `OIDC_ISSUER=https://auth.example.com/realms/my-realm`, `OIDC_AUDIENCE=my-api`, and

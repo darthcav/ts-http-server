@@ -512,6 +512,10 @@ incompatibly: read **Breaking changes** before upgrading.
 
 ### CI
 
+- The workflows are checked: Biome checks the YAML of `.github/` (the workflows and
+  `dependabot.yml`), and the lint job of `tests.yml` runs actionlint (expressions, job references,
+  action inputs, and the `run:` scripts with shellcheck) from its author's Docker image, pinned by
+  digest. CodeQL's default setup scans the code and the workflows
 - `tests.yml`: the tests run on Ubuntu and Windows (macOS is dropped: its hosted runners lack
   capacity, so its jobs waited in the queue); the lint job also runs the typecheck, `npm run doc`,
   and `npm run check:exports`; `.env.example` is no longer copied to `.env.local`

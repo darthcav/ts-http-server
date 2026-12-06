@@ -4,7 +4,7 @@
 name: Publishes TypeDoc documentation in GitHub Pages
 on:
   push:
-    branches: [ main ]
+    branches: [main]
 permissions:
   contents: read
 concurrency:

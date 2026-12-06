@@ -4,7 +4,7 @@
 name: lint/test/coverage CI
 on:
   push:
-    branches: [ dev ]
+    branches: [dev]
   pull_request:
 
 permissions:
@@ -31,6 +31,12 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npm run lint
+      # actionlint checks the workflows beyond their YAML: expressions, job
+      # references, action inputs, and the run: scripts (with shellcheck). The
+      # author's image, pinned by digest: bump the version and digest by hand.
+      - uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # 1.7.12
+        with:
+          args: -color
       - run: npm run typecheck
       - run: npm run doc
       - run: npm run check:exports
@@ -41,7 +47,7 @@ jobs:
       fail-fast: false
       matrix:
         # No macOS: its hosted runners have too little capacity, and jobs wait in the queue.
-        os: [ ubuntu-latest, windows-latest ]
+        os: [ubuntu-latest, windows-latest]
     name: Testing with Node.js 26.x on ${{ matrix.os }}
     defaults:
       run:

@@ -5,6 +5,7 @@
             "src/**",
             "!src/public/vendor",
             "type-tests/**",
+            ".github/**/*.yml",
             "*.json",
             "!package-lock.json"
         ]

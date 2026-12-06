@@ -9,8 +9,8 @@ rules in this file take precedence for anything specific to this repository.
 - Build with `npm run build` (uses `tsconfig.build.json`, which leaves the tests out of `dist/`);
   clean generated output with `npm run clean`.
 - Type-check with `npm run typecheck`.
-- Lint with `npm run lint` (Biome, plus Prettier for the `*.md` files); auto-fix with
-  `npm run lint:fix`.
+- Lint with `npm run lint` (Biome, which also checks the YAML of `.github/`, plus Prettier for the
+  `*.md` files); auto-fix with `npm run lint:fix`.
 - Generate the API docs with `npm run doc`.
 - Run the server with `npm start`, which runs `src/start.ts` directly, not `dist/`. `.env.example`
   lists the environment variables it reads for local development (`NODE_ENV` empty, so the
@@ -119,9 +119,9 @@ rules in this file take precedence for anything specific to this repository.
 
 ## GitHub Workflows
 
-- `tests.yml` runs on pushes to `dev` and on every PR: lint, typecheck, `npm run doc`, and
-  `npm run check:exports` on Linux; the tests on Linux and Windows (no macOS: its runners lack
-  capacity); and coverage, uploaded to Codecov.
+- `tests.yml` runs on pushes to `dev` and on every PR: lint, actionlint (the workflows), typecheck,
+  `npm run doc`, and `npm run check:exports` on Linux; the tests on Linux and Windows (no macOS: its
+  runners lack capacity); and coverage, uploaded to Codecov.
 - `publish.yml` runs on `v*` tags. Its `verify` job runs without any publish token: it fails unless
   the tag equals `v` + the `package.json` version and points to a commit on `main`, then runs lint,
   typecheck, tests, and `npm run check:exports`. Two jobs then need it:
@@ -145,7 +145,12 @@ rules in this file take precedence for anything specific to this repository.
 - In workflows, reference the official `actions/*` actions by version tag (e.g.
   `actions/checkout@v7`) and third-party actions (`codecov/*`) by full commit SHA with a version
   comment (e.g. `codecov/codecov-action@<sha> # v7.1.1`). Install with `npm ci --ignore-scripts`,
-  and set `persist-credentials: false` on checkouts.
+  and set `persist-credentials: false` on checkouts. The actionlint step of `tests.yml` runs the
+  author's Docker image (`docker://rhysd/actionlint`) by digest with a version comment; update the
+  version and digest by hand.
+- CodeQL code scanning runs through the repository's default setup (Settings → Code security), not a
+  workflow file: it scans the JavaScript/TypeScript code and the workflows (`actions`), and reports
+  in the Security tab.
 
 ## Checks
 

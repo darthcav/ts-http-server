@@ -108,10 +108,12 @@ jobs:
             sleep 1
           done
           podman healthcheck run ts-http-server
-      # From outside the container: the published port reaches the server.
+      # From outside the container: the published port reaches the server. Over
+      # IPv4: the server listens on 0.0.0.0, and rootless Podman's pasta forwards
+      # a connection to the host's ::1 to the container's ::1, then resets it.
       - name: Request /health and check the user
         run: |
-          curl --fail --silent --show-error http://localhost:8888/health
+          curl --fail --silent --show-error http://127.0.0.1:8888/health
           echo
           if [[ "$(podman exec ts-http-server id -u)" == 0 ]]; then
             echo "::error::The server runs as root."

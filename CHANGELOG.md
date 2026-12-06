@@ -5,38 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-### Breaking changes
-
-- The container image is built and published with Podman instead of Docker. `Dockerfile` is renamed
-  `Containerfile` and `.dockerignore` `.containerignore`: a build that names the file
-  (`docker build -f Dockerfile`) or a tool that looks for `Dockerfile` must use `Containerfile`
-- The image is built in the OCI format (Podman's default) and has no `HEALTHCHECK` any more: the OCI
-  format has no health check. `podman ps` no longer reports the container as `healthy` or
-  `unhealthy` unless the check is defined at run time: pass the `--health-*` options of the README's
-  Container health check section to `podman run`, or use the `HealthCmd=` keys of its Quadlet unit.
-  The tags, labels, entrypoint and environment are unchanged
-- The README's Docker Compose example is replaced by a Podman Quadlet unit
-  (`ts-http-server.container`) that runs the published image as a systemd service
-
-### Changed
-
-- The base image is fully qualified (`docker.io/library/node:26-alpine@sha256:…`), so Podman never
-  resolves a short name; Dependabot still updates its digest
-- `publish.yml`: the `docker` job is renamed `image` and builds, tags and pushes with the runner's
-  Podman instead of `docker/login-action`, `docker/metadata-action` and `docker/build-push-action`.
-  It sets the same OCI labels and semver tags (only the version for a prerelease), and attests the
-  build provenance with `actions/attest-build-provenance`, which BuildKit used to add
-
-## [1.0.0] - 2026-12-02
+## [1.0.0] - Unreleased
 
 The first stable release. Alignment with `@darthcav/ts-utils` (package scripts, CI workflows, agent
 instructions), fixes for the updated dependencies (`@darthcav/ts-utils` 1.x, `@fastify/static` 11,
 Fastify's `logController`, removed plugin options), the fixes of a full code review (security,
-simplification, tests, and types), and redesigned views that load Bootstrap from the package instead
-of a CDN. `launcher` is replaced by `createServer`, which does not listen, and the OpenAPI document
-and several public types change incompatibly: read **Breaking changes** before upgrading.
+simplification, tests, and types), redesigned views that load Bootstrap from the package instead of
+a CDN, and a container image built and published with Podman. `launcher` is replaced by
+`createServer`, which does not listen, and the OpenAPI document and several public types change
+incompatibly: read **Breaking changes** before upgrading.
 
 ### Breaking changes
 
@@ -107,7 +84,7 @@ and several public types change incompatibly: read **Breaking changes** before u
   issuer that is not an `http:` or `https:` URL or holds credentials, a query, or a fragment, and
   for an `http:` issuer when `nodeEnv` (`NODE_ENV` by default) is `production`: the signing keys
   would be fetched without TLS, so whoever can change that traffic could sign tokens of their own
-- The bundled server (`npm start` and the Docker image) reads `OIDC_ISSUER`, `OIDC_AUDIENCE`, and
+- The bundled server (`npm start` and the container image) reads `OIDC_ISSUER`, `OIDC_AUDIENCE`, and
   `AUTH_PATHS` instead of `KEYCLOAK_URL`, `KEYCLOAK_REALM`, `KEYCLOAK_CLIENT_ID`, and
   `API_AUTH_PATHS`: `OIDC_ISSUER` is `<KEYCLOAK_URL>/realms/<KEYCLOAK_REALM>` for Keycloak,
   `OIDC_AUDIENCE` the client ID (with an audience mapper), and `AUTH_PATHS` the `authPaths` entries
@@ -133,6 +110,10 @@ and several public types change incompatibly: read **Breaking changes** before u
   server too, as do the `loopback`, `linklocal` and `uniquelocal` aliases and netmask notation
   (`10.0.0.0/255.0.0.0`) that Fastify accepted: list the ranges instead (`127.0.0.0/8,::1`,
   `10.0.0.0/8`)
+- The container image is built and published with Podman instead of Docker, in the OCI format.
+  `Dockerfile` is renamed `Containerfile` and `.dockerignore` `.containerignore`: a build that names
+  the file (`docker build -f Dockerfile`) or a tool that looks for `Dockerfile` must use
+  `Containerfile`
 
 ### Security
 
@@ -177,7 +158,7 @@ and several public types change incompatibly: read **Breaking changes** before u
   routes that set `config.auth` carry the `bearerAuth` requirement (an HTTP `bearer` scheme) and a
   `401` response, decided by the same test as the auth hook, so `/health` and the other public
   routes are not documented as requiring a token
-- The Docker image sets `NODE_ENV=production`
+- The container image sets `NODE_ENV=production`
   (`ts-http-server/docker/image-omits-node-env-production`). Without it, a container started as the
   README showed served `/docs`, the OpenAPI document, and the runtime paths of the home page to
   anonymous clients. Set `ENABLE_DOCS=true` or another `NODE_ENV` to opt back in
@@ -199,7 +180,7 @@ and several public types change incompatibly: read **Breaking changes** before u
   neither an integer from 1 nor `Infinity`, since Node drops every connection for `0` or a negative
   number and sets no limit for `NaN`. `/health` also answers without its `memory` figures when
   `process.memoryUsage()` fails, instead of failing
-- `publish.yml`: the `docker` job needs `publish`
+- `publish.yml`: the `image` job needs `publish`
   (`ts-http-server/release/ghcr-push-outside-npm-environment-gate`). It ran right after `verify`,
   outside the `npm` environment's approval, so a `v*` tag push repointed the GHCR image tags without
   that approval. The image is now pushed after the npm package is published
@@ -212,11 +193,13 @@ and several public types change incompatibly: read **Breaking changes** before u
   `false` or an allowlist of IP addresses and CIDR ranges (`False` or a mistyped address made
   `createServer()` throw `invalid IP address` from inside Fastify), or when `ENABLE_DOCS` is neither
   `true` nor `false`
-- Docker image: the base image is pinned by digest (`node:26-alpine@sha256:…`), and Dependabot
-  updates the digest (`docker` ecosystem, monthly, Node.js majors excluded); `BUILD_IMAGE` still
-  replaces it. The image sets `HOST=0.0.0.0`, so `docker run -p` works without `-e HOST`, has a
-  `HEALTHCHECK` on `/health`, copies the app with `COPY --chown` instead of a second `chown -R`
-  layer, and no longer ships `.env.example`
+- Container image: the base image is fully qualified and pinned by digest
+  (`docker.io/library/node:26-alpine@sha256:…`), so Podman never resolves a short name, and
+  Dependabot updates the digest (`docker` ecosystem, monthly, Node.js majors excluded);
+  `BUILD_IMAGE` still replaces it. The image sets `HOST=0.0.0.0`, so `podman run -p` works without
+  `-e HOST`, copies the app with `COPY --chown` instead of a second `chown -R` layer, and no longer
+  ships `.env.example`. It has no `HEALTHCHECK`, which the OCI format cannot hold: the README's
+  Container health check section defines the check at run time
 - `defaultErrorHandler` sends the headers of Boom errors (`error.output.headers`). They were
   dropped, so a Boom `401` lost its `WWW-Authenticate` challenge and a `429` its `Retry-After`.
   `createMethodNotAllowedHandler` and the auth hook now set `Allow` and `WWW-Authenticate` on the
@@ -319,8 +302,9 @@ and several public types change incompatibly: read **Breaking changes** before u
   `.env.example` (`--no-warnings`) hid the deprecation warnings of the test run
 - `npm run test:coverage` and `npm run test:coverage:lcov` leave `src/__tests__` out of the report
   and fail below 100% line, branch, and function coverage
-- The Docker image installs only the production dependencies (`npm ci --omit=dev --ignore-scripts`):
-  it runs `src/start.ts` directly, so it no longer contains the dev dependencies or a build
+- The container image installs only the production dependencies
+  (`npm ci --omit=dev --ignore-scripts`): it runs `src/start.ts` directly, so it no longer contains
+  the dev dependencies or a build
 - `createMethodNotAllowedHandler()` and `DefaultRoutesOptions.healthChecks` take `readonly` arrays,
   so `as const` tables can be passed
 - Views: `defaultPlugins()` puts the navbar `menu` in the views' default context instead of
@@ -528,8 +512,11 @@ and several public types change incompatibly: read **Breaking changes** before u
 - `publish.yml`: a `verify` job checks that the tag matches the `package.json` version and is on
   `main`, then runs lint, typecheck, tests, and `check:exports` before anything is published. The
   npm `publish` job runs in the `npm` environment, without the npm cache and with
-  `--ignore-scripts`. The Docker image build moved from `docker-publish.yml` into a `docker` job of
-  this workflow, so it waits for `verify` too
+  `--ignore-scripts`. The image build moved from `docker-publish.yml` into an `image` job of this
+  workflow, so it waits for `verify` too. It builds, tags and pushes with the runner's Podman
+  instead of `docker/login-action`, `docker/metadata-action` and `docker/build-push-action`, sets
+  the OCI labels and the semver tags (only the version for a prerelease), and attests the build
+  provenance with `actions/attest-build-provenance`, which BuildKit used to add
 - `sync-dev.yml`: merges `main` into `dev` through the GitHub merges API instead of opening and
   merging a PR, so it no longer needs the "Allow GitHub Actions to create and approve pull requests"
   setting
@@ -547,18 +534,21 @@ and several public types change incompatibly: read **Breaking changes** before u
   `CLAUDE.md` and `.github/copilot-instructions.md` now point to it
 - `README.md`: the usage example closes the server through the `shutdown` option; documented where
   `defaultPlugins()` finds its assets and what `baseDir` replaces, the dotfiles default, and the
-  Docker image; updated Getting Started and Project Structure
+  container image; updated Getting Started and Project Structure
 - `README.md`: new Configuration section for the environment variables, which `npm start` reads too
-  (they were under Docker); headings for the assets and the 405 handler. Fixed: the Docker app
+  (they were under Docker); headings for the assets and the 405 handler. Fixed: the image's app
   folder is `/home/<APP_USER>/app`, not `/app`
 - JSDoc: `defaultRoutes` lists `OPTIONS /health` and the 406 of `/api/`; `createServer` lists the
   auth hook and how to listen; `createAuthHook` describes the `config.auth` check and the 401.
   `defaultPlugins` refers to `DefaultPluginsOptions` instead of repeating it (without `cors`), and
   inline comments that repeated the JSDoc are gone
 - README: the runtime details of the `/health` report and how to protect it (`authPaths` or
-  `AUTH_PATHS`, with the Docker `HEALTHCHECK` caveat), and an Authentication section: `authPaths`,
+  `AUTH_PATHS`, with the container health check caveat), and an Authentication section: `authPaths`,
   `config.auth`, `verifyToken`, `createOidcVerifier()` with the issuer and audience of several
   providers, and custom verifiers
+- README: the Docker section becomes a Podman section, with a Container health check section (the
+  `--health-*` options of `podman run`) and a Podman Quadlet unit (`ts-http-server.container`) that
+  runs the published image as a systemd service, instead of the Docker Compose example
 
 ### Dependencies
 

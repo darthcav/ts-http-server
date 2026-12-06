@@ -92,9 +92,18 @@ rules in this file take precedence for anything specific to this repository.
 
 ### Releases
 
-- Cut manually: bump the version in `package.json`/`package-lock.json`, update `CHANGELOG.md` and
-  the README version badge on `dev`, then merge `dev` into `main` with a `Release vX.Y.Z` commit
-  message, tag `vX.Y.Z`, and push both.
+- **One unreleased section in `CHANGELOG.md`.** New entries go under `## [Unreleased]`. Once the
+  next version is set in `package.json`, that heading becomes `## [X.Y.Z] - Unreleased` and the
+  entries keep going there; the section gets its date when the version is tagged. Never keep a dated
+  section for a version that has no tag, nor a second unreleased section.
+- Cut manually, in this order:
+    1. On `dev`: set the version in `package.json`/`package-lock.json` and the README version badge,
+       and date the changelog section (`## [X.Y.Z] - YYYY-MM-DD`).
+    2. Merge `dev` into `main` with a `Release vX.Y.Z` commit message.
+    3. Tag that merge commit `vX.Y.Z`, and push `main` and the tag.
+    4. Check that `publish.yml` passed: the npm package, the GHCR image tags and the image
+       attestation.
+    5. `sync-dev.yml` merges `main` back into `dev`; open the next `## [Unreleased]` section there.
 - Pushing the tag publishes the package to npm and the container image to GHCR (`publish.yml`, see
   GitHub Workflows below) — real, public, irreversible actions, so don't tag/push a release without
   the user's explicit go-ahead.
@@ -103,7 +112,6 @@ rules in this file take precedence for anything specific to this repository.
   tag, and `latest` moves with every run, so pushing an older tag after a newer one repoints
   `latest`, `0.9` and `0` at the older image (npm refuses the older version outright, so only GHCR
   is affected). Recover by re-running the newer tag's workflow run, which re-pushes the moving tags.
-- After the release, `sync-dev.yml` merges `main` back into `dev`.
 
 ### Commits
 
@@ -171,11 +179,12 @@ this, since they use `src/` directly; CI runs the check too (`tests.yml` and `pu
 - **Update documentation** — for the same kind of change, update `README.md` (feature descriptions,
   routes, environment variables, usage examples, project structure), the route schemas in
   `src/defaults/routeSchemas.ts` when a route changes, the JSDoc, the Module Conventions below when
-  one of their rules changes, and add an entry under `[Unreleased]` in `CHANGELOG.md`. Each kind of
-  documentation has one job: the JSDoc holds the exact API behavior, `README.md` is the user guide,
-  `src/views/README.md` describes the views and their context, this file holds the implementation
-  rules and the project process, and `CHANGELOG.md` records the changes. Update the JSDoc and the
-  README for a behavior change; don't copy their rules into this file.
+  one of their rules changes, and add an entry to the unreleased section of `CHANGELOG.md` (see
+  Releases). Each kind of documentation has one job: the JSDoc holds the exact API behavior,
+  `README.md` is the user guide, `src/views/README.md` describes the views and their context, this
+  file holds the implementation rules and the project process, and `CHANGELOG.md` records the
+  changes. Update the JSDoc and the README for a behavior change; don't copy their rules into this
+  file.
 
 ## Cross-Platform
 

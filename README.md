@@ -430,9 +430,13 @@ npm run typecheck
 # Build (compile to JavaScript)
 npm run build
 
-# Run tests, and with coverage (fails below 100%)
+# Run the tests
 npm test
+
+# Run the tests with coverage (fails below 100% line, branch and function coverage)
 npm run test:coverage
+# The same, also writing LCOV output to coverage/lcov.info
+npm run test:coverage:lcov
 
 # Check the built package exports and the type-tests/ consumer fixtures
 npm run check:exports

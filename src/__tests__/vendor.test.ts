@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url"
 // Vendored Bootstrap suite
 //
 // `npm run vendor` copies Bootstrap's CSS from the `bootstrap` devDependency
-// to `src/public/vendor/bootstrap/`, which the package and the Docker image
+// to `src/public/vendor/bootstrap/`, which the package and the container image
 // ship. These tests fail when the copy no longer matches the installed
 // package, e.g. after Dependabot updated it.
 // ---------------------------------------------------------------------------

@@ -4,7 +4,7 @@ import { getDummyLogger } from "@darthcav/ts-utils"
 import type { FastifyInstance } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
-import { startServer } from "./helpers.ts"
+import { startServer, testLocals } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // Content-Security-Policy scoping suite
@@ -17,9 +17,7 @@ import { startServer } from "./helpers.ts"
 suite("Content-Security-Policy [HTTP]", () => {
     const testLogger = getDummyLogger()
 
-    const locals = {
-        pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
-    }
+    const locals = testLocals()
 
     let base: string
     let server: FastifyInstance
@@ -88,9 +86,7 @@ suite("Content-Security-Policy [HTTP]", () => {
 })
 
 suite("Content-Security-Policy upgrade-insecure-requests [HTTP]", () => {
-    const locals = {
-        pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
-    }
+    const locals = testLocals()
 
     /** Returns the CSP of the home page with the plugins made for `nodeEnv`. */
     async function homeCsp(nodeEnv: string): Promise<string> {

@@ -6,6 +6,7 @@ import {
     rejects,
     throws,
 } from "node:assert/strict"
+import process from "node:process"
 import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import { getLogger, type LogRecord, reset } from "@logtape/logtape"
@@ -22,11 +23,10 @@ import {
     messageOf,
     readJson,
     startServer,
+    testLocals,
 } from "./helpers.ts"
 
-const locals = {
-    pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
-}
+const locals = testLocals()
 
 suite("auth [HTTP] with config.auth routes and a mock verifyToken", () => {
     let base: string
@@ -504,6 +504,15 @@ suite("auth with invalid or unused authPaths", () => {
     })
 
     test("follows the caseSensitive router option of fastifyOptions", async (t) => {
+        // Fastify 5 still applies the top-level caseSensitive option, with a
+        // deprecation warning (FSTDEP022) that the cases passing it print.
+        // Fastify 6 drops the option: this assertion then fails.
+        const warnings: string[] = []
+        const onWarning = (warning: Error & { code?: string }): void => {
+            warnings.push(warning.code ?? warning.name)
+        }
+        process.on("warning", onWarning)
+        t.after(() => process.off("warning", onWarning))
         for (const [fastifyOptions, insensitive] of [
             [{}, false],
             [{ caseSensitive: false }, true],
@@ -556,6 +565,7 @@ suite("auth with invalid or unused authPaths", () => {
                 )
             }
         }
+        ok(warnings.includes("FSTDEP022"), warnings.join(", "))
     })
 
     test("an empty list protects nothing", async (t) => {

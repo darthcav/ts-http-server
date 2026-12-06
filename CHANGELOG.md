@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Breaking changes
+
+- The container image is built and published with Podman instead of Docker. `Dockerfile` is renamed
+  `Containerfile` and `.dockerignore` `.containerignore`: a build that names the file
+  (`docker build -f Dockerfile`) or a tool that looks for `Dockerfile` must use `Containerfile`
+- The image is built in the OCI format (Podman's default) and has no `HEALTHCHECK` any more: the OCI
+  format has no health check. `podman ps` no longer reports the container as `healthy` or
+  `unhealthy` unless the check is defined at run time: pass the `--health-*` options of the README's
+  Container health check section to `podman run`, or use the `HealthCmd=` keys of its Quadlet unit.
+  The tags, labels, entrypoint and environment are unchanged
+- The README's Docker Compose example is replaced by a Podman Quadlet unit
+  (`ts-http-server.container`) that runs the published image as a systemd service
+
+### Changed
+
+- The base image is fully qualified (`docker.io/library/node:26-alpine@sha256:…`), so Podman never
+  resolves a short name; Dependabot still updates its digest
+- `publish.yml`: the `docker` job is renamed `image` and builds, tags and pushes with the runner's
+  Podman instead of `docker/login-action`, `docker/metadata-action` and `docker/build-push-action`.
+  It sets the same OCI labels and semver tags (only the version for a prerelease), and attests the
+  build provenance with `actions/attest-build-provenance`, which BuildKit used to add
+
 ## [1.0.0] - 2026-12-02
 
 The first stable release. Alignment with `@darthcav/ts-utils` (package scripts, CI workflows, agent
@@ -290,8 +314,9 @@ and several public types change incompatibly: read **Breaking changes** before u
   `defaultRoutes()` takes it from the new `nodeEnv` option, or from `NODE_ENV` when it is called (an
   empty value now reports `development` too). `readConfig()` returns `nodeEnv`, and `npm start`
   passes it
-- `npm start` and the test scripts load `.env.local` only when it exists (`--env-file-if-exists`),
-  so the file is optional
+- `npm start` loads `.env.local` only when it exists (`--env-file-if-exists`), so the file is
+  optional. The test scripts no longer load it, so they run as in CI: the `NODE_OPTIONS` of
+  `.env.example` (`--no-warnings`) hid the deprecation warnings of the test run
 - `npm run test:coverage` and `npm run test:coverage:lcov` leave `src/__tests__` out of the report
   and fail below 100% line, branch, and function coverage
 - The Docker image installs only the production dependencies (`npm ci --omit=dev --ignore-scripts`):
@@ -309,7 +334,8 @@ and several public types change incompatibly: read **Breaking changes** before u
 ### Added
 
 - `npm run check:exports`: builds the package, then fails when an export target is missing from
-  `dist/` or the package cannot be imported by name
+  `dist/`, the package cannot be imported by name, or the `type-tests/` consumer fixtures do not
+  compile against the built declarations
 - `.gitattributes`: keeps LF line endings on every platform
 - `npm run vendor`: copies Bootstrap's CSS and license from the `bootstrap` dev dependency to
   `src/public/vendor/bootstrap/`; a test fails while the copy differs from the installed package
@@ -345,9 +371,6 @@ and several public types change incompatibly: read **Breaking changes** before u
   files, and OpenAPI document in `dist/`, which holds none of them, so the README usage example
   failed with `ENOENT` on `dist/openapi/api.yaml` outside production. It now uses the package's own
   `src/` folder
-- The Keycloak verifier: with a Keycloak URL that had a path (e.g. `https://host/auth`), the JWKS
-  URL dropped the path while the issuer check kept it, so every token was rejected. The keys are now
-  found through the discovery document of the issuer, path included
 - `defaultFastifyOptions`: replaced Fastify's deprecated top-level `disableRequestLogging` option
   (`FSTDEP023`, to be removed in Fastify 6) with
   `logController: new LogController({ disableRequestLogging: true })`
@@ -416,7 +439,7 @@ and several public types change incompatibly: read **Breaking changes** before u
 - Duplicated code merged: one `quotedString()` quotes the logged headers, one `packageInfo()` reads
   the string fields of `locals.pkg`, the `401` message is one constant, the error handler uses
   Boom's `Payload` type, and one ordered list of the health statuses, `HEALTH_STATUSES`, gives the
-  `HealthStatus` type, the schema `enum` and the worst status
+  schema `enum` and the worst status, and a type test keeps it equal to the `HealthStatus` type
 - The `Error` and `/health` object schemas are built with `objectSchema<T>()` from their types
   (Boom's `Payload`, `HealthReport` and its parts): a property added to, removed from or made
   optional in a type fails the typecheck until the schema follows, instead of being dropped from the
@@ -449,10 +472,20 @@ and several public types change incompatibly: read **Breaking changes** before u
 ### Tests
 
 - The HTTP suites wait for the server to listen instead of fixed sleeps, so the suite runs in about
-  a second instead of ten. The Swagger UI suite moved off port 19010, which the Keycloak mock JWKS
-  server also binds
-- The HTTP suites and the mock JWKS server listen on port `0`, through a `startServer()` helper that
-  returns the server and its base URL, instead of fixed ports from a registry in `AGENTS.md`
+  a second instead of ten
+- The HTTP suites and the mock OpenID Connect provider listen on port `0`, through a `startServer()`
+  helper that returns the server and its base URL, instead of fixed ports from a registry in
+  `AGENTS.md`
+- The suites get their `locals` from a `testLocals()` helper instead of eleven copies of the same
+  fixture
+- The request decompression suite checks the response statuses only, with a gzip bomb that answers
+  `413` on a route that inflates it as the control, instead of spying on the zlib factories of
+  `@fastify/compress`, whose no-call assertions would still pass had the spies never seen a call
+- A consumer fixture (`type-tests/serverLocals.ts`) declares a `ServerLocals` key through the
+  package name, as the README shows, and `check:exports` compiles it against the built declarations:
+  the declared key is required and typed, also on `FastifyInstance`
+- The test of the deprecated top-level `caseSensitive` option asserts the `FSTDEP022` warning it
+  causes, now that the test run shows warnings
 - `defaultRoutes.test.ts` is split into `defaultRoutes.test.ts` (routes, negotiation, 405s),
   `health.test.ts` (`/health`), and `auth.test.ts` (the auth hook)
 - Tests read JSON bodies through `readJson(res, guard)`, which checks them with type guards

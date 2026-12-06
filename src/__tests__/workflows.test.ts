@@ -47,7 +47,7 @@ suite("publish.yml", () => {
                     job.permissions?.["packages"] === "write",
             )
             .map(([name]) => name)
-        deepEqual(publishing.sort(), ["docker", "publish"])
+        deepEqual(publishing.sort(), ["image", "publish"])
         deepEqual(
             publishing.filter((name) => !isGated(name)),
             [],

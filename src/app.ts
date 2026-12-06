@@ -11,10 +11,10 @@ import omitUndefined from "./utils/omitUndefined.ts"
 
 /**
  * Builds the `createServer()` options of the bundled application
- * (`npm start` and the Docker image) from its configuration: the package's
+ * (`npm start` and the container image) from its configuration: the package's
  * `locals`, {@link defaultPlugins} and {@link defaultRoutes} with the
  * configured `NODE_ENV`, and the `trustProxy` option. With `config.auth`,
- * the routes its `paths` match require a token, verified by
+ * the routes its `authPaths` match require a token, verified by
  * {@link createOidcVerifier} with its `issuer` and `audience`; without
  * it, no route does.
  *

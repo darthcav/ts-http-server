@@ -16,26 +16,28 @@ rules in this file take precedence for anything specific to this repository.
   lists the environment variables it reads, and the Configuration section of `README.md` documents
   them.
 - Run the tests with `npm test`, coverage with `npm run test:coverage` (LCOV output:
-  `npm run test:coverage:lcov`). `npm start` and the test runner load `.env.local` when it exists
-  (`--env-file-if-exists`); it is optional.
+  `npm run test:coverage:lcov`). Only `npm start` loads `.env.local` when it exists
+  (`--env-file-if-exists`); it is optional. The test scripts don't, so they run as in CI, whatever
+  `NODE_ENV` or `NODE_OPTIONS` the file sets.
 - Run a single test file, optionally filtered by test name, with the same flags used by the repo:
-  `node --env-file-if-exists=.env.local --test --test-reporter=spec --test-name-pattern="GET / → 200 text/html" src/__tests__/defaultRoutes.test.ts`
+  `node --test --test-reporter=spec --test-name-pattern="GET / → 200 text/html" src/__tests__/defaultRoutes.test.ts`
   (drop `--test-name-pattern` to run the whole file).
 - Check the built package with `npm run check:exports` (see Checks below).
 - Bootstrap's CSS is vendored in `src/public/vendor/bootstrap/`, copied from the `bootstrap` dev
-  dependency, so the package and the Docker image ship it without the dependency. After updating
+  dependency, so the package and the container image ship it without the dependency. After updating
   `bootstrap` (Dependabot opens a PR of its own for it), run `npm run vendor` and commit the copy:
   `src/__tests__/vendor.test.ts` fails until the copy matches the installed package.
-- `.env.example` sets `NODE_OPTIONS="--no-warnings …"`, so a `.env.local` copied from it hides the
-  deprecation warnings of Node.js and Fastify. After updating dependencies, run the tests once
-  without it (`node --test "src/**/*.test.ts"`) and fix any `DEP…` or `FSTDEP…` warning.
+- `.env.example` sets `NODE_OPTIONS="--no-warnings …"`, which hides the deprecation warnings of
+  Node.js and Fastify from `npm start` only. A `DEP…` or `FSTDEP…` warning in the test output is
+  fixed, or asserted by the test that causes it on purpose (as the `caseSensitive` test of
+  `auth.test.ts` does for `FSTDEP022`).
 
 ## Architecture
 
 - An ESM TypeScript HTTP server library built on Fastify, also run as an application (`npm start`)
-  and published as a Docker image. Source in `src/`, compiled to `dist/`. `src/index.ts` is the only
-  entry point (the `"."` export of `package.json` and the TypeDoc entry point); `README.md` (Usage,
-  Project Structure) documents what it exports.
+  and published as a container image. Source in `src/`, compiled to `dist/`. `src/index.ts` is the
+  only entry point (the `"."` export of `package.json` and the TypeDoc entry point); `README.md`
+  (Usage, Project Structure) documents what it exports.
 - `createServer()` in `src/server.ts` is the composition root: it creates the Fastify instance from
   `defaultFastifyOptions(logger)` merged with the caller's `fastifyOptions` (an option set to
   `undefined` keeps the default), decorates `locals` and any extra decorators, registers
@@ -50,7 +52,7 @@ rules in this file take precedence for anything specific to this repository.
   (`definePlugin`, which creates the plugin entries, is the only public one); `src/types.ts` the
   types several modules share. An option type lives next to its function (e.g. `ServerOptions` in
   `src/server.ts`), and `src/index.ts` re-exports it.
-- `src/start.ts` is the application entry point (`npm start` and the Docker image): it reads the
+- `src/start.ts` is the application entry point (`npm start` and the container image): it reads the
   environment with `readConfig(env)` from `src/config.ts`, builds the server options with
   `createAppOptions(config, logger)` from `src/app.ts`, creates the server, and listens on
   `config.host` and `config.port`, inside the `launcher` of `main()` from `@darthcav/ts-utils`. Keep
@@ -69,9 +71,11 @@ rules in this file take precedence for anything specific to this repository.
   `_error.ejs`) and static files in `src/public/` (with the vendored Bootstrap CSS). The package
   publishes `dist/` and `src/` (excluding `src/__tests__`), so `defaultPlugins()` finds them from
   `dist/` too. The root `public/` folder is unrelated: it is the TypeDoc output.
-- The Docker image installs with `npm ci --omit=dev --ignore-scripts` and runs `src/start.ts`
-  directly, so code under `src/` (except `src/__tests__`) may use dev dependencies only through
-  `import type`.
+- The container image is built with Podman from the `Containerfile`, in the OCI format (Podman's
+  default). That format has no health check, so the `Containerfile` has no `HEALTHCHECK`
+  (`containerfile.test.ts` checks it): the README gives the run-time health check instead. It
+  installs with `npm ci --omit=dev --ignore-scripts` and runs `src/start.ts` directly, so code under
+  `src/` (except `src/__tests__`) may use dev dependencies only through `import type`.
 - Adding public API: export it by name from `src/index.ts`, with complete JSDoc, and document it in
   `README.md`.
 
@@ -79,8 +83,8 @@ rules in this file take precedence for anything specific to this repository.
 
 ### Branches
 
-- **`main`** - production branch, kept in sync with published npm releases and Docker images. Do not
-  commit directly; it only moves via a release merge from `dev` (see Releases below).
+- **`main`** - production branch, kept in sync with published npm releases and container images. Do
+  not commit directly; it only moves via a release merge from `dev` (see Releases below).
 - **`dev`** - default working branch. Day-to-day commits, PRs, and Dependabot updates
   (`.github/dependabot.yml` targets `dev`, `interval: monthly`) land here first.
 - **Always create a branch** before changing existing functionality: `feature/<feature-name>` for
@@ -91,14 +95,14 @@ rules in this file take precedence for anything specific to this repository.
 - Cut manually: bump the version in `package.json`/`package-lock.json`, update `CHANGELOG.md` and
   the README version badge on `dev`, then merge `dev` into `main` with a `Release vX.Y.Z` commit
   message, tag `vX.Y.Z`, and push both.
-- Pushing the tag publishes the package to npm and the Docker image to GHCR (`publish.yml`, see
+- Pushing the tag publishes the package to npm and the container image to GHCR (`publish.yml`, see
   GitHub Workflows below) — real, public, irreversible actions, so don't tag/push a release without
   the user's explicit go-ahead.
-- **Push `v*` tags in ascending version order.** `docker/metadata-action` derives the image tags
-  `{{version}}`, `{{major}}.{{minor}}` and `{{major}}` from the git tag, and `latest` moves with
-  every run, so pushing an older tag after a newer one repoints `latest`, `0.9` and `0` at the older
-  image (npm refuses the older version outright, so only GHCR is affected). Recover by re-running
-  the newer tag's workflow run, which re-pushes the moving tags.
+- **Push `v*` tags in ascending version order.** The `image` job of `publish.yml` derives the image
+  tags `<version>`, `<major>.<minor>` and `<major>` (only the version for a prerelease) from the git
+  tag, and `latest` moves with every run, so pushing an older tag after a newer one repoints
+  `latest`, `0.9` and `0` at the older image (npm refuses the older version outright, so only GHCR
+  is affected). Recover by re-running the newer tag's workflow run, which re-pushes the moving tags.
 - After the release, `sync-dev.yml` merges `main` back into `dev`.
 
 ### Commits
@@ -119,10 +123,13 @@ rules in this file take precedence for anything specific to this repository.
     - `publish` installs with `--ignore-scripts`, without the npm cache, in the `npm` environment
       (add required reviewers to that environment so each publish needs approval), and runs
       `npm publish --provenance --access public --ignore-scripts`.
-    - `docker` also needs `publish`, so it runs only after the `npm` environment's approval: it
-      builds the `Dockerfile` and pushes the image to `ghcr.io/<owner>/<repo>` with the tags
-      described under Releases. `src/__tests__/workflows.test.ts` checks that every job holding a
-      publish credential waits for that approval.
+    - `image` also needs `publish`, so it runs only after the `npm` environment's approval: it
+      builds the `Containerfile` with the runner's Podman (no third-party actions), pushes the image
+      to `ghcr.io/<owner>/<repo>` with the tags described under Releases, and attests its build
+      provenance with `actions/attest-build-provenance`, which reads the registry credentials only
+      from `~/.docker/config.json` (`podman login` writes them there through `REGISTRY_AUTH_FILE`).
+      `src/__tests__/workflows.test.ts` checks that every job holding a publish credential waits for
+      that approval.
 - `gh-pages.yml` builds the TypeDoc documentation and deploys it to GitHub Pages on every push to
   `main`.
 - `sync-dev.yml` runs on every push to `main`: it merges `main` into `dev` server-side through the
@@ -131,39 +138,52 @@ rules in this file take precedence for anything specific to this repository.
   CI run race the merge and fail); `main` was already tested on `dev`. On conflicts the workflow
   fails, and `main` has to be merged into `dev` locally.
 - In workflows, reference the official `actions/*` actions by version tag (e.g.
-  `actions/checkout@v7`) and third-party actions (`codecov/*`, `docker/*`) by full commit SHA with a
-  version comment (e.g. `codecov/codecov-action@<sha> # v7.1.1`). Install with
-  `npm ci --ignore-scripts`, and set `persist-credentials: false` on checkouts.
+  `actions/checkout@v7`) and third-party actions (`codecov/*`) by full commit SHA with a version
+  comment (e.g. `codecov/codecov-action@<sha> # v7.1.1`). Install with `npm ci --ignore-scripts`,
+  and set `persist-credentials: false` on checkouts.
 
 ## Checks
 
 ### Before committing changes to `src/`, `package.json`, or the tsconfigs
 
 Run `npm run check:exports`. It builds the package, then fails when an export target is missing from
-`dist/` or the entry point cannot be imported by package name. Tests and typecheck can't catch this,
-since they use `src/` directly; CI runs the check too (`tests.yml` and `publish.yml`).
+`dist/` or the entry point cannot be imported by package name. It also compiles the consumer
+fixtures in `type-tests/` against the built declarations: `serverLocals.ts` declares `ServerLocals`
+keys by declaration merging through the package name, as the README shows. They stay out of `src/`,
+so their augmentation does not reach the project's own type tests. Tests and typecheck can't catch
+this, since they use `src/` directly; CI runs the check too (`tests.yml` and `publish.yml`).
 
 ### Before merging or pushing
 
 - **Run the checks**: `npm run lint`, `npm run typecheck`, `npm run doc`, and
   `npm run test:coverage`. The coverage run executes the whole test suite and fails below 100% line,
   branch, and function coverage of `src/` (excluding `src/__tests__`), so every new path needs a
-  test. Node only reports the modules a test loads, so `src/__tests__/modules.test.ts` imports every
-  module under `src/` except `src/start.ts` (importing it would start the server and exit): a module
-  no other test covers fails the run.
+  test. Do not skip coverage with comments: cover a defensive branch with a test of its observable
+  result (as `health.test.ts` does for a failing `memoryUsage()`), or remove the branch if it cannot
+  be reached. Node's runner reads only `/* node:coverage ignore next N */` and
+  `/* node:coverage disable */`/`enable`, and silently ignores the `v8`, `c8`, and `istanbul` forms.
+  Should an exception be unavoidable, use the `node:coverage` form on the fewest lines, with a
+  comment giving the reason. Node only reports the modules a test loads, so
+  `src/__tests__/modules.test.ts` imports every module under `src/` except `src/start.ts` (importing
+  it would start the server and exit): a module no other test covers fails the run.
 - **Update tests** — if the change adds, removes, or modifies user-visible features, add or update
   tests in `src/__tests__/` to cover the new behavior.
 - **Update documentation** — for the same kind of change, update `README.md` (feature descriptions,
   routes, environment variables, usage examples, project structure), the route schemas in
   `src/defaults/routeSchemas.ts` when a route changes, the JSDoc, the Module Conventions below when
-  one of their rules changes, and add an entry under `[Unreleased]` in `CHANGELOG.md`.
+  one of their rules changes, and add an entry under `[Unreleased]` in `CHANGELOG.md`. Each kind of
+  documentation has one job: the JSDoc holds the exact API behavior, `README.md` is the user guide,
+  `src/views/README.md` describes the views and their context, this file holds the implementation
+  rules and the project process, and `CHANGELOG.md` records the changes. Update the JSDoc and the
+  README for a behavior change; don't copy their rules into this file.
 
 ## Cross-Platform
 
-The tests run on Linux and Windows in CI (`tests.yml`), not on macOS, whose hosted runners lack
-capacity. In `package.json` scripts, quote globs with escaped double quotes (`\"src/**/*.test.ts\"`,
-not single quotes, which `cmd.exe` passes through literally). Instead of POSIX-only commands
-(`rm -rf`, `mkdir -p`), use Node built-ins via `node -e` with single-quoted JS strings (e.g.
+The tests run on Linux and Windows in CI (`tests.yml`). Don't add a macOS leg back: GitHub's hosted
+macOS runners lack capacity, so the job waited in the queue and failed the workflow most of the
+time. In `package.json` scripts, quote globs with escaped double quotes (`\"src/**/*.test.ts\"`, not
+single quotes, which `cmd.exe` passes through literally). Instead of POSIX-only commands (`rm -rf`,
+`mkdir -p`), use Node built-ins via `node -e` with single-quoted JS strings (e.g.
 `node -e \"fs.rmSync('dist', { recursive: true, force: true })\"`) rather than adding a package. In
 code and tests, build paths with `node:path` and temporary folders with `os.tmpdir()`.
 
@@ -220,16 +240,14 @@ The rules below must not change by accident:
     - With `verifyToken`, it registers `createAuthHook(verifyToken)` as an `onRequest` hook. Without
       it, an `onRoute` hook throws for any route that sets `config.auth`, plugin routes included, so
       `ready()` and `listen()` reject instead of serving a protected route unchecked.
-    - `authPaths` sets `config.auth` on the routes whose URL (as registered, not the request path)
-      equals an entry, or starts with an entry ending in `*` before its `*` (`/api/*` also matches
-      `/api`: a plugin's `/` route under that prefix gets one `onRoute` call, for `/api`, and its
-      `/api/` twin shares those options), in any letter case when Fastify's router is
-      case-insensitive (`routerOptions.caseSensitive`, then `caseSensitive`, is `false`). Its
-      `onRoute` hook is added before the plugins load and before the missing-verifier hook, so
-      plugin routes, the OpenAPI `transform` and that check all see the mark. It throws for an entry
-      that does not start with `/` or holds `*` before its end, and an `onReady` hook rejects
-      `ready()` for an entry that matched no route, else logs the protected URLs at `info`. No
-      globs: keep the two forms.
+    - `authPaths` (its matching rules are in the JSDoc of `ServerOptions.authPaths`) is applied by
+      an `onRoute` hook that sets `config.auth`. The hook is added before the plugins load and
+      before the missing-verifier hook, so plugin routes, the OpenAPI `transform` and that check all
+      see the mark. `/api/*` also matches `/api` because a plugin's `/` route under that prefix gets
+      one `onRoute` call, for `/api`, and its `/api/` twin shares those options. The letter case
+      follows `routerOptions.caseSensitive`, then the deprecated top-level `caseSensitive`. An
+      `onReady` hook rejects `ready()` for an entry that matched no route, else logs the protected
+      URLs at `info`. No globs: keep the two forms.
     - It caps the server's connections at `maxConnections` (default `10000`), so idle sockets cannot
       use up the file descriptors. It throws a `RangeError` for a value that is neither an integer
       from 1 nor `Infinity`: Node would drop every connection for `0` or a negative number and set
@@ -301,15 +319,16 @@ The rules below must not change by accident:
       from the body (the `/health` check items list every `HealthCheckResult` field, and
       `observedValue` has no type). Object schemas are built with `objectSchema<T>()`, which fails
       the typecheck when their `properties` or `required` differ from the type `T`, so the type and
-      its schema change together; `HealthStatus` is derived from `HEALTH_STATUSES`. The `Error`
-      schema is Boom's payload (`statusCode`, `error`, `message`). `shareSchemas` moves the schemas
-      the routes repeat to `components.schemas`, only where they are equal. `defaultPlugins()` and
-      `defaultRoutes()` hand out `structuredClone()` copies of these module-level schemas, so a
-      caller changing the options it got back cannot change other servers. The `transform` gives the
-      operations of the routes that set `config.auth` (the same test as the auth hook) a `401` and
-      the `bearerAuth` security requirement (`components.securitySchemes.bearerAuth`, an HTTP
-      `bearer` scheme, is always present); the document has no global `security`. `openapi.test.ts`
-      checks that every documented operation answers a documented status.
+      its schema change together; `HEALTH_STATUSES` gives the schema `enum` and the worst status,
+      and a type test keeps it equal to `HealthStatus`. The `Error` schema is Boom's payload
+      (`statusCode`, `error`, `message`). `shareSchemas` moves the schemas the routes repeat to
+      `components.schemas`, only where they are equal. `defaultPlugins()` and `defaultRoutes()` hand
+      out `structuredClone()` copies of these module-level schemas, so a caller changing the options
+      it got back cannot change other servers. The `transform` gives the operations of the routes
+      that set `config.auth` (the same test as the auth hook) a `401` and the `bearerAuth` security
+      requirement (`components.securitySchemes.bearerAuth`, an HTTP `bearer` scheme, is always
+      present); the document has no global `security`. `openapi.test.ts` checks that every
+      documented operation answers a documented status.
 - `createAuthHook(verifyToken)` calls the verifier directly; there is no `verifyToken` decorator. It
   checks only the routes whose `request.routeOptions.config.auth` is set (the `FastifyContextConfig`
   augmentation in `src/types.ts`), so requests without a route (404s) are not checked, and the
@@ -323,20 +342,16 @@ The rules below must not change by accident:
   instead of `401`). A rejected request answers 401 with an RFC 6750 challenge set on the Boom
   error, without a realm: `Bearer` without bearer credentials, `Bearer error="invalid_token"` when a
   token was rejected.
-- `createOidcVerifier({ issuer, audience, nodeEnv?, logger? })`: provider-neutral, so no Keycloak
-  URL layout. It reads `<issuer>/.well-known/openid-configuration` on the first verification (one
-  shared request), requests its key set through the same `fetch` wrapper (jose's `customFetch`),
-  which refuses any request to the provider for 10 seconds after a failure (the cached keys keep
-  verifying meanwhile), requires its `issuer` to equal the option and its `jwks_uri` to use `https:`
-  or the issuer's scheme, and verifies with that key set. The `issuer` is compared exactly as given
-  (Auth0's has a trailing slash). It accepts the asymmetric algorithms only, requires `exp` and
-  `iat`, refuses a header `typ` other than `at+jwt`/`JWT` and a `typ` claim other than `Bearer`
-  (Keycloak), and returns the JWT payload as the claims, `undefined` on any failure. It throws for
-  an issuer that is not `http:`/`https:` or holds credentials, a query or a fragment (`?` or `#` in
-  the string), and for an `http:` issuer when `nodeEnv` (`resolveNodeEnv()`) is `production`; tests
-  pass `nodeEnv` rather than rely on `NODE_ENV`. `clockTolerance` is 5 seconds. With `logger`,
-  `jose` errors whose code is in `TOKEN_ERRORS` (the token was rejected) log at `debug`, anything
-  else (discovery, JWKS fetch or key set failures) at `warn`; never log the token.
+- `createOidcVerifier({ issuer, audience, nodeEnv?, logger? })` (its behavior is in its JSDoc and
+  that of `OidcVerifierOptions`): provider-neutral, so no Keycloak URL layout. It reads
+  `<issuer>/.well-known/openid-configuration` on the first verification (one shared request), and
+  requests its key set through the same `fetch` wrapper (jose's `customFetch`), which refuses any
+  request to the provider for 10 seconds after a failure. The document's `jwks_uri` must use
+  `https:` or the issuer's scheme. The issuer check looks for `?` and `#` in the string, not in
+  `url.search` and `url.hash`, which drop an empty query or fragment. Tests pass `nodeEnv` rather
+  than rely on `NODE_ENV`. With `logger`, `jose` errors whose code is in `TOKEN_ERRORS` (the token
+  was rejected) log at `debug`, anything else (discovery, JWKS fetch or key set failures) at `warn`;
+  never log the token.
 - `src/start.ts`: shutdown goes through the `shutdown` option of `main()`, which closes the server
   once, flushes the logs, then exits; don't add `process.on("SIGINT" | "SIGTERM")` handlers next to
   it.
@@ -354,17 +369,21 @@ The rules below must not change by accident:
   socket can call `createServer()`, `await server.ready()`, and `server.inject()` instead.
 - Read JSON bodies with `readJson(res, guard)` from `helpers.ts` instead of casting `res.json()`:
   the guards (`isErrorBody`, `isMessageBody`, `isHealthBody`, or one built with `shape()`) check the
-  body at run time.
+  body at run time. A test that only compares the whole body with an exact value
+  (`deepEqual(await res.json(), { … })`) needs no guard; one that reads fields of the body, or
+  asserts less than all of it, does.
 - Shared test helpers live in `src/__tests__/helpers.ts`; reuse them instead of redefining them per
-  file: `startServer()` resolves once the server listens (never sleep instead), and `withNodeEnv()`
-  runs a function with `NODE_ENV` set or unset, then restores it.
+  file: `startServer()` resolves once the server listens (never sleep instead), `testLocals()`
+  returns a new `locals` with the test package metadata (write a fixture of your own only when the
+  test is about other metadata), and `withNodeEnv()` runs a function with `NODE_ENV` set or unset,
+  then restores it.
 - To assert log output, call `captureLogs(records, lowestLevel)` from `helpers.ts`, which configures
   LogTape with a memory sink, give the server a `getLogger([...])` logger, read a record's text with
   `messageOf()`, and call `reset()` of `@logtape/logtape` after the suite. The lines then go through
   the `@logtape/fastify` adapter as in production; don't stub `FastifyBaseLogger` or mock logger
   methods.
 - Tests import source files from `src/` directly; they do not test compiled output from `dist/` (the
-  `check:exports` script covers the built entry point).
+  `check:exports` script covers the built entry point and the `type-tests/` consumer fixtures).
 - To test `defaultPlugins()` against other files, pass a temporary `baseDir` (`mkdtempSync`) with
   its own `src/public/` or `src/views/`, as `staticFiles.test.ts` does.
 - Type-level assertions use `Assert` and `Equal` from `@darthcav/ts-utils/type-testing`, declared as

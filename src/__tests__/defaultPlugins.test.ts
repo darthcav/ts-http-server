@@ -8,12 +8,10 @@ import { getDummyLogger } from "@darthcav/ts-utils"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
 import { createServer } from "../server.ts"
-import { sharesObject, withNodeEnv } from "./helpers.ts"
+import { sharesObject, testLocals, withNodeEnv } from "./helpers.ts"
 
 suite("defaultPlugins", () => {
-    const locals = {
-        pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
-    }
+    const locals = testLocals()
 
     test("returns all plugins using default baseDir", () => {
         const plugins = defaultPlugins({ locals, docs: true })

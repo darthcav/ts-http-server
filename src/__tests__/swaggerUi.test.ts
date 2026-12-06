@@ -5,7 +5,7 @@ import { isString } from "@darthcav/ts-utils/core"
 import type { FastifyInstance } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
-import { getRaw, readJson, shape, startServer } from "./helpers.ts"
+import { getRaw, readJson, shape, startServer, testLocals } from "./helpers.ts"
 
 /** The fields of the OpenAPI document the tests read. */
 const isOpenApiBody = shape<{ openapi: string }>({ openapi: isString })
@@ -22,9 +22,7 @@ const isOpenApiBody = shape<{ openapi: string }>({ openapi: isString })
 suite("Swagger UI [HTTP]", () => {
     const testLogger = getDummyLogger()
 
-    const locals = {
-        pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
-    }
+    const locals = testLocals()
 
     let base: string
     let port: number

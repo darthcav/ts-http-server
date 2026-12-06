@@ -3,13 +3,13 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { suite, test } from "node:test"
 
-suite("Dockerfile", () => {
-    const dockerfile = readFileSync(
-        join(import.meta.dirname, "..", "..", "Dockerfile"),
+suite("Containerfile", () => {
+    const containerfile = readFileSync(
+        join(import.meta.dirname, "..", "..", "Containerfile"),
         "utf8",
     )
     // The runtime stage: everything after the last FROM.
-    const runtime = dockerfile.slice(dockerfile.lastIndexOf("\nFROM "))
+    const runtime = containerfile.slice(containerfile.lastIndexOf("\nFROM "))
 
     test("the runtime stage sets NODE_ENV=production", () => {
         ok(/^ENV NODE_ENV=production$/m.test(runtime))
@@ -19,25 +19,25 @@ suite("Dockerfile", () => {
         ok(/^ENV HOST=0\.0\.0\.0$/m.test(runtime))
     })
 
-    test("the base image is pinned by digest", () => {
+    test("the base image is fully qualified and pinned by digest", () => {
         ok(
-            /^FROM node:\d+-alpine@sha256:[0-9a-f]{64} AS node-base$/m.test(
-                dockerfile,
+            /^FROM docker\.io\/library\/node:\d+-alpine@sha256:[0-9a-f]{64} AS node-base$/m.test(
+                containerfile,
             ),
         )
-        ok(/^ARG BUILD_IMAGE=node-base$/m.test(dockerfile))
+        ok(/^ARG BUILD_IMAGE=node-base$/m.test(containerfile))
     })
 
-    test("the runtime stage has a HEALTHCHECK on /health", () => {
-        ok(/^HEALTHCHECK [^\n]*\\\n\s+CMD \[[^\n]*\/health/m.test(runtime))
+    test("has no HEALTHCHECK, which the OCI image format would drop", () => {
+        ok(!/^HEALTHCHECK /m.test(containerfile))
     })
 
     test("the app files are copied with their owner, without a chown layer", () => {
         ok(/^COPY --from=build --chown=/m.test(runtime))
-        ok(!/chown -R/.test(dockerfile))
+        ok(!/chown -R/.test(containerfile))
     })
 
     test("the image does not ship .env.example", () => {
-        ok(!dockerfile.includes(".env.example"))
+        ok(!containerfile.includes(".env.example"))
     })
 })

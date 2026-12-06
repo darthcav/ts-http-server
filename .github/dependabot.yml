@@ -5,7 +5,14 @@ updates:
     schedule:
       interval: monthly
     target-branch: dev
+    # Minor and patch updates come in one PR per dependency type; a major
+    # update keeps a PR of its own, since it usually needs changes.
     groups:
+      production-dependencies:
+        dependency-type: production
+        update-types:
+          - minor
+          - patch
       dev-dependencies:
         dependency-type: development
         update-types:

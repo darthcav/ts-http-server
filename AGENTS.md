@@ -85,9 +85,11 @@ rules in this file take precedence for anything specific to this repository.
 - **`main`** - production branch, kept in sync with published npm releases and container images. Do
   not commit directly; it only moves via a release merge from `dev` (see Releases below).
 - **`dev`** - default working branch. Day-to-day commits, PRs, and Dependabot updates
-  (`.github/dependabot.yml` targets `dev`, `interval: monthly`) land here first. Dependabot alerts
-  are on, so an advisory against a dependency is reported at once; Dependabot security updates stay
-  off, because their PRs always target the default branch, `main`, which takes only release merges.
+  (`.github/dependabot.yml` targets `dev`, `interval: monthly`) land here first. The npm minor and
+  patch updates come in two groups, `production-dependencies` and `dev-dependencies`; a major
+  update, and `bootstrap`, get a PR of their own. Dependabot alerts are on, so an advisory against a
+  dependency is reported at once; Dependabot security updates stay off, because their PRs always
+  target the default branch, `main`, which takes only release merges.
 - **Always create a branch** before changing existing functionality: `feature/<feature-name>` for
   new features, `fix/<issue-description>` for bug fixes. These branches PR into `dev`.
 

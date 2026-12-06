@@ -542,6 +542,8 @@ incompatibly: read **Breaking changes** before upgrading.
   image (the Alpine packages, Node.js and the npm packages), written by Syft and attested with
   `actions/attest`, and fails if the tags of a release were pushed with different digests, since the
   attestations name one
+- `dependabot.yml`: the minor and patch updates of the runtime dependencies come in one
+  `production-dependencies` PR, like the dev dependencies; a major update keeps a PR of its own
 - `tests.yml` and `gh-pages.yml` can be run by hand (`workflow_dispatch`): CI on any branch, and a
   redeploy of the docs of `main`
 - `sync-dev.yml`: merges `main` into `dev` through the GitHub merges API instead of opening and

@@ -13,8 +13,8 @@ rules in this file take precedence for anything specific to this repository.
   `npm run lint:fix`.
 - Generate the API docs with `npm run doc`.
 - Run the server with `npm start`, which runs `src/start.ts` directly, not `dist/`. `.env.example`
-  lists the environment variables it reads, and the Configuration section of `README.md` documents
-  them.
+  lists the environment variables it reads for local development (`NODE_ENV` empty, so the
+  development defaults), and the Configuration section of `README.md` documents them.
 - Run the tests with `npm test`, coverage with `npm run test:coverage` (LCOV output:
   `npm run test:coverage:lcov`). Only `npm start` loads `.env.local` when it exists
   (`--env-file-if-exists`); it is optional. The test scripts don't, so they run as in CI, whatever
@@ -27,10 +27,10 @@ rules in this file take precedence for anything specific to this repository.
   dependency, so the package and the container image ship it without the dependency. After updating
   `bootstrap` (Dependabot opens a PR of its own for it), run `npm run vendor` and commit the copy:
   `src/__tests__/vendor.test.ts` fails until the copy matches the installed package.
-- `.env.example` sets `NODE_OPTIONS="--no-warnings …"`, which hides the deprecation warnings of
-  Node.js and Fastify from `npm start` only. A `DEP…` or `FSTDEP…` warning in the test output is
-  fixed, or asserted by the test that causes it on purpose (as the `caseSensitive` test of
-  `auth.test.ts` does for `FSTDEP022`).
+- Deprecation warnings stay visible: `.env.example` and the package scripts don't set
+  `--no-warnings`. A `DEP…` or `FSTDEP…` warning in the output of the tests or `npm start` is fixed,
+  or asserted by the test that causes it on purpose (as the `caseSensitive` test of `auth.test.ts`
+  does for `FSTDEP022`).
 
 ## Architecture
 

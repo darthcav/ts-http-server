@@ -300,6 +300,12 @@ incompatibly: read **Breaking changes** before upgrading.
 - `npm start` loads `.env.local` only when it exists (`--env-file-if-exists`), so the file is
   optional. The test scripts no longer load it, so they run as in CI: the `NODE_OPTIONS` of
   `.env.example` (`--no-warnings`) hid the deprecation warnings of the test run
+- `.env.example` is an example for local development: `NODE_ENV` is empty, so the development
+  defaults apply, instead of `production`, which turned `/docs` off and refused an `http:`
+  `OIDC_ISSUER` such as a local Keycloak. `NODE_OPTIONS` is a commented-out example without
+  `--no-warnings`, so `npm start` shows the deprecation warnings of Node.js and Fastify. Comments
+  explain `HOST` in a container's env file and `NODE_ENV`, and the README's Configuration section
+  documents `NODE_OPTIONS`
 - `npm run test:coverage` and `npm run test:coverage:lcov` leave `src/__tests__` out of the report
   and fail below 100% line, branch, and function coverage
 - The container image installs only the production dependencies

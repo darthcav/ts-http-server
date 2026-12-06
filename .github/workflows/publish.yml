@@ -71,37 +71,71 @@ jobs:
 
   # Needs publish, so the image is pushed only once the npm environment's
   # approval has been given, never on the tag push alone.
-  docker:
+  image:
     needs: [verify, publish]
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    name: Build and push the Docker image to GHCR
+    name: Build and push the container image to GHCR
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      # Built before the registry login, so the build never sees the token.
+      # The tags follow semver: the version, then, unless it is a
+      # prerelease, major.minor, major and latest.
+      - name: Build the image with Podman
+        id: build
+        run: |
+          podman --version
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          VERSION="${GITHUB_REF_NAME#v}"
+          TAGS=("$VERSION")
+          if [[ "$VERSION" != *-* ]]; then
+            MAJOR="${VERSION%%.*}"
+            MINOR="${VERSION#*.}"
+            MINOR="${MINOR%%.*}"
+            TAGS+=("$MAJOR.$MINOR" "$MAJOR" "latest")
+          fi
+          podman build \
+            --label "org.opencontainers.image.title=${GITHUB_REPOSITORY#*/}" \
+            --label "org.opencontainers.image.description=$(jq -r .description package.json)" \
+            --label "org.opencontainers.image.licenses=$(jq -r .license package.json)" \
+            --label "org.opencontainers.image.url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --tag "$IMAGE:$VERSION" \
+            .
+          for TAG in "${TAGS[@]:1}"; do
+            podman tag "$IMAGE:$VERSION" "$IMAGE:$TAG"
+          done
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+          echo "tags=${TAGS[*]}" >> "$GITHUB_OUTPUT"
+      # The credentials go to ~/.docker/config.json (the format of Podman's
+      # auth file), the only file the attestation step reads them from.
+      - name: Push the image to GHCR
+        id: push
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+          TAGS: ${{ steps.build.outputs.tags }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          export REGISTRY_AUTH_FILE="$HOME/.docker/config.json"
+          mkdir -p "$(dirname "$REGISTRY_AUTH_FILE")"
+          printf '%s' "$REGISTRY_TOKEN" | podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for TAG in $TAGS; do
+            podman push --digestfile "$RUNNER_TEMP/digest" "$IMAGE:$TAG"
+          done
+          echo "digest=$(cat "$RUNNER_TEMP/digest")" >> "$GITHUB_OUTPUT"
+      - name: Attest the build provenance
+        uses: actions/attest-build-provenance@v4
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Extract metadata
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ghcr.io/${{ github.repository }}
-          tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
-      - name: Build and push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+          subject-name: ${{ steps.build.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true

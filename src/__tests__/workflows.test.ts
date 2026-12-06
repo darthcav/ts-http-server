@@ -320,3 +320,22 @@ suite("publish.yml", () => {
         deepEqual(build?.env, { TAGS: output("image-tags") })
     })
 })
+
+suite("tests.yml", () => {
+    const { jobs } = readWorkflow("tests.yml")
+
+    test("the image job runs the health command of the README", () => {
+        const readme = readFileSync(
+            join(import.meta.dirname, "..", "..", "README.md"),
+            "utf8",
+        )
+        const quoted = /--health-cmd "((?:[^"\\]|\\.)*)"/.exec(readme)?.[1]
+        ok(quoted, "the README shows a --health-cmd")
+        const start = jobs["image"]?.steps?.find((step) =>
+            step.run?.includes("--health-cmd"),
+        )
+        deepEqual(start?.env, {
+            HEALTH_CMD: quoted.replaceAll(/\\(.)/g, "$1"),
+        })
+    })
+})

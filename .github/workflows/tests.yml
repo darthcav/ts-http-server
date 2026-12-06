@@ -78,3 +78,45 @@ jobs:
         with:
           files: ./coverage/lcov.info
           token: ${{ secrets.CODECOV_TOKEN }}
+  # Builds the image and starts it, without pushing it: the Containerfile tests
+  # read only its text, and the release builds it only after npm publishes.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    name: Building and smoke-testing the container image
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the image with Podman
+        run: |
+          podman --version
+          podman build --tag localhost/ts-http-server:ci .
+      # The health command of the README (workflows.test.ts keeps them equal).
+      # podman healthcheck run runs it once, without the systemd timers that
+      # schedule it otherwise.
+      - name: Start the container and wait until it is healthy
+        env:
+          HEALTH_CMD: 'node -e "fetch(''http://localhost:'' + process.env.CONTAINER_EXPOSE_PORT + ''/health'').then((res) => process.exit(res.ok ? 0 : 1), () => process.exit(1))"'
+        run: |
+          podman run --detach --name ts-http-server --publish 8888:8888 \
+            --health-cmd "$HEALTH_CMD" localhost/ts-http-server:ci
+          for _ in $(seq 30); do
+            if podman healthcheck run ts-http-server; then
+              break
+            fi
+            sleep 1
+          done
+          podman healthcheck run ts-http-server
+      # From outside the container: the published port reaches the server.
+      - name: Request /health and check the user
+        run: |
+          curl --fail --silent --show-error http://localhost:8888/health
+          echo
+          if [[ "$(podman exec ts-http-server id -u)" == 0 ]]; then
+            echo "::error::The server runs as root."
+            exit 1
+          fi
+      - name: Show the log of the container
+        if: failure()
+        run: podman logs ts-http-server || true

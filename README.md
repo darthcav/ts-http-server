@@ -592,8 +592,8 @@ a health check fails. Each check appears in the access log. The command requests
 needs a `HOST` that includes the loopback interface (`0.0.0.0`, `::`, or `localhost`), and the port
 the server listens on (`CONTAINER_EXPOSE_PORT`). Podman schedules the check with systemd timers; on
 a host without systemd, run it with `podman healthcheck run <container>`. The [Quadlet](#quadlet)
-unit below sets the same check. Orchestrators such as Kubernetes use their own probes: point an HTTP
-probe at `/health`.
+unit below sets the same check, and CI runs this command against every build of the image.
+Orchestrators such as Kubernetes use their own probes: point an HTTP probe at `/health`.
 
 ### Quadlet
 

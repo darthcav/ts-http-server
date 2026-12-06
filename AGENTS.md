@@ -70,9 +70,11 @@ rules in this file take precedence for anything specific to this repository.
   folder is unrelated: it is the TypeDoc output.
 - The container image is built with Podman from the `Containerfile`, in the OCI format (Podman's
   default). That format has no health check, so the `Containerfile` has no `HEALTHCHECK`
-  (`containerfile.test.ts` checks it): the README gives the run-time health check instead. It
-  installs with `npm ci --omit=dev --ignore-scripts` and runs `src/start.ts` directly, so code under
-  `src/` (except `src/__tests__`) may use dev dependencies only through `import type`.
+  (`containerfile.test.ts` checks it): the README gives the run-time health check instead, and the
+  `image` job of `tests.yml` runs that command against the built image (`workflows.test.ts` keeps
+  the two equal). It installs with `npm ci --omit=dev --ignore-scripts` and runs `src/start.ts`
+  directly, so code under `src/` (except `src/__tests__`) may use dev dependencies only through
+  `import type`.
 - Adding public API: export it by name from `src/index.ts`, with complete JSDoc, and document it in
   `README.md`.
 
@@ -124,8 +126,10 @@ rules in this file take precedence for anything specific to this repository.
 
 - `tests.yml` runs on pushes to `dev` and on every PR: lint, actionlint (the workflows), typecheck,
   `npm run doc`, and `npm run check:exports` on Linux; the tests with coverage on Linux, uploaded to
-  Codecov; and the tests on Windows (no macOS: its runners lack capacity). Linux runs the tests
-  once, in the coverage job.
+  Codecov; the tests on Windows (no macOS: its runners lack capacity); and an `image` job that
+  builds the `Containerfile` with Podman, without pushing it, starts the container with the README's
+  health command until it is healthy, requests `/health` through the published port, and checks the
+  server doesn't run as root. Linux runs the tests once, in the coverage job.
 - `publish.yml` runs on `v*` tags. Its `verify` job runs without any publish token: it fails unless
   the tag equals `v` + the `package.json` version and points to a commit on `main`, then runs the
   checks of the lint job of `tests.yml` (lint, typecheck, `npm run doc`, `npm run check:exports`;

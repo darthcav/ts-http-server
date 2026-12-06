@@ -517,6 +517,10 @@ incompatibly: read **Breaking changes** before upgrading.
   it is the highest stable version they cover: an older release no longer repoints them, whichever
   run finishes last. A prerelease is published with the `next` dist-tag and an older version with
   `latest-<major>`, which npm 11 requires (it refused both without `--tag`)
+- `tests.yml`: an `image` job builds the container image with Podman on every pull request and push
+  to `dev`, without pushing it, starts it with the README's health command until it is healthy,
+  requests `/health` through the published port, and checks that the server doesn't run as root. A
+  broken base image, `npm ci`, copy path or entrypoint now fails CI, not the release
 - The workflows are checked: Biome checks the YAML of `.github/` (the workflows and
   `dependabot.yml`), and the lint job of `tests.yml` runs actionlint (expressions, job references,
   action inputs, and the `run:` scripts with shellcheck) from its author's Docker image, pinned by

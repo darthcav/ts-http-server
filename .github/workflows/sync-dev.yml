@@ -9,6 +9,13 @@ on:
 permissions:
   contents: write
 
+# One sync at a time, so two merges into dev never race. A newer push cancels
+# a pending run, which loses nothing: each run merges the tip of main at the
+# time it runs, which holds the commits of the pending run's push.
+concurrency:
+  group: sync-dev
+  cancel-in-progress: false
+
 jobs:
   sync:
     runs-on: ubuntu-latest

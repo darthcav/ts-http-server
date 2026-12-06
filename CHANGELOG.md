@@ -544,7 +544,7 @@ incompatibly: read **Breaking changes** before upgrading.
   attestations name one
 - `sync-dev.yml`: merges `main` into `dev` through the GitHub merges API instead of opening and
   merging a PR, so it no longer needs the "Allow GitHub Actions to create and approve pull requests"
-  setting
+  setting. A `concurrency` group runs one sync at a time, so two merges into `dev` no longer race
 - All workflows: least-privilege permissions, no persisted checkout credentials,
   `npm ci --ignore-scripts`, and third-party actions pinned by commit SHA
 - `tests.yml` cancels the older run of a branch or pull request (`concurrency`), drops the

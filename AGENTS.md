@@ -153,7 +153,9 @@ rules in this file take precedence for anything specific to this repository.
   GitHub merges API so `dev` doesn't drift behind the release commit. It deliberately opens no PR,
   so `tests.yml` doesn't run for the sync (a PR that was merged right away made its `pull_request`
   CI run race the merge and fail); `main` was already tested on `dev`. On conflicts the workflow
-  fails, and `main` has to be merged into `dev` locally.
+  fails, and `main` has to be merged into `dev` locally. Its `concurrency` group runs one sync at a
+  time; a newer push cancels a pending run, which loses nothing, since each run merges the current
+  tip of `main`.
 - In workflows, reference the official `actions/*` actions by version tag (e.g.
   `actions/checkout@v7`) and third-party actions (`codecov/*`) by full commit SHA with a version
   comment (e.g. `codecov/codecov-action@<sha> # v7.1.1`). Install with `npm ci --ignore-scripts`,

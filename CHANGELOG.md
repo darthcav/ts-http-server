@@ -594,6 +594,8 @@ incompatibly: read **Breaking changes** before upgrading.
 - `bootstrap` 5.3.9 added as a dev dependency (vendored; previously loaded from jsDelivr)
 - `asserttt`, `shx`, `picomatch` and `@types/picomatch` removed
 - `fastify-plugin` 6.0.1 added as a dependency (already installed through the `@fastify/*` plugins)
+- `minimatch` 11.0.9 → 11.0.10 in the lockfile (a dependency of `glob`, through `@fastify/static`):
+  fixes GHSA-3924-r96c-gp9w, which affected the container image
 
 ## [0.9.4] - 2026-11-12
 

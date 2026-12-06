@@ -1,6 +1,6 @@
 {
     "name": "@darthcav/ts-http-server",
-    "description": "A TypeScript HTTP server for Node.js >= 26",
+    "description": "A Fastify-based HTTP server library for Node.js >= 26, with a ready-to-run server and container image",
     "version": "1.0.0",
     "author": {
         "name": "darthcav",

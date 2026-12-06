@@ -3,7 +3,9 @@
 [![Node][node-version]][node-url] [![npm][npm-image]][npm-url] ![CI][ci-badge]
 [![Coverage][coverage-badge]][coverage-url]
 
-A TypeScript wrapper HTTP server for Node.js >= 26 based upon [Fastify](https://fastify.dev/).
+A TypeScript library for Node.js >= 26 that builds [Fastify](https://fastify.dev/) servers with
+secure defaults (plugins, routes, error handling, OpenID Connect authentication), and a ready-to-run
+server built with it, also published as a container image.
 
 ## Documentation
 

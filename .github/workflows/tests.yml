@@ -40,18 +40,15 @@ jobs:
       - run: npm run typecheck
       - run: npm run doc
       - run: npm run check:exports
+  # The tests on Linux are the coverage job. No macOS: its hosted runners have
+  # too little capacity, and jobs wait in the queue.
   test:
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        # No macOS: its hosted runners have too little capacity, and jobs wait in the queue.
-        os: [ubuntu-latest, windows-latest]
-    name: Testing with Node.js 26.x on ${{ matrix.os }}
+    name: Testing with Node.js 26.x on windows-latest
     defaults:
       run:
-        # Same shell on every OS, so every step behaves identically.
+        # The shell of Linux, so every step behaves as in the coverage job.
         shell: bash
     steps:
       - uses: actions/checkout@v7
@@ -66,7 +63,7 @@ jobs:
   coverage:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    name: Coverage with Node.js 26.x
+    name: Testing with coverage with Node.js 26.x on ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:

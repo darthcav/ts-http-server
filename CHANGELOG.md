@@ -522,8 +522,10 @@ incompatibly: read **Breaking changes** before upgrading.
   action inputs, and the `run:` scripts with shellcheck) from its author's Docker image, pinned by
   digest. CodeQL's default setup scans the code and the workflows
 - `tests.yml`: the tests run on Ubuntu and Windows (macOS is dropped: its hosted runners lack
-  capacity, so its jobs waited in the queue); the lint job also runs the typecheck, `npm run doc`,
-  and `npm run check:exports`; `.env.example` is no longer copied to `.env.local`
+  capacity, so its jobs waited in the queue); on Ubuntu they run once, in the coverage job, now
+  named `Testing with coverage with Node.js 26.x on ubuntu-latest`, instead of in both that job and
+  the test matrix; the lint job also runs the typecheck, `npm run doc`, and `npm run check:exports`;
+  `.env.example` is no longer copied to `.env.local`
 - `publish.yml`: a `verify` job checks that the tag matches the `package.json` version and is on
   `main`, then runs the checks of `tests.yml` (lint, typecheck, `npm run doc`, the tests with the
   coverage threshold, and `check:exports`) before anything is published. The npm `publish` job runs

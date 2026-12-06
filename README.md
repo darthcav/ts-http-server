@@ -582,18 +582,18 @@ check fails:
 
 ```shell
 podman run --rm -p 8888:8888 \
-  --health-cmd "node -e \"fetch('http://localhost:8888/health').then((res) => process.exit(res.ok ? 0 : 1), () => process.exit(1))\"" \
+  --health-cmd "node -e \"fetch('http://localhost:' + process.env.CONTAINER_EXPOSE_PORT + '/health').then((res) => process.exit(res.ok ? 0 : 1), () => process.exit(1))\"" \
   --health-interval 30s --health-timeout 10s --health-start-period 10s --health-retries 3 \
   ts-http-server
 ```
 
 `podman ps` then shows the container as `healthy`, or `unhealthy` when the server stops answering or
 a health check fails. Each check appears in the access log. The command requests `localhost`, so it
-needs a `HOST` that includes the loopback interface (`0.0.0.0`, `::`, or `localhost`), and asks port
-`8888`: change it in the command when you set `CONTAINER_EXPOSE_PORT`. Podman schedules the check
-with systemd timers; on a host without systemd, run it with `podman healthcheck run <container>`.
-The [Quadlet](#quadlet) unit below sets the same check. Orchestrators such as Kubernetes use their
-own probes: point an HTTP probe at `/health`.
+needs a `HOST` that includes the loopback interface (`0.0.0.0`, `::`, or `localhost`), and the port
+the server listens on (`CONTAINER_EXPOSE_PORT`). Podman schedules the check with systemd timers; on
+a host without systemd, run it with `podman healthcheck run <container>`. The [Quadlet](#quadlet)
+unit below sets the same check. Orchestrators such as Kubernetes use their own probes: point an HTTP
+probe at `/health`.
 
 ### Quadlet
 
@@ -612,7 +612,7 @@ ContainerName=ts-http-server
 EnvironmentFile=ts-http-server.env
 PublishPort=8888:8888
 # The health check (see "Container health check"); the image has none of its own.
-HealthCmd=node -e "fetch('http://localhost:8888/health').then((res) => process.exit(res.ok ? 0 : 1), () => process.exit(1))"
+HealthCmd=node -e "fetch('http://localhost:' + process.env.CONTAINER_EXPOSE_PORT + '/health').then((res) => process.exit(res.ok ? 0 : 1), () => process.exit(1))"
 HealthInterval=30s
 HealthTimeout=10s
 HealthStartPeriod=10s

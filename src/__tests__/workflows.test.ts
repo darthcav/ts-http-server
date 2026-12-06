@@ -16,19 +16,28 @@ type Job = {
     steps?: Step[]
 }
 
-suite("publish.yml", () => {
-    const publishPath = join(
+/** Reads a workflow of .github/workflows. */
+function readWorkflow(name: string): { jobs: Record<string, Job> } {
+    const path = join(
         import.meta.dirname,
         "..",
         "..",
         ".github",
         "workflows",
-        "publish.yml",
+        name,
     )
-    const workflow = parse(readFileSync(publishPath, "utf8")) as {
-        jobs: Record<string, Job>
-    }
-    const { jobs } = workflow
+    return parse(readFileSync(path, "utf8")) as { jobs: Record<string, Job> }
+}
+
+/** The run: commands of a job, in order. */
+function commands(job: Job | undefined): string[] {
+    return (job?.steps ?? []).flatMap((step) =>
+        step.run === undefined ? [] : [step.run],
+    )
+}
+
+suite("publish.yml", () => {
+    const { jobs } = readWorkflow("publish.yml")
 
     /** Whether the job runs in the npm environment, or after a job that does. */
     function isGated(name: string): boolean {
@@ -56,6 +65,16 @@ suite("publish.yml", () => {
             publishing.filter((name) => !isGated(name)),
             [],
         )
+    })
+
+    test("the verify job runs the checks of tests.yml", () => {
+        const verify = commands(jobs["verify"])
+        const { jobs: tests } = readWorkflow("tests.yml")
+        deepEqual(
+            commands(tests["lint"]).filter((run) => !verify.includes(run)),
+            [],
+        )
+        ok(verify.includes("npm run test:coverage"))
     })
 
     /**

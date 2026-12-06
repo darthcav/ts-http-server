@@ -525,13 +525,14 @@ incompatibly: read **Breaking changes** before upgrading.
   capacity, so its jobs waited in the queue); the lint job also runs the typecheck, `npm run doc`,
   and `npm run check:exports`; `.env.example` is no longer copied to `.env.local`
 - `publish.yml`: a `verify` job checks that the tag matches the `package.json` version and is on
-  `main`, then runs lint, typecheck, tests, and `check:exports` before anything is published. The
-  npm `publish` job runs in the `npm` environment, without the npm cache and with
-  `--ignore-scripts`. The image build moved from `docker-publish.yml` into an `image` job of this
-  workflow, so it waits for `verify` too. It builds, tags and pushes with the runner's Podman
-  instead of `docker/login-action`, `docker/metadata-action` and `docker/build-push-action`, sets
-  the OCI labels and the semver tags (only the version for a prerelease), and attests the build
-  provenance with `actions/attest-build-provenance`, which BuildKit used to add
+  `main`, then runs the checks of `tests.yml` (lint, typecheck, `npm run doc`, the tests with the
+  coverage threshold, and `check:exports`) before anything is published. The npm `publish` job runs
+  in the `npm` environment, without the npm cache and with `--ignore-scripts`. The image build moved
+  from `docker-publish.yml` into an `image` job of this workflow, so it waits for `verify` too. It
+  builds, tags and pushes with the runner's Podman instead of `docker/login-action`,
+  `docker/metadata-action` and `docker/build-push-action`, sets the OCI labels and the semver tags
+  (only the version for a prerelease), and attests the build provenance with
+  `actions/attest-build-provenance`, which BuildKit used to add
 - `sync-dev.yml`: merges `main` into `dev` through the GitHub merges API instead of opening and
   merging a PR, so it no longer needs the "Allow GitHub Actions to create and approve pull requests"
   setting

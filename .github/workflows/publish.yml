@@ -80,9 +80,12 @@ jobs:
         with:
           node-version: 26.x
       - run: npm ci --ignore-scripts
+      # The checks of tests.yml (workflows.test.ts keeps them in step), the tests
+      # with the coverage threshold. No actionlint: GitHub has parsed this file.
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
+      - run: npm run doc
+      - run: npm run test:coverage
       - run: npm run check:exports
 
   publish:

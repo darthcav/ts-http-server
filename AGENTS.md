@@ -126,8 +126,9 @@ rules in this file take precedence for anything specific to this repository.
   `npm run doc`, and `npm run check:exports` on Linux; the tests on Linux and Windows (no macOS: its
   runners lack capacity); and coverage, uploaded to Codecov.
 - `publish.yml` runs on `v*` tags. Its `verify` job runs without any publish token: it fails unless
-  the tag equals `v` + the `package.json` version and points to a commit on `main`, then runs lint,
-  typecheck, tests, and `npm run check:exports`. Two jobs then need it:
+  the tag equals `v` + the `package.json` version and points to a commit on `main`, then runs the
+  checks of the lint job of `tests.yml` (lint, typecheck, `npm run doc`, `npm run check:exports`;
+  `workflows.test.ts` keeps the two in step) and `npm run test:coverage`. Two jobs then need it:
     - `publish` installs with `--ignore-scripts`, without the npm cache, in the `npm` environment
       (add required reviewers to that environment so each publish needs approval), and runs
       `npm publish --provenance --access public --ignore-scripts`.

@@ -58,19 +58,16 @@ rules in this file take precedence for anything specific to this repository.
   `config.host` and `config.port`, inside the `launcher` of `main()` from `@darthcav/ts-utils`. Keep
   `src/start.ts` to that: wiring belongs in `src/app.ts`, which is tested, while `src/start.ts` is
   not. `src/config.ts` is pure: it neither reads `process.env` nor logs. Values that would make the
-  server listen or authenticate other than intended throw, so the server fails closed: a port that
-  is not an integer from 1 to 65535, a `TRUST_PROXY` that is not `true`, `false` (lowercase) or a
-  list of IP addresses and CIDR ranges in standard notation (no aliases, netmasks, zone IDs, `/0`,
-  host bits, or hop counts), an `ENABLE_DOCS` that is not `true` or `false` (lowercase), and only
-  some of `OIDC_ISSUER`, `OIDC_AUDIENCE` and `AUTH_PATHS` (`AppConfig.auth`, which
-  `createAppOptions()` turns into `createOidcVerifier()` and `authPaths`; the issuer and the entries
-  are checked there, not in `readConfig()`). Neither `src/config.ts` nor `src/app.ts` is re-exported
-  from `src/index.ts`; `src/__tests__/index.test.ts` lists the runtime exports, so update it with
-  the public API.
-- Runtime assets live in `src/`: EJS views in `src/views/` (`layout.ejs` wraps `index.ejs` and
-  `_error.ejs`) and static files in `src/public/` (with the vendored Bootstrap CSS). The package
-  publishes `dist/` and `src/` (excluding `src/__tests__`), so `defaultPlugins()` finds them from
-  `dist/` too. The root `public/` folder is unrelated: it is the TypeDoc output.
+  server listen or authenticate other than intended throw, so the server fails closed; the `@throws`
+  of `readConfig()` lists them. `createAppOptions()` turns `AppConfig.auth` into
+  `createOidcVerifier()` and `authPaths`, which check the issuer and the `AUTH_PATHS` entries;
+  `readConfig()` does not. Neither `src/config.ts` nor `src/app.ts` is re-exported from
+  `src/index.ts`; `src/__tests__/index.test.ts` lists the runtime exports, so update it with the
+  public API.
+- Runtime assets live in `src/`: EJS views in `src/views/` (described in its `README.md`) and static
+  files in `src/public/` (with the vendored Bootstrap CSS). The package publishes `dist/` and `src/`
+  (excluding `src/__tests__`), so `defaultPlugins()` finds them from `dist/` too. The root `public/`
+  folder is unrelated: it is the TypeDoc output.
 - The container image is built with Podman from the `Containerfile`, in the OCI format (Podman's
   default). That format has no health check, so the `Containerfile` has no `HEALTHCHECK`
   (`containerfile.test.ts` checks it): the README gives the run-time health check instead. It
@@ -311,11 +308,9 @@ The rules below must not change by accident:
       scoped to `/docs`. `upgrade-insecure-requests` (a Helmet default) stays only when `nodeEnv` is
       `production`, which is expected to run behind TLS; elsewhere it would break the page assets
       over plain HTTP.
-    - The views get `pkg`, the `docs` flag, and `production` as their default context (`index.ejs`
-      links to `/docs/` only when `docs` is on, and shows the Node.js binary path and the working
-      directory only when `production` is off), and render inside `layout.ejs` when the views folder
-      has one. The view data of the routes and the error handler (`header`, `menu_name`, and
-      `status`, `message`, `uri` for errors) is what views of a `baseDir` rely on.
+    - The default view context and the view data of the routes and the error handler, listed in
+      `src/views/README.md`, are what the views of a `baseDir` rely on: change them together with
+      that file.
     - `@fastify/compress` decompresses request bodies only on routes that set `decompress`
       (`globalDecompression: false`), and only `gzip` and `deflate`: `bodyLimit` does not bound the
       inflation work.

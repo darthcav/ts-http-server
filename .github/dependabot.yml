@@ -26,8 +26,9 @@ updates:
         patterns:
           - "*"
 
-  # The base image of the Dockerfile, pinned by digest. Node.js major updates
-  # change the supported runtime (engines, CI), so they are made by hand.
+  # The base image of the Containerfile, pinned by digest (Dependabot's docker
+  # ecosystem reads Containerfiles too). Node.js major updates change the
+  # supported runtime (engines, CI), so they are made by hand.
   - package-ecosystem: docker
     directory: /
     schedule:

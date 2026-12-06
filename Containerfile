@@ -1,8 +1,14 @@
 ##### Base image #####
 # Pinned by digest, so a rebuild gets the same base image; Dependabot updates
-# the digest. The BUILD_IMAGE build argument replaces it for both stages.
+# the digest. Fully qualified, so Podman never has to resolve a short name.
+# The BUILD_IMAGE build argument replaces it for both stages.
+#
+# The image is built in the OCI format, Podman's default, which has no health
+# check: there is no HEALTHCHECK here, so define the check where the container
+# runs (podman run --health-cmd, HealthCmd= of a Quadlet unit, or the probes of
+# an orchestrator). The README shows the command.
 ARG BUILD_IMAGE=node-base
-FROM node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS node-base
+FROM docker.io/library/node:26-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS node-base
 
 ##### Install dependencies #####
 FROM ${BUILD_IMAGE} AS build
@@ -30,8 +36,4 @@ WORKDIR /home/${APP_USER}/app
 COPY --from=build --chown=${APP_USER}:${APP_GROUP} /app/ ./
 USER ${APP_USER}
 EXPOSE ${CONTAINER_EXPOSE_PORT}
-# The image has no curl or wget: Node's fetch asks /health, which answers 503
-# when a health check fails.
-HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
-    CMD ["node", "-e", "fetch('http://localhost:' + process.env.CONTAINER_EXPOSE_PORT + '/health').then((res) => process.exit(res.ok ? 0 : 1), () => process.exit(1))"]
 ENTRYPOINT [ "node", "src/start.ts" ]

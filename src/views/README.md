@@ -21,6 +21,6 @@ Each view also gets `header` (the page title) and `menu_name` (the current entry
 With a `baseDir` whose `views/` folder has no `layout.ejs`, each view renders a whole page.
 
 The pages load only files of `src/public/`: Bootstrap's CSS from `vendor/bootstrap/` (copied by
-`npm run vendor`) and `js/color-mode.js`. That script applies the color mode, which follows the
-system's light or dark mode by default, and runs the navbar's `#color-mode` button: it stays hidden
-without JavaScript and cycles through auto, light, and dark, kept in `localStorage`.
+`npm run vendor`) and `js/color-mode.js`, which applies the color mode and runs the navbar's
+`#color-mode` button. The button stays hidden without JavaScript; the script's header comment
+describes the modes.

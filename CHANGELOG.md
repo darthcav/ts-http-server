@@ -5,6 +5,30 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Breaking changes
+
+- The container image is built and published with Podman instead of Docker. `Dockerfile` is renamed
+  `Containerfile` and `.dockerignore` `.containerignore`: a build that names the file
+  (`docker build -f Dockerfile`) or a tool that looks for `Dockerfile` must use `Containerfile`
+- The image is built in the OCI format (Podman's default) and has no `HEALTHCHECK` any more: the OCI
+  format has no health check. `podman ps` no longer reports the container as `healthy` or
+  `unhealthy` unless the check is defined at run time: pass the `--health-*` options of the README's
+  Container health check section to `podman run`, or use the `HealthCmd=` keys of its Quadlet unit.
+  The tags, labels, entrypoint and environment are unchanged
+- The README's Docker Compose example is replaced by a Podman Quadlet unit
+  (`ts-http-server.container`) that runs the published image as a systemd service
+
+### Changed
+
+- The base image is fully qualified (`docker.io/library/node:26-alpine@sha256:…`), so Podman never
+  resolves a short name; Dependabot still updates its digest
+- `publish.yml`: the `docker` job is renamed `image` and builds, tags and pushes with the runner's
+  Podman instead of `docker/login-action`, `docker/metadata-action` and `docker/build-push-action`.
+  It sets the same OCI labels and semver tags (only the version for a prerelease), and attests the
+  build provenance with `actions/attest-build-provenance`, which BuildKit used to add
+
 ## [1.0.0] - 2026-12-02
 
 The first stable release. Alignment with `@darthcav/ts-utils` (package scripts, CI workflows, agent

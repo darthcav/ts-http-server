@@ -283,9 +283,9 @@ Besides the service metadata, the report shows runtime details: the Node.js vers
 architecture, process ID, `NODE_ENV`, uptime, and memory figures. They help operators, and attackers
 too. To keep them from anonymous clients, protect `/health` (see [Authentication](#authentication)):
 `authPaths: ["/api/*", "/health"]`, or `AUTH_PATHS=/api/*,/health` for the bundled server. Load
-balancer and orchestrator probes then need a token, or get a `401`: the `HEALTHCHECK` of the Docker
-image expects a `2xx`, so run a container whose `/health` is protected with `--no-healthcheck` or a
-`HEALTHCHECK` of your own. The report is sent with `Cache-Control: no-store`, as are `/api/` and
+balancer and orchestrator probes then need a token, or get a `401`, and so does the
+[container health check](#container-health-check), which expects a `2xx`: leave it out, or point it
+at a public route such as `/`. The report is sent with `Cache-Control: no-store`, as are `/api/` and
 every error response of `defaultErrorHandler`, so no cache keeps it.
 
 Each check has 5 seconds to finish; set `healthCheckTimeout` (milliseconds) to change it:
@@ -364,7 +364,7 @@ A request without a bearer token gets `401 Unauthorized` with the RFC 6750 chall
 `WWW-Authenticate: Bearer`, without calling the verifier; a rejected token gets
 `Bearer error="invalid_token"`. Without `verifyToken`, a protected route makes `ready()` and
 `listen()` reject, so it is never served without the check. The bundled server (`npm start` or the
-Docker image) protects the routes of `AUTH_PATHS` with the provider of `OIDC_ISSUER` and
+container image) protects the routes of `AUTH_PATHS` with the provider of `OIDC_ISSUER` and
 `OIDC_AUDIENCE` (see [Configuration](#configuration)), and none without them.
 
 #### OpenID Connect providers
@@ -450,19 +450,19 @@ npm run doc
 
 ## Configuration
 
-`npm start` and the Docker image read these environment variables, listed in `.env.example`
+`npm start` and the container image read these environment variables, listed in `.env.example`
 (`npm start` also loads `.env.local` when it exists):
 
-| Variable                | Default                                     | Description                                                                                                                                                                                    |
-| ----------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `HOST`                  | `localhost` (`0.0.0.0` in the Docker image) | Bind address; an empty value means `localhost`                                                                                                                                                 |
-| `CONTAINER_EXPOSE_PORT` | `8888`                                      | Port the server listens on, an integer from 1 to 65535                                                                                                                                         |
-| `TRUST_PROXY`           | `false`                                     | `true`/`false` (lowercase), or a comma-separated allowlist of IP addresses and CIDR ranges; see note below                                                                                     |
-| `ENABLE_DOCS`           | unset                                       | `true`/`false` (lowercase) to force Swagger UI (`/docs`) on/off; see note below                                                                                                                |
-| `NODE_ENV`              | unset (`production` in the Docker image)    | `production` turns the docs off by default and hides the runtime paths of the home page, and keeps `upgrade-insecure-requests` in the CSP (serve production over HTTPS); reported by `/health` |
-| `OIDC_ISSUER`           | unset                                       | Issuer of the OpenID Connect provider, as in the tokens' `iss` claim (`https:`, or `http:` outside production); see note below                                                                 |
-| `OIDC_AUDIENCE`         | unset                                       | Identifier of this API at the provider, verified as the tokens' `aud` claim                                                                                                                    |
-| `AUTH_PATHS`            | unset                                       | Comma-separated `authPaths` entries: route URLs (`/health`) and prefixes ending in `*` (`/api/*`) that require a bearer token                                                                  |
+| Variable                | Default                                        | Description                                                                                                                                                                                    |
+| ----------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HOST`                  | `localhost` (`0.0.0.0` in the container image) | Bind address; an empty value means `localhost`                                                                                                                                                 |
+| `CONTAINER_EXPOSE_PORT` | `8888`                                         | Port the server listens on, an integer from 1 to 65535                                                                                                                                         |
+| `TRUST_PROXY`           | `false`                                        | `true`/`false` (lowercase), or a comma-separated allowlist of IP addresses and CIDR ranges; see note below                                                                                     |
+| `ENABLE_DOCS`           | unset                                          | `true`/`false` (lowercase) to force Swagger UI (`/docs`) on/off; see note below                                                                                                                |
+| `NODE_ENV`              | unset (`production` in the container image)    | `production` turns the docs off by default and hides the runtime paths of the home page, and keeps `upgrade-insecure-requests` in the CSP (serve production over HTTPS); reported by `/health` |
+| `OIDC_ISSUER`           | unset                                          | Issuer of the OpenID Connect provider, as in the tokens' `iss` claim (`https:`, or `http:` outside production); see note below                                                                 |
+| `OIDC_AUDIENCE`         | unset                                          | Identifier of this API at the provider, verified as the tokens' `aud` claim                                                                                                                    |
+| `AUTH_PATHS`            | unset                                          | Comma-separated `authPaths` entries: route URLs (`/health`) and prefixes ending in `*` (`/api/*`) that require a bearer token                                                                  |
 
 Proxy trust is **disabled by default** so `X-Forwarded-For` (and therefore `request.ip`, used in
 access logs) cannot be spoofed. Enable `TRUST_PROXY` only behind a trusted reverse proxy, preferably
@@ -478,8 +478,8 @@ immediate peer.
 `OIDC_ISSUER`, `OIDC_AUDIENCE`, and `AUTH_PATHS` turn on bearer-token authentication together:
 `OIDC_ISSUER=https://auth.example.com/realms/my-realm`, `OIDC_AUDIENCE=my-api`, and
 `AUTH_PATHS=/api/*,/health` protect `/api/` and `/health` with the tokens of that provider (see
-[Authentication](#authentication)). Protecting `/health` breaks the `HEALTHCHECK` of the Docker
-image, which expects a `2xx`.
+[Authentication](#authentication)). Protecting `/health` breaks the
+[container health check](#container-health-check), which expects a `2xx`.
 
 The server also refuses to start when `TRUST_PROXY` is invalid (see above), when
 `CONTAINER_EXPOSE_PORT` is not an integer from 1 to 65535, when `ENABLE_DOCS` is neither `true` nor
@@ -516,28 +516,30 @@ dist/               # Compiled output (generated)
 public/             # Documentation output (generated)
 ```
 
-## Docker
+## Podman
 
 ### Build
 
 ```shell
-docker build -t ts-http-server .
+podman build -t ts-http-server .
 ```
 
-The image installs only the production dependencies and runs `src/start.ts` directly. On
-`docker stop` (`SIGTERM`), the server closes and the container exits right away.
+`podman build` reads the `Containerfile` (and `.containerignore`) and builds an image in the OCI
+format, Podman's default. The image installs only the production dependencies and runs
+`src/start.ts` directly. On `podman stop` (`SIGTERM`), the server closes and the container exits
+right away.
 
 Available build arguments:
 
-| Argument                | Default     | Description                                                                    |
-| ----------------------- | ----------- | ------------------------------------------------------------------------------ |
-| `BUILD_IMAGE`           | `node-base` | Base image for both stages; `node-base` is `node:26-alpine`, pinned by digest  |
-| `APP_USER`              | `node`      | OS user owning the app folder (`/home/<APP_USER>/app`) and running the process |
-| `APP_GROUP`             | `node`      | OS group owning the app folder                                                 |
-| `CONTAINER_EXPOSE_PORT` | `8888`      | Port exposed by the container                                                  |
+| Argument                | Default     | Description                                                                                     |
+| ----------------------- | ----------- | ----------------------------------------------------------------------------------------------- |
+| `BUILD_IMAGE`           | `node-base` | Base image for both stages; `node-base` is `docker.io/library/node:26-alpine`, pinned by digest |
+| `APP_USER`              | `node`      | OS user owning the app folder (`/home/<APP_USER>/app`) and running the process                  |
+| `APP_GROUP`             | `node`      | OS group owning the app folder                                                                  |
+| `CONTAINER_EXPOSE_PORT` | `8888`      | Port exposed by the container                                                                   |
 
 ```shell
-docker build \
+podman build \
   --build-arg APP_USER=1001 \
   --build-arg APP_GROUP=1001 \
   --build-arg CONTAINER_EXPOSE_PORT=9000 \
@@ -547,7 +549,7 @@ docker build \
 ### Run
 
 ```shell
-docker run --rm -p 8888:8888 ts-http-server
+podman run --rm -p 8888:8888 ts-http-server
 ```
 
 The container reads the environment variables described under [Configuration](#configuration). The
@@ -559,33 +561,77 @@ The image also sets `HOST=0.0.0.0`, since only the ports published with `-p` are
 outside the container. An env file copied from `.env.example` sets `HOST=localhost`, which makes the
 server unreachable from outside the container: leave `HOST` out of it, or set it to `0.0.0.0`.
 
-The image has a `HEALTHCHECK` that requests `/health` every 30 seconds (each request appears in the
-access log), so `docker ps` shows the container as `unhealthy` when the server stops answering or a
-health check fails (`503`). It requests `localhost`, so it needs a `HOST` that includes the loopback
-interface (`0.0.0.0`, `::`, or `localhost`).
+### Container health check
 
-### Docker Compose
+The image has no health check of its own: the OCI image format has no field for one (Podman drops a
+`HEALTHCHECK` instruction when it builds an OCI image), so define it where the container runs. The
+image has no `curl` or `wget`; Node's `fetch` requests `/health`, which answers `503` when a health
+check fails:
 
-```yaml
-services:
-  ts-http-server:
-    image: ghcr.io/darthcav/ts-http-server:latest
-    container_name: ts-http-server
-    restart: unless-stopped
-    env_file:
-      - .env
-    ports:
-      - "8888:8888"
-    logging:
-      driver: local
-    # Override the running user at runtime (must match APP_USER/APP_GROUP used at build time,
-    # or a valid UID:GID on the host). Defaults to the image's built-in node:node.
-    # user: "1001:1001"
+```shell
+podman run --rm -p 8888:8888 \
+  --health-cmd "node -e \"fetch('http://localhost:8888/health').then((res) => process.exit(res.ok ? 0 : 1), () => process.exit(1))\"" \
+  --health-interval 30s --health-timeout 10s --health-start-period 10s --health-retries 3 \
+  ts-http-server
 ```
 
+`podman ps` then shows the container as `healthy`, or `unhealthy` when the server stops answering or
+a health check fails. Each check appears in the access log. The command requests `localhost`, so it
+needs a `HOST` that includes the loopback interface (`0.0.0.0`, `::`, or `localhost`), and asks port
+`8888`: change it in the command when you set `CONTAINER_EXPOSE_PORT`. Podman schedules the check
+with systemd timers; on a host without systemd, run it with `podman healthcheck run <container>`.
+The [Quadlet](#quadlet) unit below sets the same check. Orchestrators such as Kubernetes use their
+own probes: point an HTTP probe at `/health`.
+
+### Quadlet
+
+To run the published image as a systemd service, save this unit as
+`~/.config/containers/systemd/ts-http-server.container` (rootless) or
+`/etc/containers/systemd/ts-http-server.container` (rootful):
+
+```ini
+[Unit]
+Description=ts-http-server
+
+[Container]
+Image=ghcr.io/darthcav/ts-http-server:latest
+ContainerName=ts-http-server
+# Relative to this unit's folder. Leave HOST out of it, or set it to 0.0.0.0.
+EnvironmentFile=ts-http-server.env
+PublishPort=8888:8888
+# The health check (see "Container health check"); the image has none of its own.
+HealthCmd=node -e "fetch('http://localhost:8888/health').then((res) => process.exit(res.ok ? 0 : 1), () => process.exit(1))"
+HealthInterval=30s
+HealthTimeout=10s
+HealthStartPeriod=10s
+HealthRetries=3
+# Override the running user at runtime (must match APP_USER/APP_GROUP used at build time,
+# or a valid UID:GID on the host). Defaults to the image's built-in node:node.
+# User=1001
+# Group=1001
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
+```
+
+Create `ts-http-server.env` next to the unit (from the variables under
+[Configuration](#configuration); the `HOST` caveat above applies), then load and start the service:
+
+```shell
+systemctl --user daemon-reload
+systemctl --user start ts-http-server
+```
+
+Drop `--user` for a rootful unit; a rootless one starts at boot only with
+`loginctl enable-linger <user>`. The unit logs to the journal
+(`journalctl --user -u ts-http-server`).
+
 > **Note:** `APP_USER`/`APP_GROUP` are baked in at build time via `COPY --chown` and `USER`. To
-> override the running user at runtime use the `user:` key in docker-compose, **not** the
-> `environment:` block.
+> override the running user at runtime use the `User=`/`Group=` keys of the unit (or
+> `podman run --user`), **not** the environment.
 
 ## License
 

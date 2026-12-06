@@ -24,7 +24,7 @@ rules in this file take precedence for anything specific to this repository.
   (drop `--test-name-pattern` to run the whole file).
 - Check the built package with `npm run check:exports` (see Checks below).
 - Bootstrap's CSS is vendored in `src/public/vendor/bootstrap/`, copied from the `bootstrap` dev
-  dependency, so the package and the Docker image ship it without the dependency. After updating
+  dependency, so the package and the container image ship it without the dependency. After updating
   `bootstrap` (Dependabot opens a PR of its own for it), run `npm run vendor` and commit the copy:
   `src/__tests__/vendor.test.ts` fails until the copy matches the installed package.
 - `.env.example` sets `NODE_OPTIONS="--no-warnings …"`, which hides the deprecation warnings of
@@ -35,9 +35,9 @@ rules in this file take precedence for anything specific to this repository.
 ## Architecture
 
 - An ESM TypeScript HTTP server library built on Fastify, also run as an application (`npm start`)
-  and published as a Docker image. Source in `src/`, compiled to `dist/`. `src/index.ts` is the only
-  entry point (the `"."` export of `package.json` and the TypeDoc entry point); `README.md` (Usage,
-  Project Structure) documents what it exports.
+  and published as a container image. Source in `src/`, compiled to `dist/`. `src/index.ts` is the
+  only entry point (the `"."` export of `package.json` and the TypeDoc entry point); `README.md`
+  (Usage, Project Structure) documents what it exports.
 - `createServer()` in `src/server.ts` is the composition root: it creates the Fastify instance from
   `defaultFastifyOptions(logger)` merged with the caller's `fastifyOptions` (an option set to
   `undefined` keeps the default), decorates `locals` and any extra decorators, registers
@@ -52,7 +52,7 @@ rules in this file take precedence for anything specific to this repository.
   (`definePlugin`, which creates the plugin entries, is the only public one); `src/types.ts` the
   types several modules share. An option type lives next to its function (e.g. `ServerOptions` in
   `src/server.ts`), and `src/index.ts` re-exports it.
-- `src/start.ts` is the application entry point (`npm start` and the Docker image): it reads the
+- `src/start.ts` is the application entry point (`npm start` and the container image): it reads the
   environment with `readConfig(env)` from `src/config.ts`, builds the server options with
   `createAppOptions(config, logger)` from `src/app.ts`, creates the server, and listens on
   `config.host` and `config.port`, inside the `launcher` of `main()` from `@darthcav/ts-utils`. Keep
@@ -71,9 +71,11 @@ rules in this file take precedence for anything specific to this repository.
   `_error.ejs`) and static files in `src/public/` (with the vendored Bootstrap CSS). The package
   publishes `dist/` and `src/` (excluding `src/__tests__`), so `defaultPlugins()` finds them from
   `dist/` too. The root `public/` folder is unrelated: it is the TypeDoc output.
-- The Docker image installs with `npm ci --omit=dev --ignore-scripts` and runs `src/start.ts`
-  directly, so code under `src/` (except `src/__tests__`) may use dev dependencies only through
-  `import type`.
+- The container image is built with Podman from the `Containerfile`, in the OCI format (Podman's
+  default). That format has no health check, so the `Containerfile` has no `HEALTHCHECK`
+  (`containerfile.test.ts` checks it): the README gives the run-time health check instead. It
+  installs with `npm ci --omit=dev --ignore-scripts` and runs `src/start.ts` directly, so code under
+  `src/` (except `src/__tests__`) may use dev dependencies only through `import type`.
 - Adding public API: export it by name from `src/index.ts`, with complete JSDoc, and document it in
   `README.md`.
 
@@ -81,8 +83,8 @@ rules in this file take precedence for anything specific to this repository.
 
 ### Branches
 
-- **`main`** - production branch, kept in sync with published npm releases and Docker images. Do not
-  commit directly; it only moves via a release merge from `dev` (see Releases below).
+- **`main`** - production branch, kept in sync with published npm releases and container images. Do
+  not commit directly; it only moves via a release merge from `dev` (see Releases below).
 - **`dev`** - default working branch. Day-to-day commits, PRs, and Dependabot updates
   (`.github/dependabot.yml` targets `dev`, `interval: monthly`) land here first.
 - **Always create a branch** before changing existing functionality: `feature/<feature-name>` for
@@ -93,14 +95,14 @@ rules in this file take precedence for anything specific to this repository.
 - Cut manually: bump the version in `package.json`/`package-lock.json`, update `CHANGELOG.md` and
   the README version badge on `dev`, then merge `dev` into `main` with a `Release vX.Y.Z` commit
   message, tag `vX.Y.Z`, and push both.
-- Pushing the tag publishes the package to npm and the Docker image to GHCR (`publish.yml`, see
+- Pushing the tag publishes the package to npm and the container image to GHCR (`publish.yml`, see
   GitHub Workflows below) — real, public, irreversible actions, so don't tag/push a release without
   the user's explicit go-ahead.
-- **Push `v*` tags in ascending version order.** `docker/metadata-action` derives the image tags
-  `{{version}}`, `{{major}}.{{minor}}` and `{{major}}` from the git tag, and `latest` moves with
-  every run, so pushing an older tag after a newer one repoints `latest`, `0.9` and `0` at the older
-  image (npm refuses the older version outright, so only GHCR is affected). Recover by re-running
-  the newer tag's workflow run, which re-pushes the moving tags.
+- **Push `v*` tags in ascending version order.** The `image` job of `publish.yml` derives the image
+  tags `<version>`, `<major>.<minor>` and `<major>` (only the version for a prerelease) from the git
+  tag, and `latest` moves with every run, so pushing an older tag after a newer one repoints
+  `latest`, `0.9` and `0` at the older image (npm refuses the older version outright, so only GHCR
+  is affected). Recover by re-running the newer tag's workflow run, which re-pushes the moving tags.
 - After the release, `sync-dev.yml` merges `main` back into `dev`.
 
 ### Commits
@@ -121,10 +123,13 @@ rules in this file take precedence for anything specific to this repository.
     - `publish` installs with `--ignore-scripts`, without the npm cache, in the `npm` environment
       (add required reviewers to that environment so each publish needs approval), and runs
       `npm publish --provenance --access public --ignore-scripts`.
-    - `docker` also needs `publish`, so it runs only after the `npm` environment's approval: it
-      builds the `Dockerfile` and pushes the image to `ghcr.io/<owner>/<repo>` with the tags
-      described under Releases. `src/__tests__/workflows.test.ts` checks that every job holding a
-      publish credential waits for that approval.
+    - `image` also needs `publish`, so it runs only after the `npm` environment's approval: it
+      builds the `Containerfile` with the runner's Podman (no third-party actions), pushes the image
+      to `ghcr.io/<owner>/<repo>` with the tags described under Releases, and attests its build
+      provenance with `actions/attest-build-provenance`, which reads the registry credentials only
+      from `~/.docker/config.json` (`podman login` writes them there through `REGISTRY_AUTH_FILE`).
+      `src/__tests__/workflows.test.ts` checks that every job holding a publish credential waits for
+      that approval.
 - `gh-pages.yml` builds the TypeDoc documentation and deploys it to GitHub Pages on every push to
   `main`.
 - `sync-dev.yml` runs on every push to `main`: it merges `main` into `dev` server-side through the
@@ -133,9 +138,9 @@ rules in this file take precedence for anything specific to this repository.
   CI run race the merge and fail); `main` was already tested on `dev`. On conflicts the workflow
   fails, and `main` has to be merged into `dev` locally.
 - In workflows, reference the official `actions/*` actions by version tag (e.g.
-  `actions/checkout@v7`) and third-party actions (`codecov/*`, `docker/*`) by full commit SHA with a
-  version comment (e.g. `codecov/codecov-action@<sha> # v7.1.1`). Install with
-  `npm ci --ignore-scripts`, and set `persist-credentials: false` on checkouts.
+  `actions/checkout@v7`) and third-party actions (`codecov/*`) by full commit SHA with a version
+  comment (e.g. `codecov/codecov-action@<sha> # v7.1.1`). Install with `npm ci --ignore-scripts`,
+  and set `persist-credentials: false` on checkouts.
 
 ## Checks
 

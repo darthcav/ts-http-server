@@ -5,6 +5,9 @@ name: Publishes TypeDoc documentation in GitHub Pages
 on:
   push:
     branches: [main]
+  # Redeploys the docs of main without a push, e.g. after a failed deploy. Run
+  # it on main: the github-pages environment deploys only main.
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:

@@ -85,7 +85,9 @@ rules in this file take precedence for anything specific to this repository.
 - **`main`** - production branch, kept in sync with published npm releases and container images. Do
   not commit directly; it only moves via a release merge from `dev` (see Releases below).
 - **`dev`** - default working branch. Day-to-day commits, PRs, and Dependabot updates
-  (`.github/dependabot.yml` targets `dev`, `interval: monthly`) land here first.
+  (`.github/dependabot.yml` targets `dev`, `interval: monthly`) land here first. Dependabot alerts
+  are on, so an advisory against a dependency is reported at once; Dependabot security updates stay
+  off, because their PRs always target the default branch, `main`, which takes only release merges.
 - **Always create a branch** before changing existing functionality: `feature/<feature-name>` for
   new features, `fix/<issue-description>` for bug fixes. These branches PR into `dev`.
 
@@ -124,12 +126,13 @@ rules in this file take precedence for anything specific to this repository.
 
 ## GitHub Workflows
 
-- `tests.yml` runs on pushes to `dev` and on every PR: lint, actionlint (the workflows), typecheck,
-  `npm run doc`, and `npm run check:exports` on Linux; the tests with coverage on Linux, uploaded to
-  Codecov; the tests on Windows (no macOS: its runners lack capacity); and an `image` job that
-  builds the `Containerfile` with Podman, without pushing it, starts the container with the README's
-  health command until it is healthy, requests `/health` through the published port, and checks the
-  server doesn't run as root. Linux runs the tests once, in the coverage job.
+- `tests.yml` runs on pushes to `dev`, on every PR, and by hand on any branch (`workflow_dispatch`):
+  lint, actionlint (the workflows), typecheck, `npm run doc`, and `npm run check:exports` on Linux;
+  the tests with coverage on Linux, uploaded to Codecov; the tests on Windows (no macOS: its runners
+  lack capacity); and an `image` job that builds the `Containerfile` with Podman, without pushing
+  it, starts the container with the README's health command until it is healthy, requests `/health`
+  through the published port, and checks the server doesn't run as root. Linux runs the tests once,
+  in the coverage job.
 - `publish.yml` runs on `v*` tags. Its `verify` job runs without any publish token: it fails unless
   the tag equals `v` + the `package.json` version and points to a commit on `main`, then runs the
   checks of the lint job of `tests.yml` (lint, typecheck, `npm run doc`, `npm run check:exports`;
@@ -148,7 +151,8 @@ rules in this file take precedence for anything specific to this repository.
       `src/__tests__/workflows.test.ts` checks that every job holding a publish credential waits for
       that approval.
 - `gh-pages.yml` builds the TypeDoc documentation and deploys it to GitHub Pages on every push to
-  `main`.
+  `main`, or by hand (`workflow_dispatch`) to redeploy it; the `github-pages` environment deploys
+  only `main`.
 - `sync-dev.yml` runs on every push to `main`: it merges `main` into `dev` server-side through the
   GitHub merges API so `dev` doesn't drift behind the release commit. It deliberately opens no PR,
   so `tests.yml` doesn't run for the sync (a PR that was merged right away made its `pull_request`

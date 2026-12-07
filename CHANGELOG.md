@@ -544,6 +544,9 @@ incompatibly: read **Breaking changes** before upgrading.
   digests, since the attestations name one
 - `dependabot.yml`: the minor and patch updates of the runtime dependencies come in one
   `production-dependencies` PR, like the dev dependencies; a major update keeps a PR of its own
+- `gh-pages.yml`: the build job no longer runs `actions/configure-pages`, whose outputs TypeDoc
+  doesn't use, so it needs no Pages permission; only the deploy job has `pages: write` and
+  `id-token: write`
 - `tests.yml` and `gh-pages.yml` can be run by hand (`workflow_dispatch`): CI on any branch, and a
   redeploy of the docs of `main`
 - `sync-dev.yml`: merges `main` into `dev` through the GitHub merges API instead of opening and

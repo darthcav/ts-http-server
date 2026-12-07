@@ -30,7 +30,9 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run doc
       - run: cp LICENSE ./public/LICENSE
-      - uses: actions/configure-pages@v6
+      # No actions/configure-pages: its outputs (the site's URL and base path)
+      # are for site generators, and TypeDoc writes relative links. So this job
+      # calls no Pages API and needs no Pages permission.
       - uses: actions/upload-pages-artifact@v5
         with:
           path: ./public

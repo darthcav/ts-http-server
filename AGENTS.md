@@ -156,7 +156,8 @@ rules in this file take precedence for anything specific to this repository.
       that approval.
 - `gh-pages.yml` builds the TypeDoc documentation and deploys it to GitHub Pages on every push to
   `main`, or by hand (`workflow_dispatch`) to redeploy it; the `github-pages` environment deploys
-  only `main`.
+  only `main`. Its `build` job reads the repository only (no `actions/configure-pages`, whose
+  outputs TypeDoc doesn't need); only `deploy` gets `pages: write` and `id-token: write`.
 - `sync-dev.yml` runs on every push to `main`: it merges `main` into `dev` server-side through the
   GitHub merges API so `dev` doesn't drift behind the release commit. It deliberately opens no PR,
   so `tests.yml` doesn't run for the sync (a PR that was merged right away made its `pull_request`

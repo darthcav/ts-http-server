@@ -121,6 +121,118 @@ const plugins = [
 An entry is a plain `{ plugin, opts }` object, so the options of a default plugin can be read and
 replaced (see the `dotfiles` example below); options changed that way are not checked.
 
+### Customizing the server
+
+`defaultPlugins()` and `defaultRoutes()` return `Map`s keyed by name, and `createServer` registers
+what you pass it: start from the defaults and add, replace or remove entries by name.
+
+```ts
+const plugins = defaultPlugins({ locals })
+plugins.delete("@fastify/etag") // remove a default plugin
+plugins.set("@fastify/rate-limit", definePlugin(FastifyRateLimit, { max: 100 })) // add one
+
+const routes = defaultRoutes()
+// replace one
+routes.set("INDEX", {
+    method: "GET",
+    url: "/",
+    handler: async (_request, reply) => reply.redirect("/api/"),
+})
+routes.delete("HEALTH") // remove one, with its 405 route
+routes.delete("HEALTH_405")
+routes.set("USERS", { method: "GET", url: "/api/users", handler: listUsers }) // add one
+```
+
+The plugins of `defaultPlugins()` are `@fastify/compress`, `@fastify/cors`, `@fastify/etag`,
+`@fastify/helmet`, `permissions-policy`, `@fastify/view`, `@fastify/static` and, when `docs` is
+enabled, `@fastify/swagger` and `@fastify/swagger-ui`. The routes of `defaultRoutes()` are:
+
+| Name             | Route                                                                      |
+| ---------------- | -------------------------------------------------------------------------- |
+| `INDEX`          | `GET /` (and `HEAD`): the home page, rendered with `@fastify/view`         |
+| `INDEX_405`      | `DELETE`, `PATCH`, `POST`, `PUT` and `OPTIONS /`: `405 Method Not Allowed` |
+| `API_INDEX`      | `GET /api/` (and `HEAD`): the JSON welcome message                         |
+| `API_INDEX_405`  | The other methods of `/api/`: `405`                                        |
+| `HEALTH`         | `GET /health` (and `HEAD`): the health report                              |
+| `HEALTH_405`     | The other methods of `/health`: `405`                                      |
+| `DEVTOOLS_PROBE` | `GET /.well-known/appspecific/com.chrome.devtools.json`: an empty `204`    |
+
+- **Replace by name.** A route under a new name at the URL and method of a default route makes
+  `ready()` and `listen()` reject with `FST_ERR_DUPLICATED_ROUTE`: set the default route's name, or
+  delete it first.
+- **Remove dependent defaults together.** `INDEX` and the HTML error pages render with
+  `@fastify/view`: without it, `GET /` answers `500`, and the error pages fall back to plain text
+  and log the render error. `@fastify/swagger-ui` needs `@fastify/swagger`.
+- **Wrap plugins that share their decorators or hooks with `fastify-plugin`.** Fastify encapsulates
+  each plugin: what it adds with `decorate` or `addHook` stays inside it, so the `routes` don't see
+  it. Wrapped with `fastify-plugin`, it applies to the whole server:
+
+    ```ts
+    import fp from "fastify-plugin"
+
+    plugins.set(
+        "db",
+        definePlugin(
+            fp(async (fastify) => {
+                fastify.decorate("db", await connect())
+            }),
+        ),
+    )
+    ```
+
+- **`decorators` adds instance decorators** (`fastify.decorate`) before the plugins load: their
+  values can't come from a plugin, and a name already taken (`locals`, or a decorator of a plugin,
+  such as `view`) fails with `FST_ERR_DEC_ALREADY_PRESENT`. Type them, and the request decorators
+  below, by declaration merging:
+
+    ```ts
+    declare module "fastify" {
+        interface FastifyInstance {
+            db: Database
+        }
+        interface FastifyRequest {
+            tenant: string | undefined
+        }
+    }
+    ```
+
+- **Hooks and request or reply decorators** go in a plugin wrapped with `fastify-plugin`, or on the
+  instance `createServer` returns, before `listen()`. They apply to every route, the default ones
+  included:
+
+    ```ts
+    const fastify = createServer({ logger, locals, plugins, routes })
+    fastify.decorateRequest("tenant", undefined)
+    fastify.addHook("preHandler", async (request) => {
+        request.tenant = tenantOf(request)
+    })
+    await fastify.listen({ host: "localhost", port: 8888 })
+    ```
+
+- **The error and not-found handlers** are the `errorHandler` and `notFoundHandler` options. Fastify
+  throws for a second not-found handler in the root scope and warns about a second error handler, so
+  `setNotFoundHandler()` and `setErrorHandler()` on the returned instance can't replace them. By
+  default, the not-found handler throws a Boom `404` and `defaultErrorHandler` answers it. To handle
+  some errors and leave the others to the default, return `defaultErrorHandler`:
+
+    ```ts
+    import { createServer, defaultErrorHandler } from "@darthcav/ts-http-server"
+
+    const fastify = createServer({
+        logger,
+        locals,
+        plugins,
+        routes,
+        errorHandler: async (error, request, reply) => {
+            if (error instanceof QuotaError) {
+                return reply.code(429).send({ message: "Too many requests" })
+            }
+            return defaultErrorHandler(error, request, reply)
+        },
+        notFoundHandler: async (_request, reply) => reply.code(404).type("text/plain").send("Nothing here"),
+    })
+    ```
+
 ### Locals
 
 `locals` (`ServerLocals`) holds the application data (`pkg`, the package metadata), and handlers

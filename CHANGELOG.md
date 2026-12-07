@@ -337,6 +337,10 @@ incompatibly: read **Breaking changes** before upgrading.
 - `definePlugin(plugin, opts)` creates an entry of the `createServer()` `plugins`, checking `opts`
   against the plugin's own options type; `defaultPlugins()` uses it
 - `HealthReport`, the type of the `/health` body
+- `createServer()` options `errorHandler` and `notFoundHandler`, used in place of
+  `defaultErrorHandler` and the Boom 404 handler: Fastify throws for a second not-found handler in
+  the root scope and warns about a second error handler, so neither could be replaced on the
+  returned instance
 
 ### Fixed
 
@@ -583,6 +587,11 @@ incompatibly: read **Breaking changes** before upgrading.
 - README: the Docker section becomes a Podman section, with a Container health check section (the
   `--health-*` options of `podman run`) and a Podman Quadlet unit (`ts-http-server.container`) that
   runs the published image as a systemd service, instead of the Docker Compose example
+- `README.md`: new Customizing the server section: the names of the default plugins and routes,
+  replacing, adding and removing them, the defaults that depend on each other, `fastify-plugin` for
+  plugins whose decorators and hooks the routes need, the limits of `decorators`, and where hooks,
+  request decorators and the error and not-found handlers go. The JSDoc of `defaultRoutes` gives the
+  route names
 
 ### Dependencies
 

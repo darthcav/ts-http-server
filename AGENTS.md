@@ -41,8 +41,9 @@ rules in this file take precedence for anything specific to this repository.
 - `createServer()` in `src/server.ts` is the composition root: it creates the Fastify instance from
   `defaultFastifyOptions(logger)` merged with the caller's `fastifyOptions` (an option set to
   `undefined` keeps the default), decorates `locals` and any extra decorators, registers
-  `@fastify/accepts` and then the plugins and routes, installs the Boom 404 handler,
-  `defaultErrorHandler`, the `onRoute` hook of `authPaths`, the auth hook as an `onRequest` hook
+  `@fastify/accepts` and then the plugins and routes, installs the not-found handler
+  (`notFoundHandler`, else one that throws a Boom 404) and the error handler (`errorHandler`, else
+  `defaultErrorHandler`), the `onRoute` hook of `authPaths`, the auth hook as an `onRequest` hook
   (when `verifyToken` is given; else an `onRoute` hook that throws for a route with `config.auth`)
   and the logging hooks. It does not listen: the caller runs `fastify.listen()`.
 - `src/defaults/` holds the defaults callers use or replace (`defaultFastifyOptions`,
@@ -266,7 +267,9 @@ The rules below must not change by accident:
     - Plugins, routes, and decorators are any iterables of `[name, value]` pairs (the defaults are
       `Map`s, so callers can get, replace or delete an entry by name), registered in order. They are
       read once, when `createServer()` is called (a one-shot iterator works; entries added later are
-      not registered), and a name given twice throws.
+      not registered), and a name given twice throws. The names of the default plugins and routes
+      are public API (the README lists them, and callers replace or delete entries by them):
+      renaming one is a breaking change.
     - It always registers `@fastify/accepts` itself, before the `plugins`, since the error handler
       and the default routes negotiate with `request.accepts()`; `defaultPlugins()` leaves it out,
       and `plugins` that list it throw (Fastify would fail on the duplicate decorator).
@@ -286,6 +289,10 @@ The rules below must not change by accident:
       follows `routerOptions.caseSensitive`, then the deprecated top-level `caseSensitive`. An
       `onReady` hook rejects `ready()` for an entry that matched no route, else logs the protected
       URLs at `info`. No globs: keep the two forms.
+    - It sets the not-found and error handlers once each, from `notFoundHandler` and `errorHandler`
+      or the defaults: Fastify throws for a second not-found handler in the root scope and warns
+      (`FSTWRN004`) about a second error handler, so callers can't replace them on the returned
+      instance.
     - It caps the server's connections at `maxConnections` (default `10000`), so idle sockets cannot
       use up the file descriptors. It throws a `RangeError` for a value that is neither an integer
       from 1 nor `Infinity`: Node would drop every connection for `0` or a negative number and set

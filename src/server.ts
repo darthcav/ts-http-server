@@ -3,7 +3,10 @@ import { notFound } from "@hapi/boom"
 import type { Logger } from "@logtape/logtape"
 import Fastify, {
     type FastifyInstance,
+    type FastifyReply,
+    type FastifyRequest,
     type FastifyServerOptions,
+    type RouteHandlerMethod,
     type RouteOptions,
 } from "fastify"
 import defaultErrorHandler from "./defaults/defaultErrorHandler.ts"
@@ -75,6 +78,30 @@ export type ServerOptions = {
      * name may appear once.
      */
     decorators?: Iterable<readonly [string, unknown]>
+    /**
+     * Handles the errors of the root scope in place of
+     * {@link defaultErrorHandler}: what the routes, the hooks (the auth hook
+     * included) and the not-found handler throw, and Fastify's own errors
+     * (e.g. `400` for an invalid body). A plugin can still set its own for
+     * the routes of its scope. To handle some errors and leave the others to
+     * the default, return `defaultErrorHandler(error, request, reply)` from
+     * it. Set it here, not with `setErrorHandler()` on the returned
+     * instance, which Fastify warns about (`FSTWRN004`).
+     */
+    errorHandler?: (
+        this: FastifyInstance,
+        error: unknown,
+        request: FastifyRequest,
+        reply: FastifyReply,
+    ) => unknown
+    /**
+     * Answers the requests that match no route, in place of the default
+     * handler, which throws a Boom `404` for the error handler to answer.
+     * Set it here: Fastify throws for a second not-found handler in the root
+     * scope, so `setNotFoundHandler()` on the returned instance fails. A
+     * plugin with a prefix can still set its own.
+     */
+    notFoundHandler?: RouteHandlerMethod
     /**
      * Optional Fastify server options, merged over
      * {@link defaultFastifyOptions}: any value, `0` or `false` included,
@@ -163,7 +190,8 @@ function namedEntries<T>(
  *    scope. The routes are added once the plugins have loaded, so plugin
  *    `onRoute` hooks (e.g. per-route `helmet` or `decompress` options)
  *    apply to them.
- * 4. Sets a `notFound` handler (throws Boom 404) and {@link defaultErrorHandler}.
+ * 4. Sets the `notFoundHandler` (by default, one that throws a Boom 404) and
+ *    the `errorHandler` (by default, {@link defaultErrorHandler}).
  * 5. With `authPaths`, sets `config.auth` on the routes they match, as
  *    the routes are added (an `onRoute` hook), and logs their URLs once
  *    the server is ready.
@@ -206,6 +234,8 @@ export function createServer({
     plugins,
     routes,
     decorators,
+    errorHandler,
+    notFoundHandler,
     fastifyOptions,
 }: ServerOptions): FastifyInstance {
     if (
@@ -271,11 +301,16 @@ export function createServer({
         }
     })
 
-    fastify.setNotFoundHandler(async (_request, _reply) => {
-        throw notFound()
-    })
+    // Once each: Fastify throws for a second not-found handler in a scope,
+    // and warns about a second error handler.
+    fastify.setNotFoundHandler(
+        notFoundHandler ??
+            (async (_request, _reply) => {
+                throw notFound()
+            }),
+    )
 
-    fastify.setErrorHandler(defaultErrorHandler)
+    fastify.setErrorHandler(errorHandler ?? defaultErrorHandler)
 
     // Before the auth hook, so the requests it rejects are logged too.
     fastify.addHook("onRequest", logRequest)

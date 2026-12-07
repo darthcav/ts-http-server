@@ -8,7 +8,7 @@ import {
 } from "node:assert/strict"
 import { after, before, suite, test } from "node:test"
 import { getDummyLogger } from "@darthcav/ts-utils"
-import { isBoolean } from "@darthcav/ts-utils/core"
+import { isBoolean, isString } from "@darthcav/ts-utils/core"
 import FastifyAccepts from "@fastify/accepts"
 import FastifyHelmet from "@fastify/helmet"
 import { badRequest, internal } from "@hapi/boom"
@@ -19,7 +19,8 @@ import type {
     RouteOptions,
 } from "fastify"
 import fastifyPlugin from "fastify-plugin"
-import { createServer } from "../server.ts"
+import defaultErrorHandler from "../defaults/defaultErrorHandler.ts"
+import { createServer, type ServerOptions } from "../server.ts"
 import type { PluginEntry } from "../types.ts"
 import { definePlugin } from "../utils/definePlugin.ts"
 import { isErrorBody, readJson, shape, startServer } from "./helpers.ts"
@@ -539,5 +540,119 @@ suite("createServer — fastifyOptions", () => {
         t.after(() => server.close())
         await server.ready()
         equal(server.server.requestTimeout, 0)
+    })
+})
+
+// ---------------------------------------------------------------------------
+// errorHandler and notFoundHandler
+// ---------------------------------------------------------------------------
+
+/** The JSON body of the test error handler. */
+const isHandledBody = shape<{ handled: string; root: boolean }>({
+    handled: isString,
+    root: isBoolean,
+})
+
+suite("createServer — errorHandler and notFoundHandler", () => {
+    const create = (options: Partial<ServerOptions>): FastifyInstance =>
+        createServer({
+            logger: testLogger,
+            locals: {},
+            plugins,
+            routes,
+            ...options,
+        })
+
+    test("errorHandler replaces defaultErrorHandler, for the 404s too", async (t) => {
+        const server: FastifyInstance = create({
+            errorHandler: async function (error, _request, reply) {
+                return reply.code(418).send({
+                    handled: error instanceof Error ? error.message : "",
+                    root: this === server,
+                })
+            },
+        })
+        t.after(() => server.close())
+
+        const failed = await server.inject({ url: "/error" })
+        equal(failed.statusCode, 418)
+        deepEqual(await readJson(failed, isHandledBody), {
+            handled: "test server error",
+            root: true,
+        })
+        const missing = await server.inject({ url: "/missing" })
+        equal(missing.statusCode, 418)
+        equal((await readJson(missing, isHandledBody)).handled, "Not Found")
+    })
+
+    test("errorHandler can leave errors to defaultErrorHandler", async (t) => {
+        const server = create({
+            errorHandler: async (error, request, reply) => {
+                if (
+                    error instanceof Error &&
+                    error.message === "test server error"
+                ) {
+                    return reply.code(503).send({ handled: "here", root: true })
+                }
+                return defaultErrorHandler(error, request, reply)
+            },
+        })
+        t.after(() => server.close())
+
+        equal((await server.inject({ url: "/error" })).statusCode, 503)
+        const client = await server.inject({
+            url: "/boom-client",
+            headers: { accept: "application/json" },
+        })
+        equal(client.statusCode, 400)
+        equal(
+            (await readJson(client, isErrorBody)).message,
+            "Missing field: name",
+        )
+    })
+
+    test("notFoundHandler replaces the Boom 404 handler", async (t) => {
+        const server = create({
+            notFoundHandler: async (request, reply) =>
+                reply
+                    .code(404)
+                    .type("text/plain")
+                    .send(`Nothing at ${request.url}`),
+        })
+        t.after(() => server.close())
+
+        const missing = await server.inject({ url: "/missing" })
+        equal(missing.statusCode, 404)
+        equal(missing.body, "Nothing at /missing")
+        // The error handler stays the default one.
+        const failed = await server.inject({
+            url: "/error",
+            headers: { accept: "application/json" },
+        })
+        equal(failed.statusCode, 500)
+        equal((await readJson(failed, isErrorBody)).statusCode, 500)
+    })
+
+    test("keeps the default handlers for options set to undefined", async (t) => {
+        // @ts-expect-error options set to undefined, as JavaScript allows
+        const server = create({
+            errorHandler: undefined,
+            notFoundHandler: undefined,
+        })
+        t.after(() => server.close())
+
+        const missing = await server.inject({
+            url: "/missing",
+            headers: { accept: "application/json" },
+        })
+        equal(missing.statusCode, 404)
+        equal((await readJson(missing, isErrorBody)).error, "Not Found")
+    })
+
+    test("a not-found handler set on the returned instance throws", () => {
+        const server = create({})
+        throws(() => server.setNotFoundHandler(async () => "late"), {
+            message: /Not found handler already set/,
+        })
     })
 })

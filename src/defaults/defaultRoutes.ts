@@ -387,22 +387,31 @@ function requireType(request: FastifyRequest, type: "html" | "json"): void {
  * routes also answer `HEAD`, and their `DELETE`, `PATCH`, `POST`, `PUT` and
  * `OPTIONS` requests get a 405 with `Allow: GET, HEAD` (with `@fastify/cors`
  * allowing an origin, `OPTIONS` requests are its CORS preflight instead).
+ * The keys of the map, the route names, are given before each route: set a
+ * name to replace its route, delete it to remove the route.
  *
- * - `GET /` — renders `index.ejs` for `text/html`, throws 406 otherwise.
- * - `DELETE|PATCH|POST|PUT|OPTIONS /` — 405 Method Not Allowed.
- * - `GET /api/` — a JSON welcome message (with `locals.pkg.name` when it is
- *   a string) for `application/json`, throws 406 otherwise.
- * - `DELETE|PATCH|POST|PUT|OPTIONS /api/` — 405 Method Not Allowed.
- * - `GET /health` — a health report (`application/health+json`, per the
- *   IETF "Health Check Response Format for HTTP APIs" draft). Evaluates any
+ * - `INDEX`: `GET /` — renders `index.ejs` for `text/html`, throws 406
+ *   otherwise.
+ * - `INDEX_405`: `DELETE|PATCH|POST|PUT|OPTIONS /` — 405 Method Not
+ *   Allowed.
+ * - `API_INDEX`: `GET /api/` — a JSON welcome message (with
+ *   `locals.pkg.name` when it is a string) for `application/json`, throws
+ *   406 otherwise.
+ * - `API_INDEX_405`: `DELETE|PATCH|POST|PUT|OPTIONS /api/` — 405 Method
+ *   Not Allowed.
+ * - `HEALTH`: `GET /health` — a health report (`application/health+json`,
+ *   per the IETF "Health Check Response Format for HTTP APIs" draft).
+ *   Evaluates any
  *   `opts.healthChecks` and responds `200` when the overall status is
  *   `pass`/`warn`, or `503` when it is `fail`. A check that throws is
  *   reported as `fail` with the `output` `Check failed`; its error is logged.
  *   A check still running after `opts.healthCheckTimeout` (5 seconds by
  *   default) is reported as `fail` with the `output` `Check timed out`, and
  *   logged; the response does not wait for it.
- * - `DELETE|PATCH|POST|PUT|OPTIONS /health` — 405 Method Not Allowed.
- * - `GET /.well-known/appspecific/com.chrome.devtools.json` — an empty
+ * - `HEALTH_405`: `DELETE|PATCH|POST|PUT|OPTIONS /health` — 405 Method
+ *   Not Allowed.
+ * - `DEVTOOLS_PROBE`:
+ *   `GET /.well-known/appspecific/com.chrome.devtools.json` — an empty
  *   `204 No Content` for the workspace discovery request that Chromium
  *   DevTools sends to every origin, which would otherwise be logged as a
  *   404 error. It is left out of the OpenAPI document.

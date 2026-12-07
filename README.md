@@ -571,16 +571,16 @@ npm run doc
 `npm start` and the container image read these environment variables, listed in `.env.example`
 (`npm start` also loads `.env.local` when it exists):
 
-| Variable                | Default                                        | Description                                                                                                                                                                                    |
-| ----------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `HOST`                  | `localhost` (`0.0.0.0` in the container image) | Bind address; an empty value means `localhost`. Leave it out of a container's env file (see [Podman](#podman))                                                                                 |
-| `CONTAINER_EXPOSE_PORT` | `8888`                                         | Port the server listens on, an integer from 1 to 65535                                                                                                                                         |
-| `TRUST_PROXY`           | `false`                                        | `true`/`false` (lowercase), or a comma-separated allowlist of IP addresses and CIDR ranges; see note below                                                                                     |
-| `ENABLE_DOCS`           | unset                                          | `true`/`false` (lowercase) to force Swagger UI (`/docs`) on/off; see note below                                                                                                                |
-| `NODE_ENV`              | unset (`production` in the container image)    | `production` turns the docs off by default and hides the runtime paths of the home page, and keeps `upgrade-insecure-requests` in the CSP (serve production over HTTPS); reported by `/health` |
-| `OIDC_ISSUER`           | unset                                          | Issuer of the OpenID Connect provider, as in the tokens' `iss` claim (`https:`, or `http:` outside production); see note below                                                                 |
-| `OIDC_AUDIENCE`         | unset                                          | Identifier of this API at the provider, verified as the tokens' `aud` claim                                                                                                                    |
-| `AUTH_PATHS`            | unset                                          | Comma-separated `authPaths` entries: route URLs (`/health`) and prefixes ending in `*` (`/api/*`) that require a bearer token                                                                  |
+| Variable        | Default                                        | Description                                                                                                                                                                                    |
+| --------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HOST`          | `localhost` (`0.0.0.0` in the container image) | Bind address; an empty value means `localhost`. Leave it out of a container's env file (see [Podman](#podman))                                                                                 |
+| `PORT`          | `8888`                                         | Port the server listens on, an integer from 1 to 65535                                                                                                                                         |
+| `TRUST_PROXY`   | `false`                                        | `true`/`false` (lowercase), or a comma-separated allowlist of IP addresses and CIDR ranges; see note below                                                                                     |
+| `ENABLE_DOCS`   | unset                                          | `true`/`false` (lowercase) to force Swagger UI (`/docs`) on/off; see note below                                                                                                                |
+| `NODE_ENV`      | unset (`production` in the container image)    | `production` turns the docs off by default and hides the runtime paths of the home page, and keeps `upgrade-insecure-requests` in the CSP (serve production over HTTPS); reported by `/health` |
+| `OIDC_ISSUER`   | unset                                          | Issuer of the OpenID Connect provider, as in the tokens' `iss` claim (`https:`, or `http:` outside production); see note below                                                                 |
+| `OIDC_AUDIENCE` | unset                                          | Identifier of this API at the provider, verified as the tokens' `aud` claim                                                                                                                    |
+| `AUTH_PATHS`    | unset                                          | Comma-separated `authPaths` entries: route URLs (`/health`) and prefixes ending in `*` (`/api/*`) that require a bearer token                                                                  |
 
 Node.js itself reads `NODE_OPTIONS`, e.g. `NODE_OPTIONS=--max-old-space-size=1024` for a heap limit
 of 1 GiB (commented out in `.env.example`). Leave out `--no-warnings`: it hides the deprecation
@@ -603,10 +603,11 @@ immediate peer.
 [Authentication](#authentication)). Protecting `/health` breaks the
 [container health check](#container-health-check), which expects a `2xx`.
 
-The server also refuses to start when `TRUST_PROXY` is invalid (see above), when
-`CONTAINER_EXPOSE_PORT` is not an integer from 1 to 65535, when `ENABLE_DOCS` is neither `true` nor
-`false` (lowercase), when only some of `OIDC_ISSUER`, `OIDC_AUDIENCE`, and `AUTH_PATHS` are set, and
-when an `AUTH_PATHS` entry or `OIDC_ISSUER` is invalid (see [Authentication](#authentication)).
+The server also refuses to start when `TRUST_PROXY` is invalid (see above), when `PORT` is not an
+integer from 1 to 65535 or `CONTAINER_EXPOSE_PORT` (its name before 1.0.0) is set, when
+`ENABLE_DOCS` is neither `true` nor `false` (lowercase), when only some of `OIDC_ISSUER`,
+`OIDC_AUDIENCE`, and `AUTH_PATHS` are set, and when an `AUTH_PATHS` entry or `OIDC_ISSUER` is
+invalid (see [Authentication](#authentication)).
 
 Swagger UI (`/docs`) and the OpenAPI document publish the full endpoint map without authentication,
 so they are **disabled by default when `NODE_ENV=production`** and enabled otherwise. Set
@@ -655,18 +656,18 @@ right away.
 
 Available build arguments:
 
-| Argument                | Default     | Description                                                                                     |
-| ----------------------- | ----------- | ----------------------------------------------------------------------------------------------- |
-| `BUILD_IMAGE`           | `node-base` | Base image for both stages; `node-base` is `docker.io/library/node:26-alpine`, pinned by digest |
-| `APP_USER`              | `node`      | OS user owning the app folder (`/home/<APP_USER>/app`) and running the process                  |
-| `APP_GROUP`             | `node`      | OS group owning the app folder                                                                  |
-| `CONTAINER_EXPOSE_PORT` | `8888`      | Port exposed by the container                                                                   |
+| Argument      | Default     | Description                                                                                     |
+| ------------- | ----------- | ----------------------------------------------------------------------------------------------- |
+| `BUILD_IMAGE` | `node-base` | Base image for both stages; `node-base` is `docker.io/library/node:26-alpine`, pinned by digest |
+| `APP_USER`    | `node`      | OS user owning the app folder (`/home/<APP_USER>/app`) and running the process                  |
+| `APP_GROUP`   | `node`      | OS group owning the app folder                                                                  |
+| `PORT`        | `8888`      | Port exposed by the container                                                                   |
 
 ```shell
 podman build \
   --build-arg APP_USER=1001 \
   --build-arg APP_GROUP=1001 \
-  --build-arg CONTAINER_EXPOSE_PORT=9000 \
+  --build-arg PORT=9000 \
   -t ts-http-server .
 ```
 
@@ -694,7 +695,7 @@ check fails:
 
 ```shell
 podman run --rm -p 8888:8888 \
-  --health-cmd "node -e \"fetch('http://localhost:' + process.env.CONTAINER_EXPOSE_PORT + '/health').then((res) => process.exit(res.ok ? 0 : 1), () => process.exit(1))\"" \
+  --health-cmd "node -e \"fetch('http://localhost:' + process.env.PORT + '/health').then((res) => process.exit(res.ok ? 0 : 1), () => process.exit(1))\"" \
   --health-interval 30s --health-timeout 10s --health-start-period 10s --health-retries 3 \
   ts-http-server
 ```
@@ -702,10 +703,10 @@ podman run --rm -p 8888:8888 \
 `podman ps` then shows the container as `healthy`, or `unhealthy` when the server stops answering or
 a health check fails. Each check appears in the access log. The command requests `localhost`, so it
 needs a `HOST` that includes the loopback interface (`0.0.0.0`, `::`, or `localhost`), and the port
-the server listens on (`CONTAINER_EXPOSE_PORT`). Podman schedules the check with systemd timers; on
-a host without systemd, run it with `podman healthcheck run <container>`. The [Quadlet](#quadlet)
-unit below sets the same check, and CI runs this command against every build of the image.
-Orchestrators such as Kubernetes use their own probes: point an HTTP probe at `/health`.
+the server listens on (`PORT`). Podman schedules the check with systemd timers; on a host without
+systemd, run it with `podman healthcheck run <container>`. The [Quadlet](#quadlet) unit below sets
+the same check, and CI runs this command against every build of the image. Orchestrators such as
+Kubernetes use their own probes: point an HTTP probe at `/health`.
 
 ### Quadlet
 
@@ -724,7 +725,7 @@ ContainerName=ts-http-server
 EnvironmentFile=ts-http-server.env
 PublishPort=8888:8888
 # The health check (see "Container health check"); the image has none of its own.
-HealthCmd=node -e "fetch('http://localhost:' + process.env.CONTAINER_EXPOSE_PORT + '/health').then((res) => process.exit(res.ok ? 0 : 1), () => process.exit(1))"
+HealthCmd=node -e "fetch('http://localhost:' + process.env.PORT + '/health').then((res) => process.exit(res.ok ? 0 : 1), () => process.exit(1))"
 HealthInterval=30s
 HealthTimeout=10s
 HealthStartPeriod=10s

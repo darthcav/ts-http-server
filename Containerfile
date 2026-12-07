@@ -26,7 +26,7 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
 FROM ${BUILD_IMAGE}
 ARG APP_USER=node
 ARG APP_GROUP=node
-ARG CONTAINER_EXPOSE_PORT=8888
+ARG PORT=8888
 # The image is the production server: keep the NODE_ENV-keyed defaults (no
 # /docs, no runtime paths on the home page, cached views). Opt in with
 # ENABLE_DOCS=true, or override NODE_ENV at run time.
@@ -34,9 +34,9 @@ ENV NODE_ENV=production
 # Listen on every interface of the container's own network: only the ports
 # published with -p are reachable from outside it.
 ENV HOST=0.0.0.0
-ENV CONTAINER_EXPOSE_PORT=${CONTAINER_EXPOSE_PORT}
+ENV PORT=${PORT}
 WORKDIR /home/${APP_USER}/app
 COPY --from=build --chown=${APP_USER}:${APP_GROUP} /app/ ./
 USER ${APP_USER}
-EXPOSE ${CONTAINER_EXPOSE_PORT}
+EXPOSE ${PORT}
 ENTRYPOINT [ "node", "src/start.ts" ]

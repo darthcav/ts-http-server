@@ -17,6 +17,11 @@ incompatibly: read **Breaking changes** before upgrading.
 
 ### Breaking changes
 
+- `CONTAINER_EXPOSE_PORT` is renamed `PORT`, both the environment variable and the build argument of
+  the `Containerfile`, now that `readConfig()` is public: the name is no longer tied to the
+  container. The server refuses to start while `CONTAINER_EXPOSE_PORT` is set, instead of listening
+  on `8888` against a stale setting; rename it in env files and Quadlet units, and
+  `--build-arg CONTAINER_EXPOSE_PORT` to `--build-arg PORT`
 - `defaultPlugins()` throws a `TypeError` for an empty `baseDir`, which used to select the package's
   own views and static files: an empty value is most likely a setting that was not filled in. Leave
   `baseDir` out for the default
@@ -188,11 +193,10 @@ incompatibly: read **Breaking changes** before upgrading.
   `readConfig()` trims `HOST` and turns an empty one into `localhost`: Node listens on `::` for an
   empty host, which exposed the server on the network
 - `readConfig()` validates the environment instead of accepting bad values silently. The server
-  refuses to start when `CONTAINER_EXPOSE_PORT` is not an integer from 1 to 65535 (`8888.5`,
-  `70000`, `0x1f` or `abc` were accepted or replaced by `8888`), when `TRUST_PROXY` is not `true`,
-  `false` or an allowlist of IP addresses and CIDR ranges (`False` or a mistyped address made
-  `createServer()` throw `invalid IP address` from inside Fastify), or when `ENABLE_DOCS` is neither
-  `true` nor `false`
+  refuses to start when `PORT` is not an integer from 1 to 65535 (`8888.5`, `70000`, `0x1f` or `abc`
+  were accepted or replaced by `8888`), when `TRUST_PROXY` is not `true`, `false` or an allowlist of
+  IP addresses and CIDR ranges (`False` or a mistyped address made `createServer()` throw
+  `invalid IP address` from inside Fastify), or when `ENABLE_DOCS` is neither `true` nor `false`
 - Container image: the base image is fully qualified and pinned by digest
   (`docker.io/library/node:26-alpine@sha256:…`), so Podman never resolves a short name, and
   Dependabot updates the digest (`docker` ecosystem, monthly, Node.js majors excluded);

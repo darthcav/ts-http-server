@@ -100,7 +100,7 @@ jobs:
       # schedule it otherwise.
       - name: Start the container and wait until it is healthy
         env:
-          HEALTH_CMD: 'node -e "fetch(''http://localhost:'' + process.env.CONTAINER_EXPOSE_PORT + ''/health'').then((res) => process.exit(res.ok ? 0 : 1), () => process.exit(1))"'
+          HEALTH_CMD: 'node -e "fetch(''http://localhost:'' + process.env.PORT + ''/health'').then((res) => process.exit(res.ok ? 0 : 1), () => process.exit(1))"'
         run: |
           podman run --detach --name ts-http-server --publish 8888:8888 \
             --health-cmd "$HEALTH_CMD" localhost/ts-http-server:ci

@@ -200,10 +200,10 @@ suite("readConfig — host and port", () => {
         equal(config.port, 8888)
     })
 
-    test("reads HOST and CONTAINER_EXPOSE_PORT", () => {
+    test("reads HOST and PORT", () => {
         const config = readConfig({
             HOST: "0.0.0.0",
-            CONTAINER_EXPOSE_PORT: "3000",
+            PORT: "3000",
         })
         equal(config.host, "0.0.0.0")
         equal(config.port, 3000)
@@ -219,8 +219,8 @@ suite("readConfig — host and port", () => {
     })
 
     test("defaults an empty or whitespace-only port to 8888", () => {
-        equal(readConfig({ CONTAINER_EXPOSE_PORT: "" }).port, 8888)
-        equal(readConfig({ CONTAINER_EXPOSE_PORT: "  " }).port, 8888)
+        equal(readConfig({ PORT: "" }).port, 8888)
+        equal(readConfig({ PORT: "  " }).port, 8888)
     })
 
     test("accepts integers from 1 to 65535", () => {
@@ -229,7 +229,7 @@ suite("readConfig — host and port", () => {
             ["65535", 65_535],
             [" 3000 ", 3000],
         ] as const) {
-            equal(readConfig({ CONTAINER_EXPOSE_PORT: value }).port, port)
+            equal(readConfig({ PORT: value }).port, port)
         }
     })
 
@@ -246,13 +246,27 @@ suite("readConfig — host and port", () => {
             "+80",
         ]) {
             throws(
-                () => readConfig({ CONTAINER_EXPOSE_PORT: value }),
+                () => readConfig({ PORT: value }),
                 new RegExp(
-                    `^Error: CONTAINER_EXPOSE_PORT must be an integer from 1 to 65535: ${RegExp.escape(value)}$`,
+                    `^Error: PORT must be an integer from 1 to 65535: ${RegExp.escape(value)}$`,
                 ),
                 value,
             )
         }
+    })
+
+    test("throws for CONTAINER_EXPOSE_PORT, the name of PORT before 1.0.0", () => {
+        for (const env of [
+            { CONTAINER_EXPOSE_PORT: "9000" },
+            { CONTAINER_EXPOSE_PORT: "8888", PORT: "8888" },
+        ]) {
+            throws(() => readConfig(env), {
+                message:
+                    "CONTAINER_EXPOSE_PORT is renamed PORT: set PORT instead",
+            })
+        }
+        // Empty, as in an env file with the line left blank: no setting.
+        equal(readConfig({ CONTAINER_EXPOSE_PORT: " " }).port, 8888)
     })
 })
 

@@ -27,7 +27,7 @@ export type AppConfig = {
      */
     host: string
     /**
-     * Listen port, from `CONTAINER_EXPOSE_PORT`: an integer from 1 to 65535.
+     * Listen port, from `PORT`: an integer from 1 to 65535.
      * Defaults to `8888` when unset or empty.
      */
     port: number
@@ -181,20 +181,25 @@ function readHost(env: Env): string {
 }
 
 /**
- * Reads `CONTAINER_EXPOSE_PORT`, defaulting to `8888` when unset or empty.
+ * Reads `PORT`, defaulting to `8888` when unset or empty.
  *
- * @throws {Error} When the value is not an integer from 1 to 65535.
+ * @throws {Error} When the value is not an integer from 1 to 65535, or when
+ *   `CONTAINER_EXPOSE_PORT`, its name before 1.0.0, is set: the server would
+ *   listen on another port than that stale setting says.
  */
 function readPort(env: Env): number {
-    const value = env["CONTAINER_EXPOSE_PORT"]?.trim()
+    if (env["CONTAINER_EXPOSE_PORT"]?.trim()) {
+        throw new Error(
+            "CONTAINER_EXPOSE_PORT is renamed PORT: set PORT instead",
+        )
+    }
+    const value = env["PORT"]?.trim()
     if (!value) {
         return 8888
     }
     const port = Number(value)
     if (!/^\d+$/.test(value) || port < 1 || port > 65_535) {
-        throw new Error(
-            `CONTAINER_EXPOSE_PORT must be an integer from 1 to 65535: ${value}`,
-        )
+        throw new Error(`PORT must be an integer from 1 to 65535: ${value}`)
     }
     return port
 }
@@ -241,8 +246,8 @@ function readAuth(env: Env): AuthConfig | undefined {
  *
  * @param env - Environment variables to read, typically `process.env`.
  * @returns The parsed configuration.
- * @throws {Error} When `CONTAINER_EXPOSE_PORT` is not an integer from 1 to
- *   65535; when `TRUST_PROXY` is not `true`, `false` (in lowercase), or a
+ * @throws {Error} When `PORT` is not an integer from 1 to
+ *   65535, or `CONTAINER_EXPOSE_PORT` (its name before 1.0.0) is set; when `TRUST_PROXY` is not `true`, `false` (in lowercase), or a
  *   comma-separated list of IP addresses and CIDR ranges with a prefix length
  *   from 1 and zero host bits (a hop count included); when `ENABLE_DOCS`
  *   is neither `true` nor `false` (in lowercase); or when only some of

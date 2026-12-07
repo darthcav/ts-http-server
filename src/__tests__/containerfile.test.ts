@@ -39,7 +39,7 @@ suite("Containerfile", () => {
 
     // The build stage: from the FROM of the build to the runtime FROM.
     const build = containerfile.slice(
-        containerfile.indexOf("\nFROM ${BUILD_IMAGE} AS build"),
+        containerfile.search(/^FROM \S+ AS build$/m),
         containerfile.lastIndexOf("\nFROM "),
     )
 

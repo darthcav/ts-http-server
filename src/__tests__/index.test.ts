@@ -20,6 +20,7 @@ suite("index exports", () => {
             "definePlugin",
             "logRequest",
             "logResponse",
+            "readConfig",
         ])
         for (const [name, value] of Object.entries(api)) {
             equal(typeof value, "function", name)

@@ -237,8 +237,11 @@ function readAuth(env: Env): AuthConfig | undefined {
 }
 
 /**
- * Reads and validates the runtime environment variables used by the
- * application entry point (`src/start.ts`).
+ * Reads and validates the environment variables of the bundled server
+ * (`npm start` and the container image), listed in the Configuration section
+ * of the README: a server of your own can read the same ones. It does not
+ * check the issuer or the `AUTH_PATHS` entries: `createOidcVerifier()` and
+ * `createServer()` do.
  *
  * Pure and side-effect free: it neither reads `process.env` itself nor logs.
  * Values that would make the server listen or authenticate other than
@@ -246,14 +249,17 @@ function readAuth(env: Env): AuthConfig | undefined {
  *
  * @param env - Environment variables to read, typically `process.env`.
  * @returns The parsed configuration.
- * @throws {Error} When `PORT` is not an integer from 1 to
- *   65535, or `CONTAINER_EXPOSE_PORT` (its name before 1.0.0) is set; when `TRUST_PROXY` is not `true`, `false` (in lowercase), or a
+ * @throws {Error} When `PORT` is not an integer from 1 to 65535, or
+ *   `CONTAINER_EXPOSE_PORT` (its name before 1.0.0) is set; when
+ *   `TRUST_PROXY` is not `true`, `false` (in lowercase), or a
  *   comma-separated list of IP addresses and CIDR ranges with a prefix length
  *   from 1 and zero host bits (a hop count included); when `ENABLE_DOCS`
  *   is neither `true` nor `false` (in lowercase); or when only some of
  *   `OIDC_ISSUER`, `OIDC_AUDIENCE` and `AUTH_PATHS` are set.
  */
-export function readConfig(env: Env): AppConfig {
+export function readConfig(
+    env: Readonly<Record<string, string | undefined>>,
+): AppConfig {
     return omitUndefined({
         trustProxy: readTrustProxy(env),
         docs: readDocs(env),

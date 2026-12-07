@@ -617,6 +617,45 @@ so they are **disabled by default when `NODE_ENV=production`** and enabled other
 which defaults to `NODE_ENV` (trimmed, `development` when unset or empty) when they are called; the
 bundled server passes the `NODE_ENV` it read to both.
 
+To read the same variables in a server of your own, call `readConfig(env)`: it returns them as an
+`AppConfig` and throws for the invalid values above. It does not check the issuer or the
+`AUTH_PATHS` entries, which `createOidcVerifier()` and `createServer()` do. This is what the bundled
+server does, with your own `package.json` in the `locals`:
+
+```ts
+import { env } from "node:process"
+import {
+    createOidcVerifier,
+    createServer,
+    defaultPlugins,
+    defaultRoutes,
+    readConfig,
+} from "@darthcav/ts-http-server"
+
+// Inside the launcher of the Usage example. readConfig() throws for an
+// invalid value, so the server fails closed at startup.
+const { host, port, nodeEnv, docs, trustProxy, auth } = readConfig(env)
+const locals = { pkg }
+
+fastify = createServer({
+    logger,
+    locals,
+    plugins: defaultPlugins({ locals, nodeEnv, ...(docs === undefined ? {} : { docs }) }),
+    routes: defaultRoutes({ nodeEnv }),
+    ...(auth && {
+        verifyToken: createOidcVerifier({
+            issuer: auth.issuer,
+            audience: auth.audience,
+            nodeEnv,
+            logger,
+        }),
+        authPaths: auth.authPaths,
+    }),
+    ...(trustProxy === undefined ? {} : { fastifyOptions: { trustProxy } }),
+})
+await fastify.listen({ host, port })
+```
+
 ## Project Structure
 
 ```text
@@ -624,7 +663,7 @@ src/
   index.ts          # Library entry point
   start.ts          # Application entry point
   app.ts            # Server options of the application, used by start.ts
-  config.ts         # Environment variable parser used by start.ts
+  config.ts         # Environment variable parser (readConfig), used by start.ts
   server.ts         # createServer (returns the FastifyInstance, not listening)
   types.ts          # Types shared by several modules
   auth/             # OpenID Connect token verifier

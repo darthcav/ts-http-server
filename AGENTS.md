@@ -62,8 +62,10 @@ rules in this file take precedence for anything specific to this repository.
   server listen or authenticate other than intended throw, so the server fails closed; the `@throws`
   of `readConfig()` lists them. `createAppOptions()` turns `AppConfig.auth` into
   `createOidcVerifier()` and `authPaths`, which check the issuer and the `AUTH_PATHS` entries;
-  `readConfig()` does not. Neither `src/config.ts` nor `src/app.ts` is re-exported from
-  `src/index.ts`; `src/__tests__/index.test.ts` lists the runtime exports, so update it with the
+  `readConfig()` does not. `src/index.ts` re-exports `readConfig()` and its types, so the
+  environment variables and the fields of `AppConfig` are public API (renaming one is a breaking
+  change); `createAppOptions()` stays internal, since it puts this package's own `package.json` in
+  the `locals`; `src/__tests__/index.test.ts` lists the runtime exports, so update it with the
   public API.
 - Runtime assets live in `src/`: EJS views in `src/views/` (described in its `README.md`) and static
   files in `src/public/` (with the vendored Bootstrap CSS). The package publishes `dist/` and `src/`

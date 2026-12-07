@@ -6,6 +6,8 @@
 
 export type { OidcVerifierOptions } from "./auth/oidc.ts"
 export { createOidcVerifier } from "./auth/oidc.ts"
+export type { AppConfig, AuthConfig } from "./config.ts"
+export { readConfig } from "./config.ts"
 export { default as defaultErrorHandler } from "./defaults/defaultErrorHandler.ts"
 export { default as defaultFastifyOptions } from "./defaults/defaultFastifyOptions.ts"
 export type { DefaultPluginsOptions } from "./defaults/defaultPlugins.ts"

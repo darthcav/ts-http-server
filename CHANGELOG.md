@@ -341,6 +341,8 @@ incompatibly: read **Breaking changes** before upgrading.
 - `definePlugin(plugin, opts)` creates an entry of the `createServer()` `plugins`, checking `opts`
   against the plugin's own options type; `defaultPlugins()` uses it
 - `HealthReport`, the type of the `/health` body
+- `readConfig(env)` and its `AppConfig` and `AuthConfig` types are exported, so a server of your own
+  reads and validates the environment variables of the bundled one
 - `createServer()` options `errorHandler` and `notFoundHandler`, used in place of
   `defaultErrorHandler` and the Boom 404 handler: Fastify throws for a second not-found handler in
   the root scope and warns about a second error handler, so neither could be replaced on the
@@ -596,6 +598,8 @@ incompatibly: read **Breaking changes** before upgrading.
   plugins whose decorators and hooks the routes need, the limits of `decorators`, and where hooks,
   request decorators and the error and not-found handlers go. The JSDoc of `defaultRoutes` gives the
   route names
+- `README.md`: the Configuration section shows how a server of your own reads the same variables
+  with `readConfig()`, as the bundled server does
 
 ### Dependencies
 

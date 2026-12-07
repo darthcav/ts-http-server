@@ -72,9 +72,10 @@ rules in this file take precedence for anything specific to this repository.
   default). That format has no health check, so the `Containerfile` has no `HEALTHCHECK`
   (`containerfile.test.ts` checks it): the README gives the run-time health check instead, and the
   `image` job of `tests.yml` runs that command against the built image (`workflows.test.ts` keeps
-  the two equal). It installs with `npm ci --omit=dev --ignore-scripts` and runs `src/start.ts`
-  directly, so code under `src/` (except `src/__tests__`) may use dev dependencies only through
-  `import type`.
+  the two equal). It installs with `npm ci --omit=dev --ignore-scripts`, removes `src/__tests__` in
+  the build stage (so the image never holds the tests, even for Docker, which ignores
+  `.containerignore`), and runs `src/start.ts` directly, so code under `src/` (except
+  `src/__tests__`) may use dev dependencies only through `import type`.
 - Adding public API: export it by name from `src/index.ts`, with complete JSDoc, and document it in
   `README.md`.
 

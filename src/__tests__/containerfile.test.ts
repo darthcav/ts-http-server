@@ -1,4 +1,4 @@
-import { ok } from "node:assert/strict"
+import { deepEqual, ok } from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { suite, test } from "node:test"
@@ -35,6 +35,30 @@ suite("Containerfile", () => {
     test("the app files are copied with their owner, without a chown layer", () => {
         ok(/^COPY --from=build --chown=/m.test(runtime))
         ok(!/chown -R/.test(containerfile))
+    })
+
+    // The build stage: from the FROM of the build to the runtime FROM.
+    const build = containerfile.slice(
+        containerfile.indexOf("\nFROM ${BUILD_IMAGE} AS build"),
+        containerfile.lastIndexOf("\nFROM "),
+    )
+
+    test("the build stage copies only the files the server needs", () => {
+        const sources = [...build.matchAll(/^COPY (?!--)(.+) \S+$/gm)].flatMap(
+            (match) => match[1]?.split(" ") ?? [],
+        )
+        deepEqual(sources.sort(), [
+            "LICENSE",
+            "README.md",
+            "package-lock.json",
+            "package.json",
+            "src",
+        ])
+    })
+
+    test("the build stage removes the tests, whatever the ignore file", () => {
+        ok(/&& rm -rf src\/__tests__$/m.test(build))
+        ok(build.indexOf("rm -rf src/__tests__") > build.indexOf("COPY src"))
     })
 
     test("the image does not ship .env.example", () => {

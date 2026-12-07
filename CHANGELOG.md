@@ -198,8 +198,10 @@ incompatibly: read **Breaking changes** before upgrading.
   Dependabot updates the digest (`docker` ecosystem, monthly, Node.js majors excluded);
   `BUILD_IMAGE` still replaces it. The image sets `HOST=0.0.0.0`, so `podman run -p` works without
   `-e HOST`, copies the app with `COPY --chown` instead of a second `chown -R` layer, and no longer
-  ships `.env.example`. It has no `HEALTHCHECK`, which the OCI format cannot hold: the README's
-  Container health check section defines the check at run time
+  ships `.env.example`. The build stage removes `src/__tests__`, so the tests stay out of the image
+  even when a builder ignores `.containerignore` (Docker reads only `.dockerignore`). It has no
+  `HEALTHCHECK`, which the OCI format cannot hold: the README's Container health check section
+  defines the check at run time
 - `defaultErrorHandler` sends the headers of Boom errors (`error.output.headers`). They were
   dropped, so a Boom `401` lost its `WWW-Authenticate` challenge and a `429` its `Retry-After`.
   `createMethodNotAllowedHandler` and the auth hook now set `Allow` and `WWW-Authenticate` on the

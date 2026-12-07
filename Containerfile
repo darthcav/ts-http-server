@@ -17,7 +17,10 @@ COPY package.json package-lock.json README.md LICENSE ./
 COPY src ./src/
 # The image runs src/start.ts directly through Node's type stripping, so it
 # needs neither the build (the prepare script) nor the dev dependencies.
-RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+# src/__tests__ is removed here too, so the image never holds the tests, even
+# for a builder that ignores .containerignore (Docker reads only .dockerignore).
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
+    && rm -rf src/__tests__
 
 ##### Runtime #####
 FROM ${BUILD_IMAGE}

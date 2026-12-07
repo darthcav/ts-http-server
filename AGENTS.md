@@ -136,7 +136,9 @@ rules in this file take precedence for anything specific to this repository.
   lack capacity); and an `image` job that builds the `Containerfile` with Podman, without pushing
   it, starts the container with the README's health command until it is healthy, requests `/health`
   through the published port, and checks the server doesn't run as root. Linux runs the tests once,
-  in the coverage job.
+  in the coverage job. The job `name`s are the status checks that branch protection or a ruleset may
+  require: neither `main` nor `dev` requires any today, but once a rule does, update it whenever a
+  job is renamed or removed, or the rule waits for a check that never runs.
 - `publish.yml` runs on `v*` tags. Its `verify` job runs without any publish token: it fails unless
   the tag equals `v` + the `package.json` version, points to a commit on `main`, and has a dated
   section `## [X.Y.Z] - YYYY-MM-DD` in `CHANGELOG.md`, then runs the checks of the lint job of

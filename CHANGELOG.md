@@ -331,9 +331,10 @@ incompatibly: read **Breaking changes** before upgrading.
 
 - `.githooks/pre-commit`: a Gitleaks scan of the staged changes that blocks commits on findings or
   scan errors. Enable it after cloning with `git config --local core.hooksPath .githooks`
-- `npm run check:exports`: builds the package, then fails when an export target is missing from
-  `dist/`, the package cannot be imported by name, or the `type-tests/` consumer fixtures do not
-  compile against the built declarations
+- `npm run check:exports`: builds the package, compiles the `type-tests/` consumer fixtures against
+  the built declarations, then runs `scripts/check-exports.ts`, which fails when an export target is
+  missing from `dist/` or an entry point cannot be imported by name. `tsconfig.json` type-checks
+  `scripts/` and Biome lints it; `tsconfig.build.json` limits the build to `src/`
 - `.gitattributes`: keeps LF line endings on every platform
 - `npm run vendor`: copies Bootstrap's CSS and license from the `bootstrap` dev dependency to
   `src/public/vendor/bootstrap/`; a test fails while the copy differs from the installed package

@@ -688,6 +688,7 @@ src/
   views/            # EJS views (layout.ejs, index.ejs, _error.ejs, partials/) and their README.md
   __tests__/        # Test files
 type-tests/         # Consumer type fixtures, compiled against dist/ by check:exports
+scripts/            # check-exports.ts (run by check:exports)
 Containerfile       # Container image (see Podman)
 .githooks/          # Gitleaks pre-commit hook (see Getting Started)
 dist/               # Compiled output (generated)

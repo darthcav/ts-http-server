@@ -25,6 +25,8 @@ type Step = {
 
 type Job = {
     needs?: string | string[]
+    if?: string
+    strategy?: { matrix?: Record<string, unknown> }
     environment?: string | { name?: string }
     permissions?: Record<string, string>
     steps?: Step[]
@@ -374,5 +376,43 @@ suite("tests.yml", () => {
         deepEqual(start?.env, {
             HEALTH_CMD: quoted.replaceAll(/\\(.)/g, "$1"),
         })
+    })
+
+    test("the image job builds the image with Podman and Docker", () => {
+        deepEqual(jobs["image"]?.strategy?.matrix?.["engine"], [
+            "podman",
+            "docker",
+        ])
+    })
+
+    test("only the dev-image job publishes, after every other job, on a push to dev", () => {
+        const publishing = Object.entries(jobs)
+            .filter(
+                ([, job]) =>
+                    job.permissions?.["id-token"] === "write" ||
+                    job.permissions?.["packages"] === "write",
+            )
+            .map(([name]) => name)
+        deepEqual(publishing, ["dev-image"])
+        const devImage = jobs["dev-image"]
+        deepEqual(
+            devImage?.if,
+            "github.event_name == 'push' && github.ref == 'refs/heads/dev'",
+        )
+        deepEqual(
+            [devImage?.needs ?? []].flat().sort(),
+            Object.keys(jobs)
+                .filter((name) => name !== "dev-image")
+                .sort(),
+        )
+    })
+
+    test("the dev-image job pushes the dev tag only", () => {
+        const runs = commands(jobs["dev-image"]).join("\n")
+        ok(runs.includes('--tag "$IMAGE:dev"'))
+        deepEqual(
+            [...runs.matchAll(/podman push (.+)$/gm)].map((match) => match[1]),
+            ['"$IMAGE:dev"'],
+        )
     })
 })

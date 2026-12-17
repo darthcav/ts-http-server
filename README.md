@@ -586,7 +586,7 @@ findings or scan errors.
 
 | Variable        | Default                                        | Description                                                                                                                                                                                    |
 | --------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `HOST`          | `localhost` (`0.0.0.0` in the container image) | Bind address; an empty value means `localhost`. Leave it out of a container's env file (see [Podman](#podman))                                                                                 |
+| `HOST`          | `localhost` (`0.0.0.0` in the container image) | Bind address; an empty value means `localhost`. Leave it out of a container's env file (see [Container image](#container-image))                                                               |
 | `PORT`          | `8888`                                         | Port the server listens on, an integer from 1 to 65535                                                                                                                                         |
 | `TRUST_PROXY`   | `false`                                        | `true`/`false` (lowercase), or a comma-separated allowlist of IP addresses and CIDR ranges; see note below                                                                                     |
 | `ENABLE_DOCS`   | unset                                          | `true`/`false` (lowercase) to force Swagger UI (`/docs`) on/off; see note below                                                                                                                |
@@ -689,24 +689,31 @@ src/
   __tests__/        # Test files
 type-tests/         # Consumer type fixtures, compiled against dist/ by check:exports
 scripts/            # check-exports.ts (run by check:exports) and fs-utils.ts (rm, mkdir for scripts)
-Containerfile       # Container image (see Podman)
+Containerfile       # Container image, for Docker and Podman (see Container image)
 .githooks/          # Gitleaks pre-commit hook (see Getting Started)
 dist/               # Compiled output (generated)
 public/             # Documentation output (generated)
 ```
 
-## Podman
+## Container image
+
+The `Containerfile` builds the image with Docker or Podman. The examples use `podman`; `docker`
+takes the same commands and options, except that `docker build` needs `-f Containerfile`.
 
 ### Build
 
 ```shell
 podman build -t ts-http-server .
+docker build -f Containerfile -t ts-http-server .
 ```
 
-`podman build` reads the `Containerfile` (and `.containerignore`) and builds an image in the OCI
-format, Podman's default. The image installs only the production dependencies and runs
-`src/start.ts` directly. On `podman stop` (`SIGTERM`), the server closes and the container exits
-right away.
+`podman build` finds the `Containerfile` by itself; `docker build` looks for a `Dockerfile` unless
+`-f` names the file. Podman reads `.containerignore`; Docker reads only `.dockerignore`, which the
+project doesn't have, and builds the same image without it, since the `Containerfile` copies only
+the files it names and removes the tests. Podman builds the image in the OCI format, its default,
+and Docker in its own format; CI builds it with both. The image installs only the production
+dependencies and runs `src/start.ts` directly. On `podman stop` or `docker stop` (`SIGTERM`), the
+server closes and the container exits right away.
 
 Available build arguments:
 
@@ -740,12 +747,25 @@ The image also sets `HOST=0.0.0.0`, since only the ports published with `-p` are
 outside the container. An env file copied from `.env.example` sets `HOST=localhost`, which makes the
 server unreachable from outside the container: leave `HOST` out of it, or set it to `0.0.0.0`.
 
+### Published images
+
+CI publishes the image to GHCR as `ghcr.io/darthcav/ts-http-server`, built with Podman:
+
+| Tag        | Published by                         | Image                                                     |
+| ---------- | ------------------------------------ | --------------------------------------------------------- |
+| `latest`   | a release (a `vX.Y.Z` tag on `main`) | the highest stable release                                |
+| `X.Y.Z`    | the release of that version          | that release                                              |
+| `X.Y`, `X` | a release                            | the highest stable release of that minor or major version |
+| `dev`      | every push to `dev` whose CI passes  | the current `dev` branch, unreleased: for testing only    |
+
+Release images carry build provenance and SBOM attestations; the `dev` image has none.
+
 ### Container health check
 
 The image has no health check of its own: the OCI image format has no field for one (Podman drops a
-`HEALTHCHECK` instruction when it builds an OCI image), so define it where the container runs. The
-image has no `curl` or `wget`; Node's `fetch` requests `/health`, which answers `503` when a health
-check fails:
+`HEALTHCHECK` instruction when it builds an OCI image), so define it where the container runs, the
+same way for Docker and Podman. The image has no `curl` or `wget`; Node's `fetch` requests
+`/health`, which answers `503` when a health check fails:
 
 ```shell
 podman run --rm -p 8888:8888 \
@@ -754,17 +774,18 @@ podman run --rm -p 8888:8888 \
   ts-http-server
 ```
 
-`podman ps` then shows the container as `healthy`, or `unhealthy` when the server stops answering or
-a health check fails. Each check appears in the access log. The command requests `localhost`, so it
-needs a `HOST` that includes the loopback interface (`0.0.0.0`, `::`, or `localhost`), and the port
-the server listens on (`PORT`). Podman schedules the check with systemd timers; on a host without
-systemd, run it with `podman healthcheck run <container>`. The [Quadlet](#quadlet) unit below sets
-the same check, and CI runs this command against every build of the image. Orchestrators such as
-Kubernetes use their own probes: point an HTTP probe at `/health`.
+`podman ps` or `docker ps` then shows the container as `healthy`, or `unhealthy` when the server
+stops answering or a health check fails. Each check appears in the access log. The command requests
+`localhost`, so it needs a `HOST` that includes the loopback interface (`0.0.0.0`, `::`, or
+`localhost`), and the port the server listens on (`PORT`). Podman schedules the check with systemd
+timers; on a host without systemd, run it with `podman healthcheck run <container>`. The
+[Quadlet](#quadlet) unit below sets the same check, and CI runs this command against every build of
+the image, with Docker and Podman. Orchestrators such as Kubernetes use their own probes: point an
+HTTP probe at `/health`.
 
 ### Quadlet
 
-To run the published image as a systemd service, save this unit as
+To run the published image as a systemd service with Podman, save this unit as
 `~/.config/containers/systemd/ts-http-server.container` (rootless) or
 `/etc/containers/systemd/ts-http-server.container` (rootful):
 
@@ -810,7 +831,7 @@ Drop `--user` for a rootful unit; a rootless one starts at boot only with
 
 > **Note:** `APP_USER`/`APP_GROUP` are baked in at build time via `COPY --chown` and `USER`. To
 > override the running user at runtime use the `User=`/`Group=` keys of the unit (or
-> `podman run --user`), **not** the environment.
+> `podman run --user` or `docker run --user`), **not** the environment.
 
 ## Contributing
 

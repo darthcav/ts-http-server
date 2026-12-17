@@ -1,3 +1,6 @@
+# Podman reads this file. Docker reads only .dockerignore, so it builds without
+# one: the Containerfile copies only the files it names and removes the tests.
+
 # IDEs
 /.idea
 /.vscode

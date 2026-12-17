@@ -76,14 +76,20 @@ rules in this file take precedence for anything specific to this repository.
   files in `src/public/` (with the vendored Bootstrap CSS). The package publishes `dist/` and `src/`
   (excluding `src/__tests__`), so `defaultPlugins()` finds them from `dist/` too. The root `public/`
   folder is unrelated: it is the TypeDoc output.
-- The container image is built with Podman from the `Containerfile`, in the OCI format (Podman's
-  default). That format has no health check, so the `Containerfile` has no `HEALTHCHECK`
-  (`containerfile.test.ts` checks it): the README gives the run-time health check instead, and the
-  `image` job of `tests.yml` runs that command against the built image (`workflows.test.ts` keeps
-  the two equal). It installs with `npm ci --omit=dev --ignore-scripts`, removes `src/__tests__` in
-  the build stage (so the image never holds the tests, even for Docker, which ignores
-  `.containerignore`), and runs `src/start.ts` directly, so code under `src/` (except
-  `src/__tests__`) may use dev dependencies only through `import type`.
+- The container image is built from the `Containerfile`, which Docker
+  (`docker build -f Containerfile .`) and Podman (`podman build .`) both build; keep it working with
+  both, which the `image` job of `tests.yml` builds. Podman reads `.containerignore`, and Docker
+  only `.dockerignore`, which the project doesn't have (`containerfile.test.ts` checks it: Podman
+  would read `.containerignore` first, so a `.dockerignore` would apply to Docker alone); the
+  `Containerfile` copies only the files it names, so both build the same image. The published images
+  are built with Podman, in the OCI format (its default). That format has no health check, so the
+  `Containerfile` has no `HEALTHCHECK` (`containerfile.test.ts` checks it): the README gives the
+  run-time health check instead, and the `image` job runs that command against the image of each
+  engine (`workflows.test.ts` keeps the two equal). It installs with
+  `npm ci --omit=dev --ignore-scripts`, removes `src/__tests__` in the build stage (so the image
+  never holds the tests, even for Docker, which ignores `.containerignore`), and runs `src/start.ts`
+  directly, so code under `src/` (except `src/__tests__`) may use dev dependencies only through
+  `import type`.
 - Adding public API: export it by name from `src/index.ts`, with complete JSDoc, and document it in
   `README.md`.
 
@@ -143,9 +149,13 @@ rules in this file take precedence for anything specific to this repository.
 - `tests.yml` runs on pushes to `dev`, on every PR, and by hand on any branch (`workflow_dispatch`):
   lint, actionlint (the workflows), typecheck, `npm run doc`, and `npm run check:exports` on Linux;
   the tests with coverage on Linux, uploaded to Codecov; the tests on Windows (no macOS: its runners
-  lack capacity); and an `image` job that builds the `Containerfile` with Podman, without pushing
-  it, starts the container with the README's health command until it is healthy, requests `/health`
-  through the published port, and checks the server doesn't run as root. Linux runs the tests once,
+  lack capacity); and an `image` job that builds the `Containerfile` with Docker and with Podman,
+  without pushing it, starts the container with the README's health command until it is healthy,
+  requests `/health` through the published port, and checks the server doesn't run as root. On a
+  push to `dev`, once every other job has passed, the `dev-image` job builds the image with Podman
+  and pushes it to GHCR as the `dev` tag (OCI labels, no attestations). It is the only job of
+  `tests.yml` with `packages: write`, and never runs for a pull request or by hand
+  (`workflows.test.ts` checks it). The release tags are `publish.yml`'s. Linux runs the tests once,
   in the coverage job. The job `name`s are the status checks that branch protection or a ruleset may
   require: neither `main` nor `dev` requires any today, but once a rule does, update it whenever a
   job is renamed or removed, or the rule waits for a check that never runs.

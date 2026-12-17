@@ -11,9 +11,9 @@ The first stable release. Alignment with `@darthcav/ts-utils` (package scripts, 
 instructions), fixes for the updated dependencies (`@darthcav/ts-utils` 1.x, `@fastify/static` 11,
 Fastify's `logController`, removed plugin options), the fixes of a full code review (security,
 simplification, tests, and types), redesigned views that load Bootstrap from the package instead of
-a CDN, and a container image built and published with Podman. `launcher` is replaced by
-`createServer`, which does not listen, and the OpenAPI document and several public types change
-incompatibly: read **Breaking changes** before upgrading.
+a CDN, and a container image that Docker and Podman build, published with Podman. `launcher` is
+replaced by `createServer`, which does not listen, and the OpenAPI document and several public types
+change incompatibly: read **Breaking changes** before upgrading.
 
 ### Breaking changes
 
@@ -115,10 +115,11 @@ incompatibly: read **Breaking changes** before upgrading.
   server too, as do the `loopback`, `linklocal` and `uniquelocal` aliases and netmask notation
   (`10.0.0.0/255.0.0.0`) that Fastify accepted: list the ranges instead (`127.0.0.0/8,::1`,
   `10.0.0.0/8`)
-- The container image is built and published with Podman instead of Docker, in the OCI format.
-  `Dockerfile` is renamed `Containerfile` and `.dockerignore` `.containerignore`: a build that names
-  the file (`docker build -f Dockerfile`) or a tool that looks for `Dockerfile` must use
-  `Containerfile`
+- The container image is published with Podman instead of Docker, in the OCI format. `Dockerfile` is
+  renamed `Containerfile`, which Docker and Podman both build, and `.dockerignore`
+  `.containerignore`, which only Podman reads: a build that names the file
+  (`docker build -f Dockerfile`) or a tool that looks for `Dockerfile` must use `Containerfile`
+  (`docker build -f Containerfile .`)
 
 ### Security
 
@@ -541,10 +542,13 @@ incompatibly: read **Breaking changes** before upgrading.
   it is the highest stable version they cover: an older release no longer repoints them, whichever
   run finishes last. A prerelease is published with the `next` dist-tag and an older version with
   `latest-<major>`, which npm 11 requires (it refused both without `--tag`)
-- `tests.yml`: an `image` job builds the container image with Podman on every pull request and push
-  to `dev`, without pushing it, starts it with the README's health command until it is healthy,
-  requests `/health` through the published port, and checks that the server doesn't run as root. A
-  broken base image, `npm ci`, copy path or entrypoint now fails CI, not the release
+- `tests.yml`: an `image` job builds the container image with Docker and with Podman on every pull
+  request and push to `dev`, without pushing it, starts it with the README's health command until it
+  is healthy, requests `/health` through the published port, and checks that the server doesn't run
+  as root. A broken base image, `npm ci`, copy path or entrypoint now fails CI, not the release
+- `tests.yml`: a `dev-image` job publishes the image of every push to `dev` to GHCR as
+  `ghcr.io/darthcav/ts-http-server:dev`, once every other job has passed. Pull requests and manual
+  runs never publish; releases keep their version tags and `latest`
 - The workflows are checked: Biome checks the YAML of `.github/` (the workflows and
   `dependabot.yml`), and the `checks` job of `tests.yml` runs actionlint (expressions, job
   references, action inputs, and the `run:` scripts with shellcheck) from its author's Docker image,
@@ -584,8 +588,9 @@ incompatibly: read **Breaking changes** before upgrading.
   tests import `src/`; `check:exports` still builds in the `checks` job), and `gh-pages.yml` drops
   it too. Every job has a `timeout-minutes`
 - `tests.yml` is named `CI`, and its jobs `Lint, type-check and docs` (job id `checks`),
-  `Test on windows-latest`, `Coverage` and `Container image`. The job names are the status checks
-  that branch rules can require: update a rule that requires the old names
+  `Test on windows-latest`, `Coverage`, `Container image (podman)`, `Container image (docker)` and
+  `Publish the dev image to GHCR`. The job names are the status checks that branch rules can
+  require: update a rule that requires the old names
 
 ### Documentation
 
@@ -605,9 +610,11 @@ incompatibly: read **Breaking changes** before upgrading.
   `AUTH_PATHS`, with the container health check caveat), and an Authentication section: `authPaths`,
   `config.auth`, `verifyToken`, `createOidcVerifier()` with the issuer and audience of several
   providers, and custom verifiers
-- README: the Docker section becomes a Podman section, with a Container health check section (the
-  `--health-*` options of `podman run`) and a Podman Quadlet unit (`ts-http-server.container`) that
-  runs the published image as a systemd service, instead of the Docker Compose example
+- README: the Docker section becomes a Container image section, for Docker and Podman, with a
+  Published images table (the release tags and `dev`), a Container health check section (the
+  `--health-*` options of `podman run` and `docker run`) and a Podman Quadlet unit
+  (`ts-http-server.container`) that runs the published image as a systemd service, instead of the
+  Docker Compose example
 - `README.md`: new Customizing the server section: the names of the default plugins and routes,
   replacing, adding and removing them, the defaults that depend on each other, `fastify-plugin` for
   plugins whose decorators and hooks the routes need, the limits of `decorators`, and where hooks,

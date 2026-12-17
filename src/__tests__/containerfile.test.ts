@@ -1,13 +1,11 @@
 import { deepEqual, ok } from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { suite, test } from "node:test"
 
 suite("Containerfile", () => {
-    const containerfile = readFileSync(
-        join(import.meta.dirname, "..", "..", "Containerfile"),
-        "utf8",
-    )
+    const root = join(import.meta.dirname, "..", "..")
+    const containerfile = readFileSync(join(root, "Containerfile"), "utf8")
     // The runtime stage: everything after the last FROM.
     const runtime = containerfile.slice(containerfile.lastIndexOf("\nFROM "))
 
@@ -59,6 +57,13 @@ suite("Containerfile", () => {
     test("the build stage removes the tests, whatever the ignore file", () => {
         ok(/&& rm -rf src\/__tests__$/m.test(build))
         ok(build.indexOf("rm -rf src/__tests__") > build.indexOf("COPY src"))
+    })
+
+    // Podman reads .containerignore before .dockerignore, so a .dockerignore
+    // would apply to Docker builds only.
+    test("the only ignore file is .containerignore", () => {
+        ok(existsSync(join(root, ".containerignore")))
+        ok(!existsSync(join(root, ".dockerignore")))
     })
 
     test("the image does not ship .env.example", () => {

@@ -23,6 +23,8 @@ rules in this file take precedence for anything specific to this repository.
   `node --test --test-reporter=spec --test-name-pattern="GET / → 200 text/html" src/__tests__/defaultRoutes.test.ts`
   (drop `--test-name-pattern` to run the whole file).
 - Check the built package with `npm run check:exports` (see Checks below).
+- Enable the Gitleaks pre-commit hook after cloning with
+  `git config --local core.hooksPath .githooks` (see the README); it scans staged changes only.
 - Bootstrap's CSS is vendored in `src/public/vendor/bootstrap/`, copied from the `bootstrap` dev
   dependency, so the package and the container image ship it without the dependency. After updating
   `bootstrap` (Dependabot opens a PR of its own for it), run `npm run vendor` and commit the copy:

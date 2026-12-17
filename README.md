@@ -566,6 +566,19 @@ npm run lint:fix
 npm run doc
 ```
 
+### Gitleaks pre-commit hook
+
+Install Gitleaks and ensure it is on the Git client's `PATH`. After cloning, review the tracked hook
+and enable it from the repository root:
+
+```bash
+git config --local core.hooksPath .githooks
+```
+
+If the clone already has hooks or a hook manager, integrate `.githooks/pre-commit` with the existing
+setup instead of changing `core.hooksPath`. The hook scans staged changes only and blocks commits on
+findings or scan errors.
+
 ## Configuration
 
 `npm start` and the container image read these environment variables, listed in `.env.example`
@@ -676,6 +689,7 @@ src/
   __tests__/        # Test files
 type-tests/         # Consumer type fixtures, compiled against dist/ by check:exports
 Containerfile       # Container image (see Podman)
+.githooks/          # Gitleaks pre-commit hook (see Getting Started)
 dist/               # Compiled output (generated)
 public/             # Documentation output (generated)
 ```

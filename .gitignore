@@ -2,8 +2,8 @@
 /.idea
 /.vscode
 
-# AI Assistants
-/.claude
+# AI Assistants (local settings only; shared .claude/ config stays tracked)
+/.claude/settings.local.json
 
 # Environment variable files
 .env

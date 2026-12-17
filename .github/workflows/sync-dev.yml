@@ -1,13 +1,21 @@
-##### GitHub CI configuration #####
-##### Keeps `dev` from drifting behind `main` after a release lands on `main`. #####
-
+# Merges main into dev after every push to main, so dev doesn't drift behind a
+# release.
+#
+# The merge runs server-side through the merges API, without a pull request: a
+# PR would be merged right away (nothing reviews it), and its pull_request CI
+# run would race the merge and fail. A merge made with GITHUB_TOKEN starts no
+# other workflow, so CI doesn't run for it; main was already tested on dev. On
+# conflicts the run fails, and main has to be merged into dev locally.
 name: Sync main into dev
+
 on:
   push:
     branches: [main]
+  # Retries a sync that failed for a transient reason, e.g. an API outage.
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 # One sync at a time, so two merges into dev never race. A newer push cancels
 # a pending run, which loses nothing: each run merges the tip of main at the
@@ -21,28 +29,29 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     name: Merge main into dev
+    # Only this job writes: the merge adds a commit to dev.
+    permissions:
+      contents: write
     steps:
       - name: Merge main into dev
         env:
           GH_TOKEN: ${{ github.token }}
+          SOURCE: main
+          TARGET: dev
         run: |
-          # Merge server-side through the merges API rather than a PR: a PR
-          # would be merged right away anyway (nothing reviews it), and its
-          # `pull_request` CI run raced the merge and failed. Without a PR,
-          # tests.yml doesn't run for the sync; `main` was already tested on
-          # `dev`. The API answers 201 with the merge commit, 204 (empty) when
-          # `dev` already contains `main`, and 409 on conflicts.
+          # The API answers 201 with the merge commit, 204 (empty) when TARGET
+          # already contains SOURCE, and 409 on conflicts.
           if ! OUTPUT=$(gh api --method POST "repos/$GITHUB_REPOSITORY/merges" \
-            -f base=dev -f head=main \
-            -f commit_message="Merge branch 'main' into dev" 2>&1); then
+            -f base="$TARGET" -f head="$SOURCE" \
+            -f commit_message="Merge branch '$SOURCE' into $TARGET" 2>&1); then
             echo "$OUTPUT" >&2
             if echo "$OUTPUT" | grep -q "HTTP 409"; then
-              echo "::error::main conflicts with dev. Merge main into dev locally, resolve the conflicts, and push dev."
+              echo "::error::$SOURCE conflicts with $TARGET. Merge $SOURCE into $TARGET locally, resolve the conflicts, and push $TARGET."
             fi
             exit 1
           fi
           if [ -z "$OUTPUT" ]; then
-            echo "Nothing to sync (dev already contains main)."
+            echo "Nothing to sync ($TARGET already contains $SOURCE)."
           else
-            echo "Merged main into dev."
+            echo "Merged $SOURCE into $TARGET."
           fi

@@ -1,5 +1,8 @@
 # Agent Instructions for `@darthcav/ts-http-server`
 
+A Fastify-based HTTP server library for Node.js `>=26`, also run as an application and published as
+a container image.
+
 Also follow the user's personal preferences in `~/.claude/CLAUDE.md` when that file exists; the
 rules in this file take precedence for anything specific to this repository.
 
@@ -93,9 +96,11 @@ rules in this file take precedence for anything specific to this repository.
 - **`dev`** - default working branch. Day-to-day commits, PRs, and Dependabot updates
   (`.github/dependabot.yml` targets `dev`, `interval: monthly`) land here first. The npm minor and
   patch updates come in two groups, `production-dependencies` and `dev-dependencies`; a major
-  update, and `bootstrap`, get a PR of their own. Dependabot alerts are on, so an advisory against a
-  dependency is reported at once; Dependabot security updates stay off, because their PRs always
-  target the default branch, `main`, which takes only release merges.
+  update, and `bootstrap`, get a PR of their own. The `docker` entry updates the base image of the
+  `Containerfile` (pinned by digest), except Node.js major updates, and the `github-actions` entry
+  the actions. Dependabot alerts are on, so an advisory against a dependency is reported at once;
+  Dependabot security updates stay off, because their PRs always target the default branch, `main`,
+  which takes only release merges.
 - **Always create a branch** before changing existing functionality: `feature/<feature-name>` for
   new features, `fix/<issue-description>` for bug fixes. These branches PR into `dev`.
 
@@ -146,7 +151,7 @@ rules in this file take precedence for anything specific to this repository.
   job is renamed or removed, or the rule waits for a check that never runs.
 - `publish.yml` runs on `v*` tags. Its `verify` job runs without any publish token: it fails unless
   the tag equals `v` + the `package.json` version, points to a commit on `main`, and has a dated
-  section `## [X.Y.Z] - YYYY-MM-DD` in `CHANGELOG.md`, then runs the checks of the lint job of
+  section `## [X.Y.Z] - YYYY-MM-DD` in `CHANGELOG.md`, then runs the checks of the `checks` job of
   `tests.yml` (lint, typecheck, `npm run doc`, `npm run check:exports`; `workflows.test.ts` keeps
   the two in step) and `npm run test:coverage`. Two jobs then need it:
     - `publish` installs with `--ignore-scripts`, without the npm cache, in the `npm` environment
@@ -166,13 +171,14 @@ rules in this file take precedence for anything specific to this repository.
   `main`, or by hand (`workflow_dispatch`) to redeploy it; the `github-pages` environment deploys
   only `main`. Its `build` job reads the repository only (no `actions/configure-pages`, whose
   outputs TypeDoc doesn't need); only `deploy` gets `pages: write` and `id-token: write`.
-- `sync-dev.yml` runs on every push to `main`: it merges `main` into `dev` server-side through the
-  GitHub merges API so `dev` doesn't drift behind the release commit. It deliberately opens no PR,
-  so `tests.yml` doesn't run for the sync (a PR that was merged right away made its `pull_request`
-  CI run race the merge and fail); `main` was already tested on `dev`. On conflicts the workflow
-  fails, and `main` has to be merged into `dev` locally. Its `concurrency` group runs one sync at a
-  time; a newer push cancels a pending run, which loses nothing, since each run merges the current
-  tip of `main`.
+- `sync-dev.yml` runs on every push to `main`, or by hand (`workflow_dispatch`) to retry a failed
+  sync: it merges `main` into `dev` server-side through the GitHub merges API so `dev` doesn't drift
+  behind the release commit. It deliberately opens no PR, so `tests.yml` doesn't run for the sync (a
+  PR that was merged right away made its `pull_request` CI run race the merge and fail); `main` was
+  already tested on `dev`. On conflicts the workflow fails, and `main` has to be merged into `dev`
+  locally. Its `concurrency` group runs one sync at a time; a newer push cancels a pending run,
+  which loses nothing, since each run merges the current tip of `main`. Only its job gets
+  `contents: write`.
 - In workflows, reference the official `actions/*` actions by version tag (e.g.
   `actions/checkout@v7`) and third-party actions (`codecov/*`) by full commit SHA with a version
   comment (e.g. `codecov/codecov-action@<sha> # v7.1.1`). Install with `npm ci --ignore-scripts`,
@@ -227,9 +233,10 @@ The tests run on Linux (with coverage) and Windows in CI (`tests.yml`). Don't ad
 GitHub's hosted macOS runners lack capacity, so the job waited in the queue and failed the workflow
 most of the time. In `package.json` scripts, quote globs with escaped double quotes
 (`\"src/**/*.test.ts\"`, not single quotes, which `cmd.exe` passes through literally). Instead of
-POSIX-only commands (`rm -rf`, `mkdir -p`), use Node built-ins via `node -e` with single-quoted JS
-strings (e.g. `node -e \"fs.rmSync('dist', { recursive: true, force: true })\"`) rather than adding
-a package. In code and tests, build paths with `node:path` and temporary folders with `os.tmpdir()`.
+POSIX-only commands (`rm -rf`, `mkdir -p`) or packages such as `shx` and `rimraf`, use
+`node scripts/fs-utils.ts rm|mkdir <path>…` (as `clean` and `test:coverage:lcov` do), and for other
+file operations Node built-ins via `node -e` with single-quoted JS strings (as `vendor` does). In
+code and tests, build paths with `node:path` and temporary folders with `os.tmpdir()`.
 
 ## Code Style
 

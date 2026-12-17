@@ -1,3 +1,3 @@
-# Project Conventions
+# CLAUDE.md
 
-The conventions for all agents are in @AGENTS.md.
+@AGENTS.md

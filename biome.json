@@ -1,14 +1,26 @@
 {
-    "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
+    "vcs": {
+        "enabled": true,
+        "clientKind": "git",
+        "useIgnoreFile": true
+    },
     "files": {
+        "ignoreUnknown": true,
         "includes": [
-            "src/**",
-            "!src/public/vendor",
-            "type-tests/**",
-            "scripts/**",
-            ".github/**/*.yml",
-            "*.json",
-            "!package-lock.json"
+            "**",
+            "!**/dist",
+            "!**/build",
+            "!**/out",
+            "!public",
+            "!**/coverage",
+            "!**/.next",
+            "!**/.astro",
+            "!**/.svelte-kit",
+            "!**/vendor",
+            "!**/*.min.js",
+            "!**/*.min.css",
+            "!**/package-lock.json",
+            "!**/*.md"
         ]
     },
     "formatter": {

@@ -61,7 +61,7 @@
     },
     "scripts": {
         "\n===== Build =====": "",
-        "clean": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\"",
+        "clean": "node scripts/fs-utils.ts rm dist",
         "build": "npm run clean && tsc -p tsconfig.build.json",
         "prepare": "npm run build",
         "vendor": "node -e \"const d = 'src/public/vendor/bootstrap/'; fs.cpSync(require.resolve('bootstrap/dist/css/bootstrap.min.css'), d + 'bootstrap.min.css'); fs.cpSync(require.resolve('bootstrap/LICENSE'), d + 'LICENSE')\"",
@@ -73,10 +73,10 @@
         "\n===== Test =====": "",
         "test": "node --test --test-reporter=spec \"src/**/*.test.ts\"",
         "test:coverage": "node --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-exclude=\"src/__tests__/**\" --test \"src/**/*.test.ts\"",
-        "test:coverage:lcov": "node -e \"fs.mkdirSync('coverage', { recursive: true })\" && node --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-exclude=\"src/__tests__/**\" --test-reporter=lcov --test-reporter-destination=coverage/lcov.info --test-reporter=spec --test-reporter-destination=stdout --test \"src/**/*.test.ts\"",
+        "test:coverage:lcov": "node scripts/fs-utils.ts mkdir coverage && node --experimental-test-coverage --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-coverage-exclude=\"src/__tests__/**\" --test-reporter=lcov --test-reporter-destination=coverage/lcov.info --test-reporter=spec --test-reporter-destination=stdout --test \"src/**/*.test.ts\"",
         "\n===== Linter =====": "",
-        "lint": "biome check . && prettier --check \"**/*.md\" --ignore-path .gitignore",
-        "lint:fix": "biome check --write . && prettier --write \"**/*.md\" --ignore-path .gitignore",
+        "lint": "biome check . && prettier --check \"**/*.md\"",
+        "lint:fix": "biome check --write . && prettier --write \"**/*.md\"",
         "\n===== TypeDoc =====": "",
         "doc": "typedoc --tsconfig tsconfig.json"
     }

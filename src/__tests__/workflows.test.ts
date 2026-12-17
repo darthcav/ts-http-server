@@ -118,7 +118,7 @@ suite("publish.yml", () => {
         const verify = commands(jobs["verify"])
         const { jobs: tests } = readWorkflow("tests.yml")
         deepEqual(
-            commands(tests["lint"]).filter((run) => !verify.includes(run)),
+            commands(tests["checks"]).filter((run) => !verify.includes(run)),
             [],
         )
         ok(verify.includes("npm run test:coverage"))

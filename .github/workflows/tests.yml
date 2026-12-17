@@ -1,13 +1,12 @@
-##### GitHub CI configuration #####
-##### See: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-nodejs #####
+# Lint, type-check, docs, tests and the container image for every push to dev
+# and every pull request.
+name: CI
 
-name: lint/test/coverage CI
 on:
   push:
     branches: [dev]
   pull_request:
-  # Runs CI on any branch from the Actions tab or with gh workflow run, without
-  # a push to dev or a pull request.
+  # Runs CI on any branch from the Actions tab or with gh workflow run.
   workflow_dispatch:
 
 permissions:
@@ -19,11 +18,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  lint:
+  checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # The job names are the status checks that branch protection may require.
-    name: Linting, type-checking, and docs with Node.js 26.x
+    # Job names are the status checks that branch rules may require: keep them
+    # stable.
+    name: Lint, type-check and docs
     steps:
       - uses: actions/checkout@v7
         with:
@@ -32,23 +32,29 @@ jobs:
         with:
           node-version: 26.x
           cache: npm
+      # No install script runs in CI; a step that needs a build runs it itself.
       - run: npm ci --ignore-scripts
       - run: npm run lint
-      # actionlint checks the workflows beyond their YAML: expressions, job
-      # references, action inputs, and the run: scripts (with shellcheck). The
-      # author's image, pinned by digest: bump the version and digest by hand.
+      # actionlint checks the workflows beyond their YAML, including expressions
+      # and the run: scripts (with shellcheck). The author's image, pinned by
+      # digest: bump the version and digest by hand.
       - uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # 1.7.12
         with:
           args: -color
       - run: npm run typecheck
       - run: npm run doc
       - run: npm run check:exports
+
   # The tests on Linux are the coverage job. No macOS: its hosted runners have
   # too little capacity, and jobs wait in the queue.
   test:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    name: Testing with Node.js 26.x on windows-latest
+    name: Test on ${{ matrix.os }}
     defaults:
       run:
         # The shell of Linux, so every step behaves as in the coverage job.
@@ -60,13 +66,17 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26.x
-          cache: "npm"
+          cache: npm
+      # No install script runs in CI; a step that needs a build runs it itself.
       - run: npm ci --ignore-scripts
       - run: npm test
+
+  # Uploads LCOV coverage. Needs the test:coverage:lcov script and a
+  # CODECOV_TOKEN repository secret.
   coverage:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    name: Testing with coverage with Node.js 26.x on ubuntu-latest
+    name: Coverage
     steps:
       - uses: actions/checkout@v7
         with:
@@ -74,19 +84,21 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26.x
-          cache: "npm"
+          cache: npm
+      # No install script runs in CI; a step that needs a build runs it itself.
       - run: npm ci --ignore-scripts
       - run: npm run test:coverage:lcov
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           files: ./coverage/lcov.info
           token: ${{ secrets.CODECOV_TOKEN }}
+
   # Builds the image and starts it, without pushing it: the Containerfile tests
   # read only its text, and the release builds it only after npm publishes.
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    name: Building and smoke-testing the container image
+    name: Container image
     steps:
       - uses: actions/checkout@v7
         with:

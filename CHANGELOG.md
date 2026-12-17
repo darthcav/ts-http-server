@@ -326,9 +326,18 @@ incompatibly: read **Breaking changes** before upgrading.
   `definePlugin()` returns the entry with the plugin's own options type, so `entry.opts` is typed.
   The type parameter defaults to `any`, so a `Map<string, PluginEntry>` still holds every plugin's
   entry
+- Biome checks every supported file outside the generated and vendored folders and the `.gitignore`
+  entries, instead of a list of folders. `.gitignore` ignores only `.claude/settings.local.json`, so
+  shared Claude Code settings can be tracked, and `tsconfig.build.json` also leaves `*.test.ts`
+  files outside `src/__tests__` out of `dist/`
+- `npm run lint` and `npm run lint:fix` no longer pass `--ignore-path .gitignore` to Prettier, which
+  reads `.gitignore` and `.prettierignore` by default; the flag replaced that list, so a
+  `.prettierignore` would have been skipped
 
 ### Added
 
+- `scripts/fs-utils.ts`: cross-platform `rm` and `mkdir` for the package scripts, used by
+  `npm run clean` and `npm run test:coverage:lcov` instead of `node -e` one-liners
 - `.githooks/pre-commit`: a Gitleaks scan of the staged changes that blocks commits on findings or
   scan errors. Enable it after cloning with `git config --local core.hooksPath .githooks`
 - `npm run check:exports`: builds the package, compiles the `type-tests/` consumer fixtures against
@@ -537,14 +546,13 @@ incompatibly: read **Breaking changes** before upgrading.
   requests `/health` through the published port, and checks that the server doesn't run as root. A
   broken base image, `npm ci`, copy path or entrypoint now fails CI, not the release
 - The workflows are checked: Biome checks the YAML of `.github/` (the workflows and
-  `dependabot.yml`), and the lint job of `tests.yml` runs actionlint (expressions, job references,
-  action inputs, and the `run:` scripts with shellcheck) from its author's Docker image, pinned by
-  digest. CodeQL's default setup scans the code and the workflows
+  `dependabot.yml`), and the `checks` job of `tests.yml` runs actionlint (expressions, job
+  references, action inputs, and the `run:` scripts with shellcheck) from its author's Docker image,
+  pinned by digest. CodeQL's default setup scans the code and the workflows
 - `tests.yml`: the tests run on Ubuntu and Windows (macOS is dropped: its hosted runners lack
-  capacity, so its jobs waited in the queue); on Ubuntu they run once, in the coverage job, now
-  named `Testing with coverage with Node.js 26.x on ubuntu-latest`, instead of in both that job and
-  the test matrix; the lint job also runs the typecheck, `npm run doc`, and `npm run check:exports`;
-  `.env.example` is no longer copied to `.env.local`
+  capacity, so its jobs waited in the queue); on Ubuntu they run once, in the `Coverage` job,
+  instead of in both that job and the test matrix; the `checks` job also runs the typecheck,
+  `npm run doc`, and `npm run check:exports`; `.env.example` is no longer copied to `.env.local`
 - `publish.yml`: a `verify` job checks that the tag matches the `package.json` version, is on
   `main`, and has a dated section in `CHANGELOG.md`, then runs the checks of `tests.yml` (lint,
   typecheck, `npm run doc`, the tests with the coverage threshold, and `check:exports`) before
@@ -558,7 +566,8 @@ incompatibly: read **Breaking changes** before upgrading.
   attested with `actions/attest`, and fails if the tags of a release were pushed with different
   digests, since the attestations name one
 - `dependabot.yml`: the minor and patch updates of the runtime dependencies come in one
-  `production-dependencies` PR, like the dev dependencies; a major update keeps a PR of its own
+  `production-dependencies` PR, like the dev dependencies; a major update, and `bootstrap`, keep a
+  PR of their own. The base image updates of the `docker` entry come in one `docker-dependencies` PR
 - `gh-pages.yml`: the build job no longer runs `actions/configure-pages`, whose outputs TypeDoc
   doesn't use, so it needs no Pages permission; only the deploy job has `pages: write` and
   `id-token: write`
@@ -566,14 +575,17 @@ incompatibly: read **Breaking changes** before upgrading.
   redeploy of the docs of `main`
 - `sync-dev.yml`: merges `main` into `dev` through the GitHub merges API instead of opening and
   merging a PR, so it no longer needs the "Allow GitHub Actions to create and approve pull requests"
-  setting. A `concurrency` group runs one sync at a time, so two merges into `dev` no longer race
+  setting. A `concurrency` group runs one sync at a time, so two merges into `dev` no longer race.
+  It can be run by hand to retry a failed sync, and only its job may write to the repository
 - All workflows: least-privilege permissions, no persisted checkout credentials,
   `npm ci --ignore-scripts`, and third-party actions pinned by commit SHA
 - `tests.yml` cancels the older run of a branch or pull request (`concurrency`), drops the
   single-entry Node.js matrices and the unused `npm run build` of the test and coverage jobs (the
-  tests import `src/`; `check:exports` still builds in the lint job), and `gh-pages.yml` drops it
-  too. Every job has a `timeout-minutes`. The job names, which branch protection can require, are
-  unchanged
+  tests import `src/`; `check:exports` still builds in the `checks` job), and `gh-pages.yml` drops
+  it too. Every job has a `timeout-minutes`
+- `tests.yml` is named `CI`, and its jobs `Lint, type-check and docs` (job id `checks`),
+  `Test on windows-latest`, `Coverage` and `Container image`. The job names are the status checks
+  that branch rules can require: update a rule that requires the old names
 
 ### Documentation
 

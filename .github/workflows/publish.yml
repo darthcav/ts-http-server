@@ -1,4 +1,6 @@
-##### See: https://docs.github.com/en/actions/use-cases-and-examples/publishing-packages/publishing-nodejs-packages #####
+# Publishes the package to npm, then the container image to GHCR, when a v*
+# tag is pushed, after a reviewer approves the npm environment. Needs npm
+# trusted publishing for this workflow.
 name: Publish to npm and GHCR
 
 on:
@@ -14,8 +16,8 @@ permissions:
 # the runs irrelevant instead.
 
 jobs:
-  # Runs the release gates without the npm OIDC token or the GHCR write token,
-  # so lint/test tooling never sees them.
+  # Runs the release checks without the npm OIDC token or the GHCR write token,
+  # so lint and test tooling never sees them.
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -28,15 +30,17 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Check the tag matches package.json and is on main
+      - name: Check the tag matches package.json and is on the release branch
+        env:
+          BRANCH: main
         run: |
           EXPECTED="v$(node -p "require('./package.json').version")"
           if [ "$GITHUB_REF_NAME" != "$EXPECTED" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match package.json version ($EXPECTED)."
             exit 1
           fi
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "::error::Tag $GITHUB_REF_NAME points to a commit that is not on main."
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" "origin/$BRANCH"; then
+            echo "::error::Tag $GITHUB_REF_NAME points to a commit that is not on $BRANCH."
             exit 1
           fi
       # Step 1 of the release checklist in AGENTS.md: the section of the version
@@ -90,8 +94,8 @@ jobs:
         with:
           node-version: 26.x
       - run: npm ci --ignore-scripts
-      # The checks of tests.yml (workflows.test.ts keeps them in step), the tests
-      # with the coverage threshold. No actionlint: GitHub has parsed this file.
+      # The checks of tests.yml except actionlint, with the coverage threshold on
+      # the tests: keep both lists in step (workflows.test.ts checks them).
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run doc
@@ -102,7 +106,7 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    name: Publish to NPM
+    name: Publish to npm
     # Add required reviewers to this environment (Settings → Environments → npm)
     # so every publish needs a manual approval.
     environment:
@@ -115,14 +119,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      # No npm cache here: a cache written by another workflow run must not
-      # feed into the job that holds the publish token.
+      # No npm cache: a cache written by another workflow run must not feed into
+      # the job that holds the publish token.
       - uses: actions/setup-node@v7
         with:
           node-version: 26.x
           registry-url: "https://registry.npmjs.org"
-      # --ignore-scripts: dependency install scripts must not run while the
-      # OIDC token is available. The build is run explicitly instead.
+      # --ignore-scripts: no install script runs while the OIDC token is
+      # available. The build runs explicitly instead.
       - run: npm ci --ignore-scripts
       - run: npm run build
       - run: npm publish --provenance --access public --ignore-scripts --tag "$NPM_TAG"

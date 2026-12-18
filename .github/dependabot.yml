@@ -25,6 +25,13 @@ updates:
         # `npm run vendor` before it passes the tests (see AGENTS.md).
         exclude-patterns:
           - bootstrap
+    ignore:
+      # openapi-types types the schemas given to @fastify/swagger, so it stays
+      # on the major version that @fastify/swagger depends on: another one
+      # installs a second copy whose types the build rejects.
+      - dependency-name: openapi-types
+        update-types:
+          - version-update:semver-major
 
   # Updates the docker dependencies: the base image of the Containerfile, pinned
   # by digest (the docker ecosystem reads Containerfiles too). Node.js major

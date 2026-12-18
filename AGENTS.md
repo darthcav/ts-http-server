@@ -102,7 +102,9 @@ rules in this file take precedence for anything specific to this repository.
 - **`dev`** - default working branch. Day-to-day commits, PRs, and Dependabot updates
   (`.github/dependabot.yml` targets `dev`, `interval: monthly`) land here first. The npm minor and
   patch updates come in two groups, `production-dependencies` and `dev-dependencies`; a major
-  update, and `bootstrap`, get a PR of their own. The `docker` entry updates the base image of the
+  update, and `bootstrap`, get a PR of their own, except the major updates of `openapi-types`: it
+  stays on the major version `@fastify/swagger` depends on, since another one installs a second copy
+  whose `SchemaObject` the typecheck rejects. The `docker` entry updates the base image of the
   `Containerfile` (pinned by digest), except Node.js major updates, and the `github-actions` entry
   the actions. Dependabot alerts are on, so an advisory against a dependency is reported at once;
   Dependabot security updates stay off, because their PRs always target the default branch, `main`,

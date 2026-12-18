@@ -38,7 +38,7 @@ variables change incompatibly: read **Breaking changes** before upgrading.
 - The OpenAPI document is built by `@fastify/swagger` in dynamic mode from the route schemas,
   instead of `src/openapi/api.yaml`: a custom `openapi/api.yaml` under `baseDir` is no longer read,
   and the routes you add appear in the document (`schema: { hide: true }` leaves one out).
-  `src/openapi/` is removed from the package, and `yaml` is no longer a dependency
+  `src/openapi/` is removed from the package, and `yaml` is no longer a runtime dependency
 - The default routes serialize their responses with their schemas, so a `/health` check result keeps
   only the `HealthCheckResult` fields
 - `DefaultPluginsOptions.baseDir` no longer accepts `null`: omit it for the package's own `src/`

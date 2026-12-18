@@ -44,10 +44,6 @@ server built with it, also published as a container image.
 - `createServer` returns the `FastifyInstance` without listening, so the application chooses where
   it listens, tests can use `inject()`, and it can be closed on shutdown (e.g. from the `shutdown`
   option of `main()` in `@darthcav/ts-utils`)
-- Biome for linting and formatting
-- Built-in Node.js test runner
-- TypeDoc for API documentation
-- GitHub Actions CI/CD workflows
 
 ## Installation
 

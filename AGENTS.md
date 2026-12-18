@@ -124,12 +124,12 @@ rules in this file take precedence for anything specific to this repository.
        dated section.
     2. Merge `dev` into `main` with a `Release vX.Y.Z` commit message.
     3. Tag that merge commit `vX.Y.Z`, and push `main` and the tag.
-    4. Check that `publish.yml` passed: the npm package, the GHCR image tags and the image
-       attestations (build provenance and SBOM).
+    4. Check that `publish.yml` passed: the npm package, the GHCR image tags, the image attestations
+       (build provenance and SBOM), and the GitHub release.
     5. `sync-dev.yml` merges `main` back into `dev`; open the next `## [Unreleased]` section there.
-- Pushing the tag publishes the package to npm and the container image to GHCR (`publish.yml`, see
-  GitHub Workflows below) — real, public, irreversible actions, so don't tag/push a release without
-  the user's explicit go-ahead.
+- Pushing the tag publishes the package to npm and the container image to GHCR, and creates the
+  GitHub release (`publish.yml`, see GitHub Workflows below) — real, public, irreversible actions,
+  so don't tag/push a release without the user's explicit go-ahead.
 - **Shared tags only move forward, so tags may be pushed in any order.** The `verify` job of
   `publish.yml` derives the npm dist-tag and the image tags from the repository's `v*` tags: a
   release takes npm's `latest` and the image tags `<major>.<minor>`, `<major>` and `latest` only
@@ -165,7 +165,7 @@ rules in this file take precedence for anything specific to this repository.
   the tag equals `v` + the `package.json` version, points to a commit on `main`, and has a dated
   section `## [X.Y.Z] - YYYY-MM-DD` in `CHANGELOG.md`, then runs the checks of the `checks` job of
   `tests.yml` (lint, typecheck, `npm run doc`, `npm run check:exports`; `workflows.test.ts` keeps
-  the two in step) and `npm run test:coverage`. Two jobs then need it:
+  the two in step) and `npm run test:coverage`. Three jobs then need it:
     - `publish` installs with `--ignore-scripts`, without the npm cache, in the `npm` environment
       (add required reviewers to that environment so each publish needs approval), and runs
       `npm publish --provenance --access public --ignore-scripts`.
@@ -177,8 +177,13 @@ rules in this file take precedence for anything specific to this repository.
       `actions/attest`. Syft writes the SBOM from an `oci-archive` of the image, before the registry
       login. The attestations read the registry credentials only from `~/.docker/config.json`
       (`podman login` writes them there through `REGISTRY_AUTH_FILE`).
-      `src/__tests__/workflows.test.ts` checks that every job holding a publish credential waits for
-      that approval.
+    - `release` needs `image`, so the GitHub release appears only once the package and the image are
+      published. It is the only job with `contents: write`, and creates the release of the tag with
+      `gh release create --verify-tag`, the dated `CHANGELOG.md` section of the version as its
+      notes, the Latest label only with npm's `latest` dist-tag, and the prerelease mark with
+      `next`. A release that already exists, made by hand or by an earlier attempt, is left as it
+      is. `src/__tests__/workflows.test.ts` checks that every job holding a publish or write
+      credential waits for the `npm` environment's approval.
 - `gh-pages.yml` builds the TypeDoc documentation and deploys it to GitHub Pages on every push to
   `main`, or by hand (`workflow_dispatch`) to redeploy it; the `github-pages` environment deploys
   only `main`. Its `build` job reads the repository only (no `actions/configure-pages`, whose

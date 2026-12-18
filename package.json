@@ -23,7 +23,7 @@
         "dist"
     ],
     "dependencies": {
-        "@darthcav/ts-utils": "1.0.4",
+        "@darthcav/ts-utils": "1.0.5",
         "@fastify/accepts": "5.0.7",
         "@fastify/compress": "9.4.2",
         "@fastify/cors": "11.4.3",

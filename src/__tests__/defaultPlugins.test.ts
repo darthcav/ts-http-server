@@ -1,39 +1,54 @@
-import { equal, ok } from "node:assert/strict"
-import { cwd, env } from "node:process"
+import { deepEqual, equal, ok, throws } from "node:assert/strict"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { cwd } from "node:process"
 import { suite, test } from "node:test"
-import type { OpenAPIV3_1 } from "openapi-types"
+import { getDummyLogger } from "@darthcav/ts-utils"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
-
-function getSwaggerDocument(
-    plugins: ReturnType<typeof defaultPlugins>,
-): OpenAPIV3_1.Document | undefined {
-    const swaggerPlugin = plugins.get("@fastify/swagger")
-    const specification = swaggerPlugin?.opts?.["specification"]
-
-    if (
-        specification &&
-        typeof specification === "object" &&
-        "document" in specification
-    ) {
-        return (specification as { document: OpenAPIV3_1.Document }).document
-    }
-
-    return undefined
-}
+import defaultRoutes from "../defaults/defaultRoutes.ts"
+import { createServer } from "../server.ts"
+import { sharesObject, testLocals, withNodeEnv } from "./helpers.ts"
 
 suite("defaultPlugins", () => {
-    const locals = {
-        pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
-    }
+    const locals = testLocals()
 
     test("returns all plugins using default baseDir", () => {
         const plugins = defaultPlugins({ locals, docs: true })
-        equal(plugins.size, 9)
-        ok(plugins.has("@fastify/accepts"))
-        ok(plugins.has("@fastify/view"))
-        ok(plugins.has("@fastify/static"))
-        ok(plugins.has("@fastify/swagger"))
-        ok(plugins.has("@fastify/swagger-ui"))
+        deepEqual(
+            [...plugins.keys()],
+            [
+                "@fastify/compress",
+                "@fastify/cors",
+                "@fastify/etag",
+                "@fastify/helmet",
+                "permissions-policy",
+                "@fastify/view",
+                "@fastify/static",
+                "@fastify/swagger",
+                "@fastify/swagger-ui",
+            ],
+        )
+    })
+
+    test("resolves views and static assets from the package's src/ by default", () => {
+        const plugins = defaultPlugins({ locals, docs: false })
+        const srcDir = join(import.meta.dirname, "..")
+        equal(
+            plugins.get("@fastify/view")?.opts?.["root"],
+            join(srcDir, "views"),
+        )
+        equal(
+            plugins.get("@fastify/static")?.opts?.["root"],
+            join(srcDir, "public"),
+        )
+    })
+
+    test("throws for an empty baseDir instead of using the default", () => {
+        throws(() => defaultPlugins({ locals, baseDir: "" }), {
+            name: "TypeError",
+            message: /empty baseDir: leave it out/,
+        })
     })
 
     test("returns all plugins using explicit baseDir", () => {
@@ -51,17 +66,98 @@ suite("defaultPlugins", () => {
         ok(!plugins.has("@fastify/swagger"))
         ok(!plugins.has("@fastify/swagger-ui"))
         // The non-docs plugins are still registered.
-        ok(plugins.has("@fastify/accepts"))
+        ok(plugins.has("@fastify/compress"))
         ok(plugins.has("@fastify/static"))
     })
 
-    test("docs default follows NODE_ENV when the option is omitted", () => {
-        // The test env sets NODE_ENV=production (see .env.local / .env.example),
-        // so docs default to off and the swagger plugins are not registered.
-        const plugins = defaultPlugins({ locals })
-        equal(env["NODE_ENV"], "production")
+    test("docs default to off when nodeEnv is production", () => {
+        const plugins = defaultPlugins({ locals, nodeEnv: "production" })
         ok(!plugins.has("@fastify/swagger"))
         ok(!plugins.has("@fastify/swagger-ui"))
+    })
+
+    test("docs default to on outside production", () => {
+        for (const nodeEnv of ["development", "test"]) {
+            const plugins = defaultPlugins({ locals, nodeEnv })
+            ok(plugins.has("@fastify/swagger"))
+            ok(plugins.has("@fastify/swagger-ui"))
+        }
+    })
+
+    test("nodeEnv defaults to NODE_ENV, trimmed, when the plugins are made", async () => {
+        for (const [value, docsOn] of [
+            ["production", false],
+            [" production ", false],
+            ["development", true],
+            [undefined, true],
+        ] as const) {
+            const plugins = await withNodeEnv(value, () =>
+                defaultPlugins({ locals }),
+            )
+            equal(plugins.has("@fastify/swagger"), docsOn, String(value))
+        }
+    })
+
+    test("renders the views inside layout.ejs when the views folder has one", (t) => {
+        const layout = (opts: Parameters<typeof defaultPlugins>[0]) =>
+            defaultPlugins(opts).get("@fastify/view")?.opts?.["layout"]
+        equal(layout({ locals, docs: false }), "layout.ejs")
+
+        const baseDir = mkdtempSync(join(tmpdir(), "ts-http-server-views-"))
+        t.after(() => rmSync(baseDir, { recursive: true, force: true }))
+        mkdirSync(join(baseDir, "src", "views"), { recursive: true })
+        writeFileSync(
+            join(baseDir, "src", "views", "index.ejs"),
+            "<!doctype html>",
+        )
+        equal(layout({ locals, baseDir, docs: false }), undefined)
+    })
+
+    test("passes pkg, the docs and production flags, and the menu to the views", async () => {
+        for (const nodeEnv of ["production", "development"]) {
+            for (const docs of [true, false]) {
+                const context = defaultPlugins({ locals, docs, nodeEnv }).get(
+                    "@fastify/view",
+                )?.opts?.["defaultContext"]
+                deepEqual(context, {
+                    pkg: locals.pkg,
+                    docs,
+                    production: nodeEnv === "production",
+                    menu: [
+                        { name: "index", title: "Home", href: "/" },
+                        ...(docs
+                            ? [
+                                  {
+                                      name: "docs",
+                                      title: "API docs",
+                                      href: "/docs/",
+                                  },
+                              ]
+                            : []),
+                    ],
+                })
+            }
+        }
+    })
+
+    test("each call gets its own copy of the shared OpenAPI schemas", () => {
+        const schemasOf = (): Record<string, unknown> =>
+            defaultPlugins({ locals, docs: true }).get("@fastify/swagger")?.opts
+                .openapi.components.schemas
+        const first = schemasOf()
+        first["Mine"] = { type: "string" }
+        const second = schemasOf()
+        deepEqual(Object.keys(second), [
+            "Error",
+            "HealthReport",
+            "WelcomeMessage",
+        ])
+        equal(sharesObject(first, second), false)
+        // The default routes use the same schemas in their responses.
+        const routeSchemas = [...defaultRoutes().values()].map(
+            ({ schema }) => schema,
+        )
+        equal(sharesObject(second, routeSchemas), false)
     })
 
     test("CORS defaults to origin: false (same-origin only)", () => {
@@ -81,51 +177,28 @@ suite("defaultPlugins", () => {
         equal(cors?.opts?.["credentials"], true)
     })
 
-    test("keeps /api/ public in OpenAPI when keycloakAuth is omitted", () => {
-        const plugins = defaultPlugins({ locals, docs: true })
-        const document = getSwaggerDocument(plugins)
+    test("CORS keeps origin: false for an option set to undefined", async (t) => {
+        // A JavaScript caller can set an option to undefined, which the types
+        // of FastifyCorsOptions reject under exactOptionalPropertyTypes.
+        // @ts-expect-error an option set to undefined, as JavaScript allows
+        const plugins = defaultPlugins({ locals, cors: { origin: undefined } })
+        equal(plugins.get("@fastify/cors")?.opts?.["origin"], false)
 
-        ok(document)
-        equal(document.security, undefined)
-        equal(document.paths?.["/api/"]?.get?.security, undefined)
-        equal(document.paths?.["/api/"]?.get?.responses?.["401"], undefined)
-        // The placeholder openIdConnect scheme defined in api.yaml is cleaned up
-        equal(
-            document.components?.securitySchemes?.["openIdConnect"],
-            undefined,
-        )
-    })
-
-    test("marks /api/ as OpenID Connect–protected in OpenAPI when keycloakAuth is provided", () => {
-        const plugins = defaultPlugins({
+        const server = createServer({
+            logger: getDummyLogger(),
             locals,
-            docs: true,
-            keycloakAuth: {
-                url: "https://auth.example.com",
-                realm: "test-realm",
-                clientId: "test-client",
+            plugins,
+            routes: defaultRoutes(),
+        })
+        t.after(() => server.close())
+        const res = await server.inject({
+            url: "/api/",
+            headers: {
+                accept: "application/json",
+                origin: "https://other.example.com",
             },
         })
-        const document = getSwaggerDocument(plugins)
-
-        ok(document)
-        equal(Array.isArray(document.security), true)
-        equal(
-            document.paths?.["/api/"]?.get?.security?.[0]?.["openIdConnect"]
-                ?.length,
-            0,
-        )
-        ok(document.paths?.["/api/"]?.get?.responses?.["401"])
-
-        const scheme = document.components?.securitySchemes?.[
-            "openIdConnect"
-        ] as { type: string; openIdConnectUrl: string } | undefined
-        ok(scheme)
-        equal(scheme.type, "openIdConnect")
-        ok(
-            scheme.openIdConnectUrl.includes(
-                "https://auth.example.com/realms/test-realm",
-            ),
-        )
+        equal(res.statusCode, 200)
+        equal(res.headers["access-control-allow-origin"], undefined)
     })
 })

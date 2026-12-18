@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks is required; install it and ensure it is on PATH." >&2
+  exit 1
+fi
+
+# Isolate the scan policy from the checkout, but preserve Git's actual commit index.
+git_dir="$(git rev-parse --absolute-git-dir)"
+git_index="$(git rev-parse --path-format=absolute --git-path index)"
+tmp="$(mktemp -d)"
+trap 'rmdir -- "$tmp"' EXIT
+
+echo "Checking staged changes for secrets with Gitleaks..."
+if ! (
+  cd "$tmp" &&
+    GIT_DIR="$git_dir" GIT_WORK_TREE=. GIT_INDEX_FILE="$git_index" \
+      GITLEAKS_CONFIG= GITLEAKS_CONFIG_TOML=$'[extend]\nuseDefault = true\n' \
+      gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow
+); then
+  echo "pre-commit: Gitleaks failed. Resolve the reported findings or scan error, then stage again." >&2
+  exit 1
+fi

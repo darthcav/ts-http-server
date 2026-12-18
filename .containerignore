@@ -1,0 +1,36 @@
+# Podman reads this file. Docker reads only .dockerignore, so it builds without
+# one: the Containerfile copies only the files it names and removes the tests.
+
+# IDEs
+/.idea
+/.vscode
+
+# AI Assistants
+/.claude
+
+# Version control
+.git
+.github
+
+# Environment variable files
+.env
+.env.*
+
+# Test files
+src/**/*.test.ts
+src/__tests__
+
+# Dependency directories
+/node_modules
+
+# Build output
+/dist
+
+# Doc output
+/public
+
+# Test coverage
+/coverage
+
+# Logs
+*.log

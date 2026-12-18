@@ -1,11 +1,10 @@
 import { doesNotMatch, equal, match, ok } from "node:assert/strict"
 import { after, before, suite, test } from "node:test"
-import { setTimeout } from "node:timers/promises"
 import { getDummyLogger } from "@darthcav/ts-utils"
 import type { FastifyInstance } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
-import launcher from "../launcher.ts"
+import { startServer, testLocals } from "./helpers.ts"
 
 // ---------------------------------------------------------------------------
 // Content-Security-Policy scoping suite
@@ -18,30 +17,24 @@ import launcher from "../launcher.ts"
 suite("Content-Security-Policy [HTTP]", () => {
     const testLogger = getDummyLogger()
 
-    const locals = {
-        pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
-    }
+    const locals = testLocals()
 
-    const port = 19009
-    const base = `http://localhost:${port}`
+    let base: string
     let server: FastifyInstance
 
     before(async () => {
-        // docs: true so the /docs routes are registered even though the test
-        // env sets NODE_ENV=production (which would otherwise disable them).
+        // docs: true so the /docs routes are registered whatever NODE_ENV is
+        // (production would otherwise disable them).
         const plugins = defaultPlugins({ locals, docs: true })
-        server = launcher({
+        ;({ server, base } = await startServer({
             logger: testLogger,
-            locals: { ...locals, port },
+            locals,
             plugins,
             routes: defaultRoutes(),
-            opts: { disableRequestLogging: true },
-        })
-        await setTimeout(1000)
+        }))
     })
 
     after(async () => {
-        await setTimeout(500)
         await server.close()
     })
 
@@ -55,6 +48,29 @@ suite("Content-Security-Policy [HTTP]", () => {
         doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/)
     })
 
+    test("every response denies the camera, geolocation and the microphone", async () => {
+        for (const path of ["/", "/health", "/missing", "/docs/"]) {
+            const res = await fetch(`${base}${path}`)
+            await res.text()
+            equal(
+                res.headers.get("permissions-policy"),
+                "camera=(), geolocation=(), microphone=()",
+                path,
+            )
+        }
+    })
+
+    test("app routes load scripts, styles, and fonts from the server only", async () => {
+        const res = await fetch(`${base}/`)
+        await res.text()
+        const csp = res.headers.get("content-security-policy") ?? ""
+        match(csp, /(^|;)script-src 'self'(;|$)/)
+        match(csp, /(^|;)font-src 'self'(;|$)/)
+        match(csp, /(^|;)style-src 'self'(;|$)/)
+        // No CDN, font service, or inline code anywhere.
+        doesNotMatch(csp, /jsdelivr|googleapis|gstatic|'unsafe-inline'/)
+    })
+
     test("/docs carries its own CSP and still renders", async () => {
         const res = await fetch(`${base}/docs/`)
         const body = await res.text()
@@ -66,5 +82,40 @@ suite("Content-Security-Policy [HTTP]", () => {
         match(csp, /script-src 'self'/)
         doesNotMatch(csp, /'unsafe-inline'/)
         ok(body.includes("swagger-ui"))
+    })
+})
+
+suite("Content-Security-Policy upgrade-insecure-requests [HTTP]", () => {
+    const locals = testLocals()
+
+    /** Returns the CSP of the home page with the plugins made for `nodeEnv`. */
+    async function homeCsp(nodeEnv: string): Promise<string> {
+        const plugins = defaultPlugins({ locals, nodeEnv })
+        const { server } = await startServer({
+            locals,
+            plugins,
+            routes: defaultRoutes(),
+        })
+        try {
+            const res = await server.inject({ url: "/" })
+            return String(res.headers["content-security-policy"] ?? "")
+        } finally {
+            await server.close()
+        }
+    }
+
+    test("is kept in production", async () => {
+        match(
+            await homeCsp("production"),
+            /(^|;)upgrade-insecure-requests(;|$)/,
+        )
+    })
+
+    test("is left out outside production", async () => {
+        for (const nodeEnv of ["development", "test"]) {
+            const csp = await homeCsp(nodeEnv)
+            match(csp, /(^|;)script-src 'self'(;|$)/)
+            doesNotMatch(csp, /upgrade-insecure-requests/, nodeEnv)
+        }
     })
 })

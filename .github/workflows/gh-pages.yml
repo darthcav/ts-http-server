@@ -1,14 +1,18 @@
-##### GitHub CI configuration #####
-##### See: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-nodejs #####
+# Publishes the TypeDoc documentation to GitHub Pages for every push to
+# main.
+name: Documentation
 
-name: Publishes TypeDoc documentation in GitHub Pages
 on:
   push:
-    branches: [ main ]
+    branches: [main]
+  # Redeploys the documentation without a push, e.g. after a failed deploy. Run
+  # it on main: the github-pages environment deploys only allowed branches.
+  workflow_dispatch:
+
 permissions:
   contents: read
-  pages: write
-  id-token: write
+
+# Deploys run one at a time, and a running deploy is never cancelled.
 concurrency:
   group: pages
   cancel-in-progress: false
@@ -16,25 +20,37 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     name: Build documentation
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 26.x
-          cache: "npm"
-      - run: npm ci
-      - run: npm run build --if-present
+          cache: npm
+      # No install script runs in CI; a step that needs a build runs it itself.
+      - run: npm ci --ignore-scripts
       - run: npm run doc
+      # Publishes the license next to the documentation.
       - run: cp LICENSE ./public/LICENSE
-      - uses: actions/configure-pages@v6
+      # No actions/configure-pages: its outputs (the site URL and base path) are
+      # for site generators, and TypeDoc writes relative links. So this job needs
+      # no Pages permission.
       - uses: actions/upload-pages-artifact@v5
         with:
           path: ./public
+
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     name: Deploy to GitHub Pages
+    # Only the deploy job gets the Pages write and OIDC permissions.
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

@@ -1,56 +1,64 @@
-import { equal, rejects } from "node:assert/strict"
-import { suite, test } from "node:test"
-import type { Boom } from "@hapi/boom"
-import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
+import { deepEqual, equal } from "node:assert/strict"
+import { after, before, suite, test } from "node:test"
+import type { FastifyInstance, RouteOptions } from "fastify"
 import { createMethodNotAllowedHandler } from "../handlers/methodNotAllowedHandler.ts"
+import type { PluginEntry } from "../types.ts"
+import { isErrorBody, readJson, startServer } from "./helpers.ts"
 
-suite("createMethodNotAllowedHandler", () => {
-    // Minimal reply stub recording the last `Allow` header value.
-    function makeReply(): { reply: FastifyReply; allow: () => string } {
-        let allow = ""
-        const reply = {
-            header: (name: string, value: string) => {
-                if (name === "allow") {
-                    allow = value
-                }
-                return reply
-            },
-        } as unknown as FastifyReply
-        return { reply, allow: () => allow }
-    }
+suite("createMethodNotAllowedHandler [HTTP]", () => {
+    // Changed after the handler is created: the handler keeps its own copy.
+    const methods = ["GET", "HEAD", "POST"]
+    let server: FastifyInstance
 
-    const request = {} as FastifyRequest
-    // Fastify route handlers carry a `this: FastifyInstance` context; the
-    // handler does not use it, so a bare stub suffices for invocation.
-    const server = {} as FastifyInstance
+    before(async () => {
+        const routes = new Map<string, RouteOptions>([
+            [
+                "THREE",
+                {
+                    method: "DELETE",
+                    url: "/three",
+                    handler: createMethodNotAllowedHandler(methods),
+                },
+            ],
+            [
+                "ONE",
+                {
+                    method: "DELETE",
+                    url: "/one",
+                    handler: createMethodNotAllowedHandler(["GET"]),
+                },
+            ],
+        ])
+        methods.push("PUT")
+        ;({ server } = await startServer({
+            plugins: new Map<string, PluginEntry>(),
+            routes,
+        }))
+    })
 
-    test("joins the allowed methods into the Allow header", async () => {
-        const { reply, allow } = makeReply()
-        const handler = createMethodNotAllowedHandler(["GET", "HEAD", "POST"])
+    after(async () => {
+        await server.close()
+    })
 
-        await rejects(async () => handler.call(server, request, reply))
-        equal(allow(), "GET, HEAD, POST")
+    test("answers 405 with the Allow header and Boom's payload", async () => {
+        const res = await server.inject({
+            method: "DELETE",
+            url: "/three",
+            headers: { accept: "application/json" },
+        })
+        equal(res.statusCode, 405)
+        // The methods it was created with, not the ones added later.
+        equal(res.headers["allow"], "GET, HEAD, POST")
+        deepEqual(await readJson(res, isErrorBody), {
+            statusCode: 405,
+            error: "Method Not Allowed",
+            message: "Method Not Allowed",
+        })
     })
 
     test("emits a single method without a separator", async () => {
-        const { reply, allow } = makeReply()
-        const handler = createMethodNotAllowedHandler(["GET"])
-
-        await rejects(async () => handler.call(server, request, reply))
-        equal(allow(), "GET")
-    })
-
-    test("throws a Boom 405 error", async () => {
-        const { reply } = makeReply()
-        const handler = createMethodNotAllowedHandler(["GET", "HEAD"])
-
-        await rejects(
-            async () => handler.call(server, request, reply),
-            (error: Boom) => {
-                equal(error.isBoom, true)
-                equal(error.output.statusCode, 405)
-                return true
-            },
-        )
+        const res = await server.inject({ method: "DELETE", url: "/one" })
+        equal(res.statusCode, 405)
+        equal(res.headers["allow"], "GET")
     })
 })

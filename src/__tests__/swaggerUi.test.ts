@@ -1,48 +1,46 @@
 import { equal, match, ok } from "node:assert/strict"
 import { after, before, suite, test } from "node:test"
-import { setTimeout } from "node:timers/promises"
 import { getDummyLogger } from "@darthcav/ts-utils"
+import { isString } from "@darthcav/ts-utils/core"
 import type { FastifyInstance } from "fastify"
 import defaultPlugins from "../defaults/defaultPlugins.ts"
 import defaultRoutes from "../defaults/defaultRoutes.ts"
-import launcher from "../launcher.ts"
+import { getRaw, readJson, shape, startServer, testLocals } from "./helpers.ts"
+
+/** The fields of the OpenAPI document the tests read. */
+const isOpenApiBody = shape<{ openapi: string }>({ openapi: isString })
 
 // ---------------------------------------------------------------------------
 // Swagger UI asset serving suite
 //
 // `@fastify/swagger-ui` serves its bundled assets under `<routePrefix>/static`
-// through its own nested `@fastify/static` instance. That nested copy is pinned
-// to a patched release via the `overrides` field in `package.json`, so these
-// tests guard the docs routes against a regression in that resolution.
+// through its own nested `@fastify/static` instance, which can differ from the
+// top-level one (e.g. 10.x under swagger-ui while the app uses 11.x), so these
+// tests guard the docs routes against a regression in that copy.
 // ---------------------------------------------------------------------------
 
 suite("Swagger UI [HTTP]", () => {
     const testLogger = getDummyLogger()
 
-    const locals = {
-        pkg: { name: "ts-http-server", version: "0.0.0", description: "Test" },
-    }
+    const locals = testLocals()
 
-    const port = 19010
-    const base = `http://localhost:${port}`
+    let base: string
+    let port: number
     let server: FastifyInstance
 
     before(async () => {
-        // docs: true so the /docs routes are registered even though the test
-        // env sets NODE_ENV=production (which would otherwise disable them).
+        // docs: true so the /docs routes are registered whatever NODE_ENV is
+        // (production would otherwise disable them).
         const plugins = defaultPlugins({ locals, docs: true })
-        server = launcher({
+        ;({ server, port, base } = await startServer({
             logger: testLogger,
-            locals: { ...locals, port },
+            locals,
             plugins,
             routes: defaultRoutes(),
-            opts: { disableRequestLogging: true },
-        })
-        await setTimeout(1000)
+        }))
     })
 
     after(async () => {
-        await setTimeout(500)
         await server.close()
     })
 
@@ -63,9 +61,16 @@ suite("Swagger UI [HTTP]", () => {
         }
     })
 
+    test("configures Swagger UI with the BaseLayout (no top bar)", async () => {
+        const res = await fetch(`${base}/docs/static/swagger-initializer.js`)
+        const body = await res.text()
+        equal(res.status, 200)
+        match(body, /"layout":\s*"BaseLayout"/)
+    })
+
     test("serves the OpenAPI document as JSON", async () => {
         const res = await fetch(`${base}/docs/json`)
-        const body = (await res.json()) as { openapi?: string }
+        const body = await readJson(res, isOpenApiBody)
         equal(res.status, 200)
         ok(typeof body.openapi === "string")
     })
@@ -73,6 +78,7 @@ suite("Swagger UI [HTTP]", () => {
     test("rejects path traversal out of the Swagger UI asset directory", async () => {
         // Both the plain and the percent-encoded form must be refused; the
         // latter is the non-canonical variant behind GHSA-83w8-p2f5-377r.
+        // Sent unchanged: fetch would resolve the first two to /package.json.
         const paths = [
             "/docs/static/../../package.json",
             "/docs/static/%2e%2e/%2e%2e/package.json",
@@ -80,12 +86,8 @@ suite("Swagger UI [HTTP]", () => {
         ]
 
         for (const path of paths) {
-            const res = await fetch(`${base}${path}`, { redirect: "manual" })
-            const body = await res.text()
-            ok(
-                res.status >= 400,
-                `${path} should not be served (${res.status})`,
-            )
+            const { status, body } = await getRaw(port, path)
+            ok(status >= 400, `${path} should not be served (${status})`)
             ok(!body.includes('"@darthcav/ts-http-server"'))
         }
     })

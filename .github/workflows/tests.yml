@@ -1,60 +1,199 @@
-##### GitHub CI configuration #####
-##### See: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-nodejs #####
+# Lint, type-check, docs, tests and the container image for every push to dev
+# and every pull request. A push to dev then publishes its image to GHCR as
+# the dev tag.
+name: CI
 
-name: lint/test/coverage CI
 on:
   push:
-    branches: [ dev ]
+    branches: [dev]
   pull_request:
+  # Runs CI on any branch from the Actions tab or with gh workflow run.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or pull request cancels the older run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  lint:
+  checks:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [ 26.x ]
-    name: Linting with Node.js ${{ matrix.node-version }}
+    timeout-minutes: 15
+    # Job names are the status checks that branch rules may require: keep them
+    # stable.
+    name: Lint, type-check and docs
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: 26.x
           cache: npm
-      - run: npm ci
+      # No install script runs in CI; a step that needs a build runs it itself.
+      - run: npm ci --ignore-scripts
       - run: npm run lint
+      # actionlint checks the workflows beyond their YAML, including expressions
+      # and the run: scripts (with shellcheck). The author's image, pinned by
+      # digest: bump the version and digest by hand.
+      - uses: docker://rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 # 1.7.12
+        with:
+          args: -color
+      - run: npm run typecheck
+      - run: npm run doc
+      - run: npm run check:exports
+
+  # The tests on Linux are the coverage job. No macOS: its hosted runners have
+  # too little capacity, and jobs wait in the queue.
   test:
-    runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        node-version: [ 26.x ]
-    name: Testing with Node.js ${{ matrix.node-version }}
+        os: [windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    name: Test on ${{ matrix.os }}
+    defaults:
+      run:
+        # The shell of Linux, so every step behaves as in the coverage job.
+        shell: bash
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node-version }}
-          cache: "npm"
-      - run: npm ci
-      - run: npm run build --if-present
-      - run: cp .env.example .env.local
+          node-version: 26.x
+          cache: npm
+      # No install script runs in CI; a step that needs a build runs it itself.
+      - run: npm ci --ignore-scripts
       - run: npm test
+
+  # Uploads LCOV coverage. Needs the test:coverage:lcov script and a
+  # CODECOV_TOKEN repository secret.
   coverage:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [ 26.x ]
-    name: Coverage with Node.js ${{ matrix.node-version }}
+    timeout-minutes: 15
+    name: Coverage
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node-version }}
-          cache: "npm"
-      - run: npm ci
-      - run: npm run build --if-present
-      - run: cp .env.example .env.local
+          node-version: 26.x
+          cache: npm
+      # No install script runs in CI; a step that needs a build runs it itself.
+      - run: npm ci --ignore-scripts
       - run: npm run test:coverage:lcov
-      - uses: codecov/codecov-action@v7
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           files: ./coverage/lcov.info
           token: ${{ secrets.CODECOV_TOKEN }}
+
+  # Builds the image with Docker and with Podman, and starts it, without pushing
+  # it: the Containerfile tests read only its text. The dev-image job and the
+  # release push the image.
+  image:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [podman, docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    name: Container image (${{ matrix.engine }})
+    env:
+      ENGINE: ${{ matrix.engine }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # --file: docker build looks for a Dockerfile unless told otherwise.
+      - name: Build the image
+        run: |
+          "$ENGINE" --version
+          "$ENGINE" build --file Containerfile --tag localhost/ts-http-server:ci .
+      # The health command of the README (workflows.test.ts keeps them equal).
+      # podman healthcheck run runs it once, without the systemd timers that
+      # schedule it otherwise; Docker runs it every second and reports the
+      # result in the container's state.
+      - name: Start the container and wait until it is healthy
+        env:
+          HEALTH_CMD: 'node -e "fetch(''http://localhost:'' + process.env.PORT + ''/health'').then((res) => process.exit(res.ok ? 0 : 1), () => process.exit(1))"'
+        run: |
+          "$ENGINE" run --detach --name ts-http-server --publish 8888:8888 \
+            --health-cmd "$HEALTH_CMD" --health-interval 1s localhost/ts-http-server:ci
+          healthy() {
+            if [[ "$ENGINE" == podman ]]; then
+              podman healthcheck run ts-http-server
+            else
+              [[ "$(docker inspect --format '{{.State.Health.Status}}' ts-http-server)" == healthy ]]
+            fi
+          }
+          for _ in $(seq 30); do
+            if healthy; then
+              break
+            fi
+            sleep 1
+          done
+          healthy
+      # From outside the container: the published port reaches the server. Over
+      # IPv4: the server listens on 0.0.0.0, and rootless Podman's pasta forwards
+      # a connection to the host's ::1 to the container's ::1, then resets it.
+      - name: Request /health and check the user
+        run: |
+          curl --fail --silent --show-error http://127.0.0.1:8888/health
+          echo
+          if [[ "$("$ENGINE" exec ts-http-server id -u)" == 0 ]]; then
+            echo "::error::The server runs as root."
+            exit 1
+          fi
+      - name: Show the log of the container
+        if: failure()
+        run: '"$ENGINE" logs ts-http-server || true'
+
+  # Publishes the image of a push to dev to GHCR as the dev tag, once every
+  # other job has passed. Pull requests and manual runs never publish, and
+  # releases publish their own tags (publish.yml). The newest push wins: the
+  # concurrency group cancels the run of an older one.
+  dev-image:
+    needs: [checks, test, coverage, image]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    name: Publish the dev image to GHCR
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Built before the registry login, so the build never sees the token.
+      - name: Build the image with Podman
+        id: build
+        run: |
+          podman --version
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          podman build \
+            --label "org.opencontainers.image.title=${GITHUB_REPOSITORY#*/}" \
+            --label "org.opencontainers.image.description=$(jq -r .description package.json)" \
+            --label "org.opencontainers.image.licenses=$(jq -r .license package.json)" \
+            --label "org.opencontainers.image.url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=$(jq -r .version package.json)-dev" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --tag "$IMAGE:dev" \
+            .
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+      - name: Push the image to GHCR
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$REGISTRY_TOKEN" | podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          podman push "$IMAGE:dev"

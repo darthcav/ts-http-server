@@ -4,38 +4,33 @@
  * @packageDocumentation
  */
 
-import defaultErrorHandler from "./defaults/defaultErrorHandler.ts"
-import defaultFastifyOptions from "./defaults/defaultFastifyOptions.ts"
-import defaultPlugins from "./defaults/defaultPlugins.ts"
-import defaultRoutes from "./defaults/defaultRoutes.ts"
-import { createMethodNotAllowedHandler } from "./handlers/methodNotAllowedHandler.ts"
-import { createAuthPreHandler } from "./hooks/authPreHandler.ts"
-import onResponse from "./hooks/onResponse.ts"
-import preHandler from "./hooks/preHandler.ts"
-import launcher from "./launcher.ts"
-
-export { createKeycloakVerifier } from "./auth/keycloak.ts"
+export type { OidcVerifierOptions } from "./auth/oidc.ts"
+export { createOidcVerifier } from "./auth/oidc.ts"
+export type { AppConfig, AuthConfig } from "./config.ts"
+export { readConfig } from "./config.ts"
+export { default as defaultErrorHandler } from "./defaults/defaultErrorHandler.ts"
+export { default as defaultFastifyOptions } from "./defaults/defaultFastifyOptions.ts"
+export type { DefaultPluginsOptions } from "./defaults/defaultPlugins.ts"
+export { default as defaultPlugins } from "./defaults/defaultPlugins.ts"
 export type {
-    DefaultPluginsOptions,
     DefaultRoutesOptions,
-    FSTPlugin,
     HealthCheck,
     HealthCheckResult,
+    HealthReport,
     HealthStatus,
-    KeycloakAuthConfig,
-    LauncherLocals,
-    LauncherOptions,
+} from "./defaults/defaultRoutes.ts"
+export { default as defaultRoutes } from "./defaults/defaultRoutes.ts"
+export { createMethodNotAllowedHandler } from "./handlers/methodNotAllowedHandler.ts"
+export { createAuthHook } from "./hooks/authHook.ts"
+export { default as logRequest } from "./hooks/logRequest.ts"
+export { default as logResponse } from "./hooks/logResponse.ts"
+export type { ServerOptions } from "./server.ts"
+export { createServer } from "./server.ts"
+export type {
+    PackageMetadata,
+    PluginEntry,
+    ServerLocals,
+    TokenClaims,
     TokenVerifier,
 } from "./types.ts"
-
-export {
-    createAuthPreHandler,
-    createMethodNotAllowedHandler,
-    defaultErrorHandler,
-    defaultFastifyOptions,
-    defaultPlugins,
-    defaultRoutes,
-    launcher,
-    onResponse,
-    preHandler,
-}
+export { definePlugin } from "./utils/definePlugin.ts"

@@ -1,207 +1,125 @@
-import type { FastifyCorsOptions } from "@fastify/cors"
-import type { Logger } from "@logtape/logtape"
 import type {
     FastifyPluginAsync,
     FastifyPluginCallback,
     FastifyPluginOptions,
-    FastifyServerOptions,
-    RouteOptions,
 } from "fastify"
 
 /**
  * A plugin entry combining a Fastify plugin function with its options,
- * stored in the plugins `Map` passed to {@link launcher}.
- */
-export type FSTPlugin = {
-    /** The Fastify plugin function to register. */
-    // biome-ignore lint/suspicious/noExplicitAny: plugin opts types vary per third-party plugin; any is required for assignability
-    plugin: FastifyPluginCallback<any> | FastifyPluginAsync<any>
-    /** Optional options forwarded to the plugin on registration. */
-    opts?: FastifyPluginOptions
-}
-
-/**
- * Configuration for Keycloak-backed JWT authentication.
- */
-export type KeycloakAuthConfig = {
-    /** Keycloak server base URL, e.g. `https://auth.example.com`. */
-    url: string
-    /** Keycloak realm name. */
-    realm: string
-    /**
-     * Client ID registered in the realm. Used as the expected `aud` (audience)
-     * claim when verifying bearer tokens, so tokens minted for other clients in
-     * the same realm are rejected.
-     */
-    clientId: string
-}
-
-/**
- * Async function that verifies a bearer token from the `Authorization` header.
+ * one of the `plugins` passed to {@link createServer}. Create it with
+ * {@link definePlugin}, which checks the options against the plugin's own
+ * options type.
  *
- * Return `true` to allow the request, `false` to reject it with the default
- * 401 response, or throw to surface a custom error.
+ * @typeParam Options - The options type of the plugin. It defaults to
+ * `any`, so that one collection (such as the `Map` of `defaultPlugins()`)
+ * can hold the entries of every plugin;
+ * {@link definePlugin} returns the entry with the plugin's own options type.
  */
-export type TokenVerifier = (
-    authorizationHeader: string | undefined,
-) => Promise<boolean>
+// biome-ignore lint/suspicious/noExplicitAny: the options types vary per plugin; only any lets one collection hold every plugin's entry
+export type PluginEntry<Options extends FastifyPluginOptions = any> = {
+    /** The Fastify plugin function to register. */
+    plugin: FastifyPluginCallback<Options> | FastifyPluginAsync<Options>
+    /** Optional options forwarded to the plugin on registration. */
+    opts?: Options
+}
 
 /**
- * Application locals decorated onto the Fastify instance and available
- * throughout the request lifecycle.
+ * The claims of an accepted token, e.g. the payload of a JWT, as a
+ * {@link TokenVerifier} returns them. Handlers read them as
+ * `request.tokenClaims`.
  */
-export type LauncherLocals = {
-    /** Package metadata (e.g. contents of `package.json`). */
-    pkg?: Record<string, unknown>
-    /** Hostname the server will bind to. */
-    host?: string
-    /** Port the server will listen on. */
-    port?: number
-    /**
-     * Glob patterns (picomatch) for routes that require bearer-token
-     * authentication via the `verifyToken` Fastify decorator.
-     * When `undefined` or empty, authentication is disabled.
-     *
-     * Example: `["/api/**"]`
-     */
-    authPaths?: string[]
-    /**
-     * Protection-space label used in the `WWW-Authenticate` challenge (RFC 6750).
-     * Typically the Keycloak realm name. Defaults to `"api"` when omitted.
-     */
-    authRealm?: string
-    /** Any additional application-specific locals. */
+export type TokenClaims = Readonly<Record<string, unknown>>
+
+/**
+ * Async function that verifies the bearer token of a request to a route
+ * that requires one (`config: { auth: true }`, or a match of the
+ * `authPaths` of {@link createServer}).
+ *
+ * It gets the token of the `Authorization: Bearer <token>` header; the
+ * auth hook answers a request without one with `401` before calling it.
+ * Return the token's claims to allow the request, or `undefined` to reject
+ * it with the default 401 response. The auth hook stores the claims as
+ * `request.tokenClaims`. It accepts only an object: any other value
+ * (`true` included, from a JavaScript verifier) rejects the request. A
+ * thrown error answers through {@link defaultErrorHandler} instead (e.g. a
+ * Boom error with its own status).
+ */
+export type TokenVerifier = (token: string) => Promise<TokenClaims | undefined>
+
+/**
+ * Package metadata, e.g. the contents of `package.json`. The default routes
+ * and the OpenAPI document read `name`, `version` and `description`, and
+ * leave out a value that is not a string (a JavaScript caller can pass
+ * anything); the views get the whole object.
+ */
+export type PackageMetadata = {
+    /** Package name: the `serviceId` of `/health` and part of the `/api/` welcome message. */
+    name?: string
+    /** Package version: the `version` of `/health` and of the OpenAPI document. */
+    version?: string
+    /** Package description, shown in `/health` and on the home page. */
+    description?: string
+    /** Any other `package.json` field. */
     [key: string]: unknown
 }
 
 /**
- * Options passed to the {@link launcher} function.
- */
-export type LauncherOptions = {
-    /** Logger instance used for error and info output. */
-    logger: Logger
-    /** Application locals decorated onto the Fastify instance. */
-    locals: LauncherLocals
-    /** Map of named plugins to register. */
-    plugins: Map<string, FSTPlugin>
-    /** Map of named routes to register. */
-    routes: Map<string, RouteOptions>
-    /** Map of named decorators to add to the Fastify instance. */
-    decorators?: Map<string, unknown>
-    /**
-     * Token verifier registered as the `verifyToken` Fastify decorator.
-     *
-     * When omitted and `locals.authPaths` is set, all protected routes will
-     * respond with `401 Unauthorized`.
-     */
-    verifyToken?: TokenVerifier
-    /** Optional Fastify server options (merged over {@link defaultFastifyOptions}). */
-    opts?: FastifyServerOptions
-    /** Optional callback invoked once the server is listening. */
-    done?: () => void
-}
-
-/**
- * Status indicator for a health check or the overall service, following the
- * IETF "Health Check Response Format for HTTP APIs" draft.
+ * Application locals decorated onto the Fastify instance and available
+ * throughout the request lifecycle.
  *
- * - `pass` — healthy (HTTP `200`).
- * - `warn` — healthy but with concerns (HTTP `200`).
- * - `fail` — unhealthy (HTTP `503`).
- */
-export type HealthStatus = "pass" | "warn" | "fail"
-
-/**
- * Result of a single dependency health check, mapped into the `checks` object
- * of the `/health` response per the IETF Health Check Response Format.
+ * It has no index signature, so a misspelled key (e.g. `pkgs`) does
+ * not compile. Add the locals of your application by declaration merging:
  *
- * The `time` field is populated automatically by the `/health` handler; any
- * value supplied here is overwritten.
+ * ```ts
+ * declare module "@darthcav/ts-http-server" {
+ *     interface ServerLocals {
+ *         region: string
+ *     }
+ * }
+ * ```
  */
-export type HealthCheckResult = {
-    /** Status of the checked component. */
-    status: HealthStatus
-    /** Unique identifier of the checked component instance. */
-    componentId?: string
-    /** Type of component, e.g. `datastore`, `system`, `component`. */
-    componentType?: string
-    /** Observed value of the measurement (e.g. a latency or count). */
-    observedValue?: unknown
-    /** Unit of `observedValue`, e.g. `ms`, `s`, `%`. */
-    observedUnit?: string
-    /** Free-form output, typically an error message when `status` is `fail`. */
-    output?: string
-    /** ISO 8601 time the check was evaluated; set automatically. */
-    time?: string
+export interface ServerLocals {
+    /** Package metadata (e.g. contents of `package.json`). */
+    pkg?: PackageMetadata
 }
 
 /**
- * A named dependency health check evaluated by the default `/health` route.
+ * Fastify module augmentation that exposes {@link ServerLocals} as a
+ * first-class decorator on every `FastifyInstance`, the
+ * {@link TokenClaims} of the request on every `FastifyRequest`, and the
+ * `auth` flag of the route `config`.
  *
- * Checks run concurrently on every request. A check that throws is reported as
- * `fail` with the error message in `output`. The overall service `status` is
- * the worst of all check statuses (`fail` > `warn` > `pass`).
- */
-export type HealthCheck = {
-    /**
-     * Component identifier, conventionally `componentName:measurementName`
-     * (e.g. `database:responseTime`). Checks sharing a name are grouped into
-     * the same array in the `checks` object.
-     */
-    name: string
-    /** Produces the check result; may be async. Thrown errors map to `fail`. */
-    run: () => HealthCheckResult | Promise<HealthCheckResult>
-}
-
-/**
- * Options accepted by the {@link defaultRoutes} function.
- */
-export type DefaultRoutesOptions = {
-    /**
-     * Dependency health checks evaluated by the default `GET /health` route.
-     * When omitted or empty, the report contains no `checks` object and the
-     * service status is always `pass`.
-     */
-    healthChecks?: HealthCheck[]
-}
-
-/**
- * Options accepted by the {@link defaultPlugins} function.
- */
-export type DefaultPluginsOptions = {
-    /** Application locals; `locals.pkg` is exposed as the default EJS context. */
-    locals: LauncherLocals
-    /** Optional base directory for resolving the `src/` folder; defaults to the parent of `import.meta.dirname`. */
-    baseDir?: string | null
-    /** Optional Keycloak configuration used to mark the generated `/api/` OpenAPI operations as OpenID Connect–protected. */
-    keycloakAuth?: KeycloakAuthConfig
-    /**
-     * Options forwarded to `@fastify/cors`. Merged over a secure default of
-     * `{ origin: false }`, which disables cross-origin requests (same-origin
-     * only). To allow specific origins, set `cors: { origin: [...] }` with an
-     * explicit allowlist; avoid `origin: true` (reflects every origin) in
-     * production.
-     */
-    cors?: FastifyCorsOptions
-    /**
-     * Whether to register Swagger UI (`/docs`) and the OpenAPI spec endpoints.
-     * These publish the full endpoint map and are reachable unauthenticated, so
-     * they are disabled in production by default. When omitted, defaults to
-     * `true` unless `NODE_ENV === "production"`, in which case it defaults to
-     * `false`. Set explicitly to override.
-     */
-    docs?: boolean
-}
-
-/**
- * Fastify module augmentation that exposes {@link LauncherLocals} and the
- * {@link TokenVerifier} as first-class decorators on every `FastifyInstance`.
- *
- * Both are registered in {@link launcher} via `fastify.decorate(...)`.
+ * {@link createServer} registers them via `fastify.decorate(...)` and
+ * `fastify.decorateRequest(...)`. The augmentation is intentional: route
+ * handlers and hooks reach them as `request.server.locals` and
+ * `request.tokenClaims` without casts. It applies to every Fastify
+ * instance of a program that imports this package, including instances
+ * `createServer` did not create, which do not have them. `locals` is
+ * `readonly`: replace its fields, not the object.
  */
 declare module "fastify" {
     interface FastifyInstance {
-        locals: LauncherLocals
-        verifyToken: TokenVerifier
+        readonly locals: ServerLocals
+    }
+    interface FastifyRequest {
+        /**
+         * The claims that the `verifyToken` of {@link createServer}
+         * returned for the request's bearer token, set by the auth hook on
+         * the routes whose `config.auth` is set; `undefined` on every
+         * other route.
+         */
+        tokenClaims: TokenClaims | undefined
+    }
+    interface FastifyContextConfig {
+        /**
+         * Whether the route requires a bearer token: the auth hook of
+         * {@link createServer} checks every request to a route whose
+         * `config.auth` is truthy with its `verifyToken`, and the OpenAPI
+         * document of {@link defaultPlugins} gives the route a `401`
+         * response and the `bearerAuth` security requirement. Routes are
+         * public by default; the `authPaths` option of {@link createServer}
+         * sets it on the routes whose URL it matches.
+         */
+        auth?: boolean
     }
 }

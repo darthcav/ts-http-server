@@ -1,0 +1,45 @@
+<%#
+    The page layout. @fastify/view renders the view first, then this layout
+    with the view's HTML in `body`. Besides `pkg` and `docs` (the default
+    context), it reads the view data `header` (the page title) and
+    `menu_name` (the current entry of `menu`, which defaultPlugins() puts in
+    the default context). The #color-mode button stays hidden until
+    js/color-mode.js runs, which cycles it through auto, light, and dark.
+-%>
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title><%= header %> · <%= pkg.name %></title>
+    <script src="/js/color-mode.js"></script>
+    <link rel="icon" href="/favicon.ico">
+    <link rel="stylesheet" href="/vendor/bootstrap/bootstrap.min.css">
+</head>
+<body class="d-flex flex-column min-vh-100">
+    <nav class="navbar navbar-expand sticky-top bg-body-tertiary border-bottom" aria-label="Main">
+        <div class="container flex-wrap">
+            <a class="navbar-brand fw-semibold" href="/"><%= pkg.name %></a>
+            <ul class="navbar-nav">
+                <%_ for (const item of menu) { const current = item.name === menu_name -%>
+                <li class="nav-item"><a class="nav-link<%= current ? " active" : "" %>"<%- current ? ' aria-current="page"' : "" %> href="<%= item.href %>"><%= item.title %></a></li>
+                <%_ } -%>
+                <li class="nav-item">
+                    <button type="button" class="nav-link" id="color-mode" hidden>
+                    <%- include("partials/color-mode-icons") -%>
+                        <span class="visually-hidden">Color mode:</span>
+                        <span id="color-mode-label">Auto</span>
+                    </button>
+                </li>
+            </ul>
+        </div>
+    </nav>
+    <main class="container flex-grow-1 py-4 py-md-5">
+<%- body -%>
+    </main>
+    <footer class="border-top py-3 small text-center text-body-secondary">
+        Copyright &copy; <%= new Date().getFullYear() %> Darth CAV. All rights reserved.
+    </footer>
+</body>
+</html>

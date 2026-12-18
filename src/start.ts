@@ -1,65 +1,27 @@
-import process, { env } from "node:process"
+import { env } from "node:process"
 import { getConsoleLogger, main } from "@darthcav/ts-utils"
+import type { FastifyInstance } from "fastify"
 import pkg from "../package.json" with { type: "json" }
-import { createKeycloakVerifier } from "./auth/keycloak.ts"
+import { createAppOptions } from "./app.ts"
 import { readConfig } from "./config.ts"
-import { defaultPlugins, defaultRoutes, launcher } from "./index.ts"
+import { createServer } from "./server.ts"
 
 const logger = await getConsoleLogger(pkg.name, "info")
 
-// `start.ts` closes the Fastify server on SIGINT/SIGTERM itself, so the
-// default ts-utils handler (which exits the process) must stay disabled.
+let fastify: FastifyInstance | undefined
+
+// main() handles SIGINT/SIGTERM, uncaught exceptions, unhandled rejections and
+// launcher failures, such as a configuration error thrown by readConfig() or a
+// listen error (e.g. EADDRINUSE): it runs `shutdown` once (closing the
+// server), flushes the logs, then exits.
 main(pkg.name, logger, {
-    defaultInterruptionHandler: false,
     launcher: async () => {
         const config = readConfig(env)
-
-        for (const warning of config.warnings) {
-            logger.warn`Configuration warning: ${warning}`
-        }
-
-        const locals = {
-            pkg,
-            host: config.host,
-            port: config.port,
-            ...(config.authPaths ? { authPaths: config.authPaths } : {}),
-            ...(config.authRealm ? { authRealm: config.authRealm } : {}),
-        }
-        const plugins = defaultPlugins({
-            locals,
-            ...(config.keycloakAuth
-                ? { keycloakAuth: config.keycloakAuth }
-                : {}),
-            ...(config.docs !== undefined ? { docs: config.docs } : {}),
-        })
-        const routes = defaultRoutes()
-
-        const fastify = launcher({
-            logger,
-            locals,
-            plugins,
-            routes,
-            ...(config.trustProxy !== undefined
-                ? { opts: { trustProxy: config.trustProxy } }
-                : {}),
-            ...(config.keycloakAuth
-                ? { verifyToken: createKeycloakVerifier(config.keycloakAuth) }
-                : {}),
-        })
-
-        for (const signal of ["SIGINT", "SIGTERM"] as const) {
-            process.on(signal, async (sig) =>
-                fastify
-                    .close()
-                    .then(() => {
-                        logger.info`Process interrupted and server closed. Received signal: ${sig}`
-                        process.exit(0)
-                    })
-                    .catch((error) => {
-                        logger.error`Server shutdown error: ${error}`
-                        process.exit(1)
-                    }),
-            )
-        }
+        fastify = createServer(createAppOptions(config, logger))
+        await fastify.listen({ host: config.host, port: config.port })
+    },
+    shutdown: async () => {
+        await fastify?.close()
+        logger.info`Server closed`
     },
 })

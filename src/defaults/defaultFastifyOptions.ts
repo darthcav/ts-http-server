@@ -1,21 +1,27 @@
 import { randomUUID } from "node:crypto"
+import { getLogTapeFastifyLogger } from "@logtape/fastify"
 import type { Logger } from "@logtape/logtape"
-import type { FastifyServerOptions } from "fastify"
-import getConsoleFastifyLogger from "./getConsoleFastifyLogger.ts"
+import { type FastifyServerOptions, LogController } from "fastify"
 
 /**
- * Returns base `FastifyServerOptions` used as defaults in {@link launcher}.
+ * Returns base `FastifyServerOptions` used as defaults in {@link createServer}.
  *
- * Uses `getConsoleFastifyLogger` as `loggerInstance` so that all Fastify
- * internal logs are routed through LogTape under `logger.category`.
- * Built-in per-request logging is disabled in favor of the {@link preHandler}
- * and {@link onResponse} hooks, which emit structured access log lines.
+ * Uses LogTape's `getLogTapeFastifyLogger` (at its default `info` level) as
+ * `loggerInstance`, so that all Fastify internal logs are routed through
+ * LogTape under `logger.category`.
+ * Fastify's own request logging is disabled through a `LogController`, in
+ * favor of the access log lines of the {@link logRequest} and
+ * {@link logResponse} hooks.
+ *
+ * Sets `requestTimeout` to 120 seconds: Fastify's default of `0` turns off
+ * Node's own limit, so a client that never finishes its request body would
+ * hold the connection forever; it now gets a `408 Request Timeout`.
  *
  * Generates request IDs via `crypto.randomUUID()`. Proxy trust is **disabled**
- * by default (`trustProxy: false`) so `X-Forwarded-For` cannot be spoofed when
- * the server is not behind a trusted proxy; enable it (a boolean, hop count, or
- * IP/CIDR list) only when running behind one. Callers may override any field by
- * spreading their own options on top.
+ * (`trustProxy: false`) so `X-Forwarded-For` cannot be spoofed; enable it
+ * (`true` or, preferably, an IP/CIDR allowlist) only behind a trusted proxy.
+ * Fastify ignores hop counts, since they cannot validate the immediate peer.
+ * Callers may override any field by spreading their own options on top.
  *
  * @param logger - The application LogTape logger; its category is used as the
  *   base category for Fastify's own logger.
@@ -26,8 +32,9 @@ export default function defaultFastifyOptions(
 ): FastifyServerOptions {
     return {
         genReqId: () => randomUUID(),
+        requestTimeout: 120_000,
         trustProxy: false,
-        disableRequestLogging: true,
-        loggerInstance: getConsoleFastifyLogger(logger.category),
+        logController: new LogController({ disableRequestLogging: true }),
+        loggerInstance: getLogTapeFastifyLogger({ category: logger.category }),
     }
 }

@@ -5,7 +5,316 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-18
+
+The first stable release. `launcher` is replaced by `createServer`, which does not listen;
+authentication works with any OpenID Connect provider; the OpenAPI document is built from the route
+schemas; the views load Bootstrap from the package instead of a CDN; and the container image is
+built with Docker or Podman and published with Podman. It also brings the fixes of a full code
+review (security, simplification, tests, and types). Several public types, options, and environment
+variables change incompatibly: read **Breaking changes** before upgrading.
+
+### Breaking changes
+
+- `CONTAINER_EXPOSE_PORT` is renamed `PORT`, both the environment variable and the build argument of
+  the `Containerfile`, now that `readConfig()` is public: the name is no longer tied to the
+  container. The server refuses to start while `CONTAINER_EXPOSE_PORT` is set, instead of listening
+  on `8888` against a stale setting; rename it in env files and Quadlet units, and
+  `--build-arg CONTAINER_EXPOSE_PORT` to `--build-arg PORT`
+- `defaultPlugins()` throws a `TypeError` for an empty `baseDir`, which used to select the package's
+  own views and static files: an empty value is most likely a setting that was not filled in. Leave
+  `baseDir` out for the default
+- `createServer()` registers `@fastify/accepts` itself, before the `plugins`, so `request.accepts()`
+  is always available. `defaultPlugins()` no longer includes it, and `createServer()` throws for
+  `plugins` that list it: remove the entry
+- `launcher()` is replaced by `createServer()`, which creates the Fastify instance without
+  listening: call `await fastify.listen({ host, port })` yourself, as `src/start.ts` and the README
+  example do (or `await fastify.ready()` and `fastify.inject()` in tests). The `done` option and
+  `locals.host` and `locals.port` are removed, with their `localhost` and `8888` defaults. A listen
+  failure (e.g. `EADDRINUSE`) rejects the promise of `listen`; the process no longer exits on its
+  own, so reject the `main()` launcher with it to shut down and exit with status `1`. Pass a host
+  that is not empty: Node listens on every interface for an empty one. `LauncherOptions` and
+  `LauncherLocals` are renamed `ServerOptions` and `ServerLocals`
+- The OpenAPI document is built by `@fastify/swagger` in dynamic mode from the route schemas,
+  instead of `src/openapi/api.yaml`: a custom `openapi/api.yaml` under `baseDir` is no longer read,
+  and the routes you add appear in the document (`schema: { hide: true }` leaves one out).
+  `src/openapi/` is removed from the package, and `yaml` is no longer a runtime dependency
+- The default routes serialize their responses with their schemas, so a `/health` check result keeps
+  only the `HealthCheckResult` fields
+- `DefaultPluginsOptions.baseDir` no longer accepts `null`: omit it for the package's own `src/`
+- `HealthCheckResult` no longer has a `time` field: the `/health` handler always set it, replacing
+  the value a check returned. The `/health` report still stamps every check result with `time`
+- `ServerLocals` is an interface without an index signature: a key it does not declare no longer
+  compiles. Declare your own locals by declaration merging
+  (`declare module "@darthcav/ts-http-server" { interface ServerLocals { … } }`), as the README
+  shows. `FastifyInstance.locals` is `readonly`
+- `ServerLocals` holds application data only (`pkg` and your own locals): the server settings move
+  out of it. `locals.maxConnections` becomes the `maxConnections` option of `createServer()`, and
+  `locals.authPaths` and `locals.authRealm` are removed (see below)
+- Protected routes are chosen by route instead of by request-time path globs: the `authPaths` option
+  of `createServer()` lists route URLs (`/health`) and prefixes ending in `*` (`/api/*`, which also
+  covers `/api`, the URL of the `/` route of a plugin with that prefix), compared with the URLs of
+  the routes, plugin routes included, once, when they are added (in any letter case when the
+  router's `caseSensitive` option is `false`); or a route sets `config: { auth: true }` itself
+  (typed by a `FastifyContextConfig` augmentation). The `HEAD` route that Fastify adds for a
+  protected `GET` route is protected too. `authPaths` has no globs: `/api/**` becomes `/api/*`, and
+  brace lists become separate entries. An entry that does not start with `/`, holds `*` before its
+  end, or matches no route stops the server. `locals.authPaths` is removed, and `picomatch` is no
+  longer a dependency
+- The token verifier is the `verifyToken` option of `createServer()`, which the auth hook calls
+  directly: the `verifyToken` decorator and its `FastifyInstance` augmentation are removed. Without
+  `verifyToken`, a protected route makes `ready()` and `listen()` reject, instead of answering `401`
+  to every request, so a protected route is never served without a check.
+  `createAuthPreHandler(authPaths, realm)` is renamed `createAuthHook(verifyToken)`, after what it
+  does rather than the hook it was once registered as
+- A `TokenVerifier` receives the bearer token instead of the `Authorization` header: the auth hook
+  reads it (the `Bearer` scheme in any letter case) and answers a request without one with `401`
+  without calling the verifier. The verifier returns the token's claims (`TokenClaims`) to accept
+  it, or `undefined` to reject it, instead of `true` or `false`. The auth hook stores the claims as
+  `request.tokenClaims` (`undefined` on unprotected routes; `createServer()` decorates the requests
+  with it), so handlers know who called. `createOidcVerifier()` returns the JWT payload. A
+  JavaScript verifier that still returns `true` now rejects every request: the hook accepts only an
+  object
+- The `401` challenge has no realm (`locals.authRealm` is removed): `WWW-Authenticate: Bearer`
+  without a bearer token, `Bearer error="invalid_token"` when the token was rejected (RFC 6750)
+- `createKeycloakVerifier(config)` is replaced by
+  `createOidcVerifier({ issuer, audience, nodeEnv?, logger? })`, which works with any OpenID Connect
+  provider (Keycloak, Auth0, Microsoft Entra ID, Okta, …). `KeycloakAuthConfig`
+  (`{ url, realm, clientId }`) is removed: `issuer` is the issuer as in the `iss` claim of the
+  tokens, for Keycloak the realm URL (`https://auth.example.com/realms/my-realm`, with any `/auth`
+  path), and `audience` the identifier of the API, for Keycloak the client ID (with an audience
+  mapper). The keys are found through the provider's discovery document
+  (`<issuer>/.well-known/openid-configuration`), which must name the same issuer. It throws for an
+  issuer that is not an `http:` or `https:` URL or holds credentials, a query, or a fragment, and
+  for an `http:` issuer when `nodeEnv` (`NODE_ENV` by default) is `production`: the signing keys
+  would be fetched without TLS, so whoever can change that traffic could sign tokens of their own
+- The bundled server (`npm start` and the container image) reads `OIDC_ISSUER`, `OIDC_AUDIENCE`, and
+  `AUTH_PATHS` instead of `KEYCLOAK_URL`, `KEYCLOAK_REALM`, `KEYCLOAK_CLIENT_ID`, and
+  `API_AUTH_PATHS`: `OIDC_ISSUER` is `<KEYCLOAK_URL>/realms/<KEYCLOAK_REALM>` for Keycloak,
+  `OIDC_AUDIENCE` the client ID (with an audience mapper), and `AUTH_PATHS` the `authPaths` entries
+  (`/api/*,/health`). It refuses to start when only some of the three are set, where it logged a
+  warning
+- The logging hooks are renamed after what they do: `preHandler` becomes `logRequest` and
+  `onResponse` becomes `logResponse`. `createServer()` registers `logRequest` as an `onRequest`
+  hook, before the auth hook, so the requests that the auth hook rejects or that match no route are
+  logged too; it was a `preHandler` hook. `logRequest` takes the request only. The Chromium DevTools
+  probe moved from it to `defaultRoutes()`, so a server without the default routes answers it with a
+  `404`
+- The `FSTPlugin` type is renamed `PluginEntry`; its shape is unchanged
+- The `opts` option of `createServer()` is renamed `fastifyOptions`, so it is not mistaken for the
+  options of a plugin (`PluginEntry.opts`)
+- The OpenAPI document takes its `info.title` and `info.description` from `locals.pkg` (`name` and
+  `description`) instead of the fixed "Basic API" and "Reference implementation of the HTTP
+  server."; without a `name`, the title is `API`, and without a `description`, the document has none
+- `ENABLE_DOCS` accepts only `true` and `false` (lowercase); the bundled server refuses to start for
+  any other value, which was ignored, so the docs stayed on or off against the setting
+- `TRUST_PROXY` accepts only `true`, `false` (lowercase), and comma-separated IPv4/IPv6 addresses
+  and CIDR ranges in standard notation; the bundled server refuses to start for anything else. A hop
+  count (e.g. `1`), which was logged as a warning and left proxy trust disabled, now stops the
+  server too, as do the `loopback`, `linklocal` and `uniquelocal` aliases and netmask notation
+  (`10.0.0.0/255.0.0.0`) that Fastify accepted: list the ranges instead (`127.0.0.0/8,::1`,
+  `10.0.0.0/8`)
+- The container image is published with Podman instead of Docker, in the OCI format. `Dockerfile` is
+  renamed `Containerfile`, which Docker and Podman both build, and `.dockerignore`
+  `.containerignore`, which only Podman reads: a build that names the file
+  (`docker build -f Dockerfile`) or a tool that looks for `Dockerfile` must use `Containerfile`
+  (`docker build -f Containerfile .`)
+
+### Security
+
+- The auth hook is an `onRequest` hook instead of a `preHandler` hook, so the body of an
+  unauthenticated request is never parsed, decompressed, or validated (such a request with an
+  invalid body got `400` instead of `401`)
+- `@fastify/compress` decompresses request bodies only on the routes that set `decompress: {}`, and
+  only `gzip` and `deflate`: a few hundred bytes sent to the unauthenticated CORS preflight route
+  were inflated to hundreds of MiB, past `bodyLimit`. Response compression is unchanged
+- `createServer()` registers the `routes` after the `plugins`, so `onRoute`-based controls (a
+  per-route `helmet` option, rate limiting, per-route `compress`/`decompress`) apply to them; they
+  were silently skipped
+- Log injection (CWE-117): client and error text (URL, request ID, `Referer`, `User-Agent`, error
+  messages and stacks) is escaped in the access log and the logs of `defaultErrorHandler`. A line
+  break could forge log records, and LogTape read `{`, `}` and `%` as template and printf syntax.
+  Control characters are now shown as escapes, `{`, `}` and `%` are logged literally, and a
+  `request.ip` that is not a valid IP address is logged as `-`
+- The access log no longer stores query strings, which often carry tokens or personal data: a
+  non-empty query is shown as `?…`, and `Referer` is logged as the origin and path of its URL
+- `/health` no longer returns the error message of a check that throws (driver errors such as
+  `connect ECONNREFUSED 10.20.30.40:6379` reached anonymous clients): the check is reported with the
+  `output` `Check failed`, and its error is logged. A check that returns
+  `{ status: "fail", output }` keeps its own text
+- `/health` no longer waits for a hanging check: each check has
+  `DefaultRoutesOptions.healthCheckTimeout` milliseconds (default `5000`), then is reported as
+  `fail` with the `output` `Check timed out`. `defaultRoutes()` throws a `RangeError` for a timeout
+  that is not an integer from 1 to 2147483647
+- `defaultErrorHandler` never exposes internal error text: an error page that fails to render is
+  logged and answered in plain text (Fastify's fallback sent the EJS error, with absolute paths and
+  template source), Boom 500 errors keep Boom's generic message, and a thrown value that is not an
+  `Error` answers `500` instead of the handler's own `TypeError` message. The headers of Boom errors
+  (`WWW-Authenticate`, `Allow`, `Retry-After`) are now sent
+- The token verifier accepts access tokens only: tokens need `exp` and `iat`, and are refused when
+  typed as another kind of token (a JWT header `typ` other than `at+jwt` or `JWT`, or a `typ` claim
+  other than `Bearer`, as Keycloak's ID tokens have). `HS*` and `none` stay refused
+- `createOidcVerifier()` allows 5 seconds of clock skew on `exp`, `iat` and `nbf`, and takes an
+  optional `logger`: failures to get or use the provider's keys are logged at `warn`, so a provider
+  outage is no longer silent, and rejected tokens at `debug`, without the token. After such a
+  failure it does not ask the provider again for 10 seconds, and verifies with its cached keys
+- The `WWW-Authenticate` challenge has no realm, which `locals.authRealm` wrote into the header
+  unquoted (a realm such as `a", error="x` changed the challenge)
+- The OpenAPI document has no document-level `security` requirement: only the operations of the
+  protected routes carry the `bearerAuth` requirement and a `401` response
+- `defaultFastifyOptions()` sets `requestTimeout` to 120 seconds: Fastify's `0` turned off Node's
+  limit, so a client that never finished its request kept the connection, and `fastify.close()`,
+  waiting forever. Such requests now get `408 Request Timeout`
+- `createServer()` caps the concurrent connections at `maxConnections` (default `10000`), so idle
+  sockets cannot use up the file descriptors; it throws a `RangeError` for a value that is neither
+  an integer from 1 nor `Infinity`. `/health` answers without its `memory` figures when
+  `process.memoryUsage()` fails
+- The bundled server fails closed on bad configuration: an empty `HOST` binds `localhost` instead of
+  every interface, and a `PORT` that is not an integer from 1 to 65535, an invalid `TRUST_PROXY`, or
+  an `ENABLE_DOCS` other than `true` or `false` stops it, where such values were ignored, replaced,
+  or failed inside Fastify
+- The container image sets `NODE_ENV=production`: a container started as the README showed served
+  `/docs`, the OpenAPI document, and the runtime paths of the home page (set `ENABLE_DOCS=true` or
+  another `NODE_ENV` to opt back in). Its base image is fully qualified and pinned by digest, and
+  the build stage removes `src/__tests__`
+- `publish.yml` pushes the container image only after the `npm` environment's approval: a `v*` tag
+  push repointed the GHCR image tags without it
+- `/health`, `/api/`, and every error response are sent with `Cache-Control: no-store`, so shared
+  caches do not store the health report or per-request error pages
+- The global CSP allows no CDN and no Google Fonts, and `style-src` is `'self'`, without
+  `'unsafe-inline'`: views of a `baseDir` that load from a CDN or use inline styles need the
+  matching sources in the `@fastify/helmet` options. `upgrade-insecure-requests` is sent only when
+  `NODE_ENV` is `production`, since over plain HTTP it broke the page assets
+- Every response carries `Permissions-Policy: camera=(), geolocation=(), microphone=()`, from the
+  new `permissions-policy` entry of `defaultPlugins()`
+- `@fastify/static` 11 no longer serves dotfiles, so `.env` or `.git/config` left in `src/public/`
+  answer `404`; the README shows how to serve them again
+- The home page no longer shows the Node.js binary path and the working directory when `NODE_ENV` is
+  `production`
+
+### Changed
+
+- `defaultPlugins()` takes the environment as a `nodeEnv` option, as `defaultRoutes()` and
+  `createOidcVerifier()` do; they default to `NODE_ENV`, trimmed (`development` when unset or
+  empty). `/health` reports the `NODE_ENV` of startup instead of reading it on every request
+- `ServerOptions.plugins`, `routes` and `decorators` take any iterable of `[name, value]` pairs (a
+  `Map`, a read-only map, or an array), read once when `createServer()` is called; a name given
+  twice throws
+- `defaultErrorHandler` answers an error that is not a Boom error as a Boom error of its status
+  without a message: a `500` says `An internal server error occurred` instead of
+  `Internal Server Error`, a status without a reason phrase (e.g. `499`) says `Unknown`, and the
+  plain text body is `<error> :: <message>`. Non-Boom 4xx errors are logged at `info`
+- A health check's `run` gets an `AbortSignal` that aborts when the check outlives
+  `healthCheckTimeout`, so a check that passes it on (e.g. to `fetch`) stops instead of running on
+- `PluginEntry` is generic over the plugin's options type, and `definePlugin()` returns the entry
+  with the plugin's own options type, so `entry.opts` is typed; the default `any` keeps a
+  `Map<string, PluginEntry>` working
+- `readConfig()` takes a read-only environment; `createMethodNotAllowedHandler()` takes Fastify's
+  `HTTPMethods` and returns a `RouteHandlerMethod`; it and `DefaultRoutesOptions.healthChecks` take
+  `readonly` arrays, so `as const` tables can be passed
+- Views: redesigned with Bootstrap 5.3.9, whose CSS is vendored in `src/public/vendor/bootstrap/`
+  and served at `/vendor/bootstrap/` instead of loaded from jsDelivr. The home page shows the
+  package name, version, and description, links to the docs and `/health`, and a runtime card; the
+  error page shows the status, message, and path. A navbar button switches between auto, light, and
+  dark mode. The pages use the system font instead of Roboto from Google Fonts, and no Bootstrap
+  JavaScript
+- Views: `layout.ejs` holds the page skeleton, and `defaultPlugins()` makes it the `@fastify/view`
+  layout when the views folder has one; `include/header.ejs`, `include/footer.ejs`, and
+  `src/public/css/main.css` are removed. The default view context adds the navbar `menu`, and the
+  views get `production` and `docs` flags (`src/views/README.md` lists the view data)
+- `src/start.ts` shuts down through the `shutdown` option of `main()` from `@darthcav/ts-utils`:
+  after a signal the process ends as killed by it (status 130/143) instead of exiting with 0; as PID
+  1 in a container, it still exits with 0
+- The container image installs only the production dependencies and runs `src/start.ts` directly. It
+  sets `HOST=0.0.0.0`, so `podman run -p` works without `-e HOST`, no longer ships `.env.example`,
+  and has no `HEALTHCHECK`, which the OCI format cannot hold: the README's Container health check
+  section defines the check at run time
+- `npm start` loads `.env.local` only when it exists, and `.env.example` is an example for local
+  development (`NODE_ENV` empty) that no longer hides the deprecation warnings
+- Release tags: npm's `latest` and the image tags `latest`, `<major>.<minor>` and `<major>` move
+  only to the highest stable version they cover, so an older release no longer repoints them. An
+  older release gets the npm dist-tag `latest-<major>`, and a prerelease `next` and its version tag
+  only
+
+### Added
+
+- `definePlugin(plugin, opts)` creates an entry of the `createServer()` `plugins`, checking `opts`
+  against the plugin's own options type
+- `readConfig(env)` and its `AppConfig` and `AuthConfig` types, so a server of your own reads and
+  validates the environment variables of the bundled one
+- `createServer()` options `errorHandler` and `notFoundHandler`, used in place of the defaults:
+  neither handler can be replaced on the returned instance
+- `PackageMetadata`, the type of `ServerLocals.pkg`, with `name`, `version` and `description` typed
+  `string` (the default routes and the OpenAPI document leave out one that is not a string), and
+  `HealthReport`, the type of the `/health` body
+- The published images carry build provenance and SPDX SBOM attestations, and every push to `dev`
+  publishes `ghcr.io/darthcav/ts-http-server:dev`
+
+### Fixed
+
+- `defaultPlugins()` and `defaultRoutes()` give each call its own copies of the OpenAPI and route
+  schemas: a caller that changed one changed the document and the response schemas of every server
+  in the process
+- `defaultPlugins()` from the built package looked for its views and static files in `dist/`, so the
+  README usage example failed with `ENOENT` outside production; it now uses the package's own
+  `src/`. The published `dist/` no longer contains the compiled tests
+- `defaultErrorHandler`: Fastify's own client errors (an invalid JSON body, an unsupported content
+  type) answered `500`; they keep their 4xx status. It also answered every error with
+  `request.accepts is not a function` when the plugins left out `@fastify/accepts`, which
+  `createServer()` now always registers
+- `/health` answered `500` for a check named after an `Object.prototype` member (`constructor`,
+  `toString`), and lost one named `__proto__`. It now validates what each check resolves to: a value
+  that is not a valid check result (a string, `null`, an unknown `status`) is reported as `fail`
+  with the `output` `Invalid check result`, instead of a `500` or a `pass`
+- `logResponse` logs the response size only for a valid `Content-Length`; a malformed one logged
+  `NaN` or a made-up size, and now logs `-`
+- `cors` options and `fastifyOptions` set to `undefined` (by a JavaScript caller, or one without
+  `exactOptionalPropertyTypes`) no longer erase the defaults: `cors: { origin: undefined }` made
+  every request answer `500`, and `{ requestTimeout: undefined }` turned the timeout off
+- `defaultFastifyOptions` uses `logController` instead of Fastify's deprecated
+  `disableRequestLogging` (`FSTDEP023`), and `defaultPlugins` drops plugin options that no longer
+  exist; each plugin's options are now checked against its own options type
+- OpenAPI document: the `Error` schema describes Boom's `{ statusCode, error, message }` instead of
+  `{ code, message }`, `info.version` follows `locals.pkg.version` instead of `0.6.0`, the `/health`
+  check results list `time` as required, and the `OPTIONS` 405 responses are listed
+- `OPTIONS /api/` answers `405` like `OPTIONS /` and `OPTIONS /health`, instead of `404`, and
+  `GET /api/` no longer says `undefined` without `locals.pkg.name`
+- The Chromium DevTools probe gets its empty `204` also with a query string; it is a hidden route of
+  `defaultRoutes()` instead of a check in the logging hook
+- Views: the error page's Home link pointed to `/index.html`, a 404; the navbar used Bootstrap 4
+  attributes, so its toggle did nothing; the home page linked to `/docs/` with the docs off; the
+  home page table ran off small screens; and the page heading failed the WCAG contrast minimum
+- `src/public/README.md` is no longer served at `/README.md`, and `favicon.ico` moved to
+  `src/public/`, where browsers look for it
+
+### Documentation
+
+- `README.md`: new Configuration, Authentication, and Customizing the server sections; the Docker
+  section becomes a Container image section for Docker and Podman, with the published image tags,
+  the run-time health check, and a Podman Quadlet unit instead of the Docker Compose example;
+  `/health` documents its runtime details and how to protect them
+- `AGENTS.md` holds the agent instructions; `CLAUDE.md` and `.github/copilot-instructions.md` point
+  to it
+
+### Dependencies
+
+- `@darthcav/ts-utils` 0.12.3 → 1.0.3
+- `@fastify/compress` 9.3.0 → 9.3.1
+- `@fastify/cors` 11.4.1 → 11.4.3
+- `@fastify/static` 10.1.10 → 11.0.0
+- `@fastify/swagger` 9.9.3 → 9.9.5
+- `@fastify/swagger-ui` 6.1.3 → 6.1.5
+- `@logtape/fastify` 2.4.2 → 2.4.3
+- `@logtape/logtape` 2.4.2 → 2.4.3
+- `jose` 6.2.17 → 6.2.18
+- `@biomejs/biome` 2.6.7 → 2.6.9
+- `@types/node` 26.6.6 → 26.6.11
+- `typescript` 6.0.3 added as a dev dependency (previously only a peer dependency of `typedoc`)
+- `bootstrap` 5.3.9 added as a dev dependency (vendored; previously loaded from jsDelivr)
+- `asserttt`, `shx`, `picomatch` and `@types/picomatch` removed
+- `fastify-plugin` 6.0.1 added as a dependency (already installed through the `@fastify/*` plugins)
+- `minimatch` 11.0.9 → 11.0.10 in the lockfile (a dependency of `glob`, through `@fastify/static`):
+  fixes GHSA-3924-r96c-gp9w, which affected the container image
 
 ## [0.9.4] - 2026-11-12
 

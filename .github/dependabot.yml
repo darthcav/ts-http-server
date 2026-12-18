@@ -1,17 +1,60 @@
+# Monthly dependency updates. Minor and patch updates come in one pull request
+# per group; a major update keeps a pull request of its own, since it usually
+# needs changes.
 version: 2
 updates:
+  # Updates the npm dependencies, runtime and development ones in separate
+  # groups.
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: monthly
     target-branch: dev
     groups:
+      production-dependencies:
+        dependency-type: production
+        update-types:
+          - minor
+          - patch
       dev-dependencies:
         dependency-type: development
         update-types:
           - minor
           - patch
+        # Bootstrap is vendored: its update gets a PR of its own, which needs
+        # `npm run vendor` before it passes the tests (see AGENTS.md).
+        exclude-patterns:
+          - bootstrap
+    ignore:
+      # openapi-types types the schemas given to @fastify/swagger, so it stays
+      # on the major version that @fastify/swagger depends on: another one
+      # installs a second copy whose types the build rejects.
+      - dependency-name: openapi-types
+        update-types:
+          - version-update:semver-major
 
+  # Updates the docker dependencies: the base image of the Containerfile, pinned
+  # by digest (the docker ecosystem reads Containerfiles too). Node.js major
+  # updates change the supported runtime (engines, CI), so they are made by hand.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+    target-branch: dev
+    groups:
+      docker-dependencies:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+    ignore:
+      - dependency-name: node
+        update-types:
+          - version-update:semver-major
+
+  # Keeps the action versions and the SHA-pinned actions current. It skips
+  # docker:// images: bump their digests by hand.
   - package-ecosystem: github-actions
     directory: /
     schedule:

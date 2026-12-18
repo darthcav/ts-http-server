@@ -103,6 +103,10 @@ function ipToBigInt(address: string, version: 4 | 6): bigint {
  * text, without a zone ID) or a CIDR range (RFC 4632, RFC 4291 section 2.3):
  * an address, `/`, and a decimal prefix length from 1 to 32 (IPv4) or 128
  * (IPv6), whose host bits are zero (`10.0.0.0/8`, not `10.0.0.1/8`).
+ *
+ * Hand-written on purpose: `node:net` has `isIP()` but no CIDR parser
+ * (`BlockList.addSubnet()` accepts host bits and prefix 0), and Fastify's
+ * `proxy-addr` also accepts the netmasks and aliases refused here.
  */
 function isIpOrCidr(entry: string): boolean {
     const [address = "", prefix, ...rest] = entry.split("/")

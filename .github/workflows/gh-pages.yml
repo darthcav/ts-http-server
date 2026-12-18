@@ -33,8 +33,10 @@ jobs:
       # No install script runs in CI; a step that needs a build runs it itself.
       - run: npm ci --ignore-scripts
       - run: npm run doc
-      # Publishes the license next to the documentation.
+      # Publishes the license next to the documentation, and the favicon that
+      # browsers request from the site root.
       - run: cp LICENSE ./public/LICENSE
+      - run: cp src/public/favicon.ico ./public/favicon.ico
       # No actions/configure-pages: its outputs (the site URL and base path) are
       # for site generators, and TypeDoc writes relative links. So this job needs
       # no Pages permission.

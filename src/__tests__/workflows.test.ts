@@ -101,15 +101,16 @@ suite("publish.yml", () => {
         return [job?.needs ?? []].flat().some(isGated)
     }
 
-    test("every job holding a publish credential waits for the npm approval", () => {
+    test("every job holding a write credential waits for the npm approval", () => {
         const publishing = Object.entries(jobs)
             .filter(
                 ([, job]) =>
                     job.permissions?.["id-token"] === "write" ||
-                    job.permissions?.["packages"] === "write",
+                    job.permissions?.["packages"] === "write" ||
+                    job.permissions?.["contents"] === "write",
             )
             .map(([name]) => name)
-        deepEqual(publishing.sort(), ["image", "publish"])
+        deepEqual(publishing.sort(), ["image", "publish", "release"])
         deepEqual(
             publishing.filter((name) => !isGated(name)),
             [],
@@ -357,6 +358,168 @@ suite("publish.yml", () => {
         deepEqual(publish?.env, { NPM_TAG: output("npm-tag") })
         const build = jobs["image"]?.steps?.find((step) => step.id === "build")
         deepEqual(build?.env, { TAGS: output("image-tags") })
+        const release = jobs["release"]?.steps?.find(
+            (step) => step.id === "release",
+        )
+        deepEqual(release?.env?.["NPM_TAG"], output("npm-tag"))
+    })
+
+    test("the GitHub release waits for the image", () => {
+        deepEqual(jobs["release"]?.needs, ["verify", "image"])
+    })
+
+    /**
+     * Runs the notes step of the release job for the given tag against a
+     * CHANGELOG.md with the given text, and returns its exit status and the
+     * notes it wrote.
+     */
+    function releaseNotes(
+        changelog: string,
+        release: string,
+    ): { status: number | null; notes: string } {
+        const script = jobs["release"]?.steps?.find(
+            (step) => step.id === "notes",
+        )?.run
+        ok(script, "the release job has a step with the id notes")
+        const dir = mkdtempSync(join(tmpdir(), "release-notes-"))
+        try {
+            writeFileSync(join(dir, "CHANGELOG.md"), changelog)
+            const { status } = runStep(script, dir, {
+                GITHUB_REF_NAME: release,
+                RUNNER_TEMP: dir,
+            })
+            return {
+                status,
+                notes: readFileSync(join(dir, "notes.md"), "utf8"),
+            }
+        } finally {
+            rmSync(dir, { recursive: true, force: true })
+        }
+    }
+
+    test("the release notes are the section of the version", bash, () => {
+        const changelog = [
+            "# Changelog",
+            "",
+            "## [Unreleased]",
+            "",
+            "- Unreleased entry",
+            "",
+            "## [1.0.0-rc.1] - 2026-12-01",
+            "",
+            "- Prerelease entry",
+            "",
+            "## [1.0.0] - 2026-12-18",
+            "",
+            "",
+            "The first stable release.",
+            "",
+            "### Added",
+            "",
+            "- Entry",
+            "",
+            "",
+            "## [0.9.4] - 2026-11-12",
+            "",
+            "- Older entry",
+            "",
+        ].join("\n")
+        deepEqual(releaseNotes(changelog, "v1.0.0"), {
+            status: 0,
+            notes: "The first stable release.\n\n### Added\n\n- Entry\n",
+        })
+        deepEqual(releaseNotes(changelog, "v0.9.4"), {
+            status: 0,
+            notes: "- Older entry\n",
+        })
+    })
+
+    test("a release without notes fails the job", bash, () => {
+        const changelog =
+            "# Changelog\n\n## [1.0.0] - 2026-12-18\n\n## [0.9.4] - 2026-11-12\n\n- Entry\n"
+        ok(releaseNotes(changelog, "v1.0.0").status !== 0)
+        ok(releaseNotes(changelog, "v1.0.1").status !== 0)
+    })
+
+    /**
+     * Runs the release step of the release job with a gh that logs its
+     * arguments (and finds a release only when `exists` is set), and returns
+     * its exit status and the gh release create arguments, one per line.
+     */
+    function createRelease(
+        npmTag: string,
+        exists = false,
+    ): { status: number | null; created: string[] } {
+        const script = jobs["release"]?.steps?.find(
+            (step) => step.id === "release",
+        )?.run
+        ok(script, "the release job has a step with the id release")
+        const dir = mkdtempSync(join(tmpdir(), "release-create-"))
+        try {
+            const bin = join(dir, "bin")
+            mkdirSync(bin)
+            const gh = join(bin, "gh")
+            const log = join(dir, "gh.log")
+            writeFileSync(
+                gh,
+                [
+                    "#!/usr/bin/env bash",
+                    'if [[ "$2" == view ]]; then',
+                    '    [[ -n "$EXISTS" ]]',
+                    "    exit",
+                    "fi",
+                    'printf "%s\\n" "$@" > "$GH_LOG"',
+                    "",
+                ].join("\n"),
+            )
+            chmodSync(gh, 0o755)
+            writeFileSync(log, "")
+            const { status } = runStep(script, dir, {
+                PATH: `${bin}:${process.env["PATH"] ?? ""}`,
+                GH_LOG: log,
+                EXISTS: exists ? "1" : "",
+                RUNNER_TEMP: dir,
+                GITHUB_REF_NAME: "v1.0.0",
+                NPM_TAG: npmTag,
+            })
+            const created = readFileSync(log, "utf8")
+                .split("\n")
+                .filter((line) => line !== "")
+                .map((line) => line.replace(dir, "<temp>"))
+            return { status, created }
+        } finally {
+            rmSync(dir, { recursive: true, force: true })
+        }
+    }
+
+    test("the GitHub release follows the npm dist-tag", bash, () => {
+        const create = (...flags: string[]) => [
+            "release",
+            "create",
+            "v1.0.0",
+            "--verify-tag",
+            "--title",
+            "v1.0.0",
+            "--notes-file",
+            "<temp>/notes.md",
+            ...flags,
+        ]
+        deepEqual(createRelease("latest"), {
+            status: 0,
+            created: create("--latest"),
+        })
+        deepEqual(createRelease("latest-1"), {
+            status: 0,
+            created: create("--latest=false"),
+        })
+        deepEqual(createRelease("next"), {
+            status: 0,
+            created: create("--latest=false", "--prerelease"),
+        })
+    })
+
+    test("an existing GitHub release is left unchanged", bash, () => {
+        deepEqual(createRelease("latest", true), { status: 0, created: [] })
     })
 })
 

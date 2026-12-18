@@ -7,6 +7,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The documentation site on GitHub Pages serves `favicon.ico`, which browsers request from the site
+  root and got a `404` for
+
 ## [1.0.1] - 2026-12-18
 
 Maintenance release: `publish.yml` now creates the GitHub release of each version. The npm package

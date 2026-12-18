@@ -7,6 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `publish.yml` creates the GitHub release of a `v*` tag once the npm package and the container
+  image are published, with the dated `CHANGELOG.md` section of the version as its notes. It is
+  marked Latest only when the release takes npm's `latest` dist-tag, and as a prerelease when it
+  takes `next`; a release that already exists is left unchanged
+
 ## [1.0.0] - 2026-12-18
 
 The first stable release. `launcher` is replaced by `createServer`, which does not listen;
